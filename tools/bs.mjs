@@ -160,9 +160,11 @@ function main() {
     market_price: round(marketPrice, 4),
     model_price: round(g.price, 4),
     implied_volatility: round(solved.sigma, 6),
-    iv_percentile_note: 'single-name IV only; params.yaml#contract.iv_rank needs the 52-week history '
-      + 'from state/iv_cache.jsonl. If that file has <60 rows for this symbol, use the absolute IV '
-      + 'fallback and record iv_basis here.',
+    iv_percentile_note: 'single-name IV only; params.yaml#contract.iv.rank_reject_above needs the '
+      + '52-week history from state/iv_cache.jsonl. If that file holds fewer than '
+      + 'contract.iv.fallback_min_history_observations rows for this symbol, use the absolute IV '
+      + 'fallback (contract.iv.absolute_fallback_iv_reject) and record iv_basis here. No number is '
+      + 'restated in this string on purpose: this script once said 60 where params said 120.',
     iv_basis: 'black_scholes_fallback',
     delta: round(g.delta, 4),
     gamma: round(g.gamma, 6),

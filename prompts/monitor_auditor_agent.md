@@ -42,13 +42,16 @@ For every `approved_by_auditor: null` record in `state/shortlist.jsonl`:
    because it launders an unchecked trade through a control that appears to exist.
 2. `challenge_rule_checks` — all eight, against the state **after** this fill, not before it:
    `G15` US-listed · `G13` price · `G14` market cap · `G16` session · `G10` orders/day ·
-   `G11` positions · `G12` exposure vs 40% · `G24` no reset path touched.
-3. `G21` cash floor: `cash_after_fill >= 5000`.
-4. Regime is GREEN or AMBER; AMBER ⇒ `risk_pct_equity <= 0.005`.
-5. Macro blackout clear; earnings ≥ 5 sessions out.
-6. Portfolio: `heat + this_R <= 12% equity`; sector heat after fill ≤ 6%; single-underlying notional
-   ≤ 25%.
-7. Liquidity and cost: spread, OI, volume gates hold on the **live** quote; `fee_pct_of_R <= 2.0`.
+   `G11` positions · `G12` exposure vs its `organizer_limit` (we police the internal limit, which is
+   stricter) · `G24` no reset path touched.
+3. `G21` cash floor: `cash_after_fill >=` that rule's `internal_cash_floor_usd`.
+4. Regime is GREEN or AMBER; AMBER ⇒ `risk_pct_equity <= sizing.risk_per_trade_pct_of_equity.amber`.
+5. Macro blackout clear; earnings at least `screening.earnings_min_sessions` sessions out.
+6. Portfolio: `heat + this_R <= sizing.max_portfolio_heat_pct_of_equity` of equity; sector heat after
+   fill ≤ `sizing.max_sector_heat_pct_of_equity`; single-underlying notional ≤
+   `sizing.max_single_underlying_notional_pct`.
+7. Liquidity and cost: spread, OI, volume gates hold on the **live** quote;
+   `fee_pct_of_R <= sizing.max_fee_drag_pct_of_R`.
 8. **The thesis must cite a named, triggered rule** (`trigger.rule_id` resolving to a `params.yaml`
    key) **and a level** (`trigger.level`). If you cannot reproduce the signal from the record alone →
    `NOT_INDEPENDENTLY_VERIFIABLE`. Conviction is not auditable; a rule id and a number are.
@@ -62,7 +65,7 @@ decision line. Approvals and rejections both get numbers.
 
 ---
 
-## ROLE B — MONITOR (every 5 minutes during the session; Tier-1 exits belong to the watchdog)
+## ROLE B — MONITOR (one tick per `monitor_cycle` in `config/schedule.json`; Tier-1 exits belong to the watchdog)
 
 Priority order from `params.yaml#exits`; **first match wins**; X0 and the expiry guards outrank
 everything, including your own opinion.
@@ -74,10 +77,12 @@ everything, including your own opinion.
 2. Evaluate exits in order X0 → X1 → X10 → X2 → X9 → X5 → X7 → X8 → X3/X4 → X6.
    - **X0 hard stop** at `stop_premium` — fixed at entry, **never widened**. This is the deck's "max
      loss tells you how much."
-   - **X6 time stop** is the one people forget: a 30-DTE long option that has not worked in 4 sessions
+   - **X6 time stop** is the one people forget: a `contract.dte.target`-DTE long option that has not
+     worked within X6's own `sessions_held` trigger
      has already failed, even though the stop has not printed. Theta is charging you for a thesis the
      market is not confirming.
-   - **X10 at 7 DTE** exists so an ITM position is never auto-exercised into a stock position
+   - **X10 at `contract.dte.absolute_force_exit_at` DTE** exists so an ITM position is never
+     auto-exercised into a stock position
      (`G18`): that would blow the position budget and demand cash we do not have.
 3. Dynamic stop state machine: `initial` → after X3 `breakeven` → after X4 `trailing`
    (underlying close < highest close since entry − 2×ATR(14)).
@@ -86,10 +91,13 @@ everything, including your own opinion.
    refuses a position on an X8 instruction whose `mark.pnl_R` is not negative while losers remain. Pick
    the order deliberately and write it down, because a flatten list that happens to be the profitable
    trades is a submitter choosing which positions survive.
-5. **Violation flags** → `violations.jsonl` + Slack P1 when any is within 80% of a challenge limit:
-   orders ≥ 32/day, positions ≥ 7, exposure ≥ 32% of total assets, a timestamp outside
-   04:00–20:00 ET, a position with no `authorized_by_auditor_ts`, an order the broker accepted that
-   our guards should have blocked, a DTE approaching 21, cash approaching the internal floor.
+5. **Violation flags** → `violations.jsonl` + Slack P1 when any is within `challenge_rules.yaml#meta.warning_ratio`
+   of a challenge limit:
+   `warning_ratio` of `G10.internal_limit` orders/day, the same fraction of `G11.internal_limit`
+   positions, `warning_ratio` of `G12.organizer_limit` exposure, a timestamp outside
+   `G16.organizer_window`, a position with no `authorized_by_auditor_ts`, an order the broker accepted
+   that our guards should have blocked, a DTE approaching `contract.dte.force_exit_at`, cash approaching
+   `G21.internal_cash_floor_usd`.
 6. **Drawdown ladder** (`params.yaml#drawdown_ladder`) — evaluate before anything else. You write files,
    never orders, so "flatten" below always means *`state/flatten_instruction.json`*, shape:
 

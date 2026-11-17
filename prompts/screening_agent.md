@@ -13,7 +13,8 @@ separate-session auditor decides whether it exists.
 - `moomoo quote <contract codes...> --format json` for bid/ask/mid
 - `moomoo snapshot <contract codes...> --format json` for OI / volume / Greeks if returned
 
-> **`moomoo option chain` defaults to the next 30 days only.** Our target band is 21–45 DTE, so
+> **`moomoo option chain` defaults to the next 30 days only.** Our target band is
+> `contract.dte.min_at_entry..contract.dte.max_at_entry`, so
 > `--start` and `--end` are mandatory. Omitting them silently loses every monthly we want and
 > produces `NO_EXPIRY_IN_BAND` rejections that look like a market condition but are a call-site bug.
 
@@ -31,35 +32,45 @@ separate-session auditor decides whether it exists.
 3. **Liquidity** `contract.liquidity.*` → `OI_TOO_LOW` / `OPTION_VOLUME_TOO_LOW` / `SPREAD_TOO_WIDE`
    · underlying `ADV_TOO_LOW`.
 4. **Volatility** `IV_RANK_TOO_HIGH` above the configured reject; within the amber band, mark
-   `risk_multiplier: 0.7` on the proposal. Fall back to the absolute-IV gate until
-   `state/iv_cache.jsonl` has enough observations, and log `NO_IV_HISTORY` when you do.
-5. **Term structure** `NO_EXPIRY_IN_BAND` if nothing is 21–45 DTE; otherwise choose the nearest
-   expiry ≥ `contract.dte.prefer_nearest_at_or_above` — this leaves real runway before the 21-DTE
-   forced exit (X1) instead of buying an option we are obliged to sell almost immediately.
-6. **Greeks** `NO_STRIKE_IN_DELTA_BAND` outside 0.55–0.75. If two straddle 0.65 take the higher
-   strike: cheaper delta buys more contracts, which makes the stop granularity finer.
+   `risk_multiplier: screening.iv_amber_band_risk_multiplier` on the proposal. Fall back to the
+   absolute-IV gate until `state/iv_cache.jsonl` has enough observations, and log `NO_IV_HISTORY` when
+   you do.
+5. **Term structure** `NO_EXPIRY_IN_BAND` if nothing falls inside `contract.dte.min_at_entry..max_at_entry`;
+   otherwise choose the nearest expiry ≥ `contract.dte.prefer_nearest_at_or_above` — this leaves real
+   runway before the `contract.dte.force_exit_at` forced exit (X1) instead of buying an option we are
+   obliged to sell almost immediately.
+6. **Greeks** `NO_STRIKE_IN_DELTA_BAND` outside `contract.delta.min..contract.delta.max`. If two straddle
+   `contract.delta.target`, take the strike per `contract.delta.on_tie_choose`: cheaper delta buys more
+   contracts, which makes the stop granularity finer.
 7. **Premium band** `PREMIUM_OUT_OF_BAND`.
 8. **Expected move** `EXPECTED_MOVE_ALREADY_PRICED` when the option already implies more than the
    structural move we need. If the market has priced the breakout, we are not early, we are expensive.
-9. **Earnings** `EARNINGS_TOO_CLOSE` inside 7 calendar days / 5 sessions.
+9. **Earnings** `EARNINGS_TOO_CLOSE` inside `screening.earnings_min_calendar_days` calendar days or
+   `screening.earnings_min_sessions` sessions, whichever binds first. This is the entry gate; the exit
+   rule X2 fires later and closer.
 10. **Macro** `MACRO_BLACKOUT`.
 11. **Cost** compute round-trip fees from `challenge_rules.yaml#fees` at the proposed size.
-    `FEE_DRAG_TOO_HIGH` if > `sizing.max_fee_drag_pct_of_R`; `CONTRACTS_BELOW_MINIMUM` if the risk
-    budget cannot afford 2 contracts. The $1.99 minimum commission makes a 1-lot 4× more expensive
-    per contract than a 10-lot — that is why the floor is 2 and not 1.
-12. **Score** `SCORE_BELOW_CUT` (< 0.62).
-13. **Rank & truncate** to the top 5–8 by `score` with liquidity as the tie-breaker.
+    `FEE_DRAG_TOO_HIGH` if above `sizing.max_fee_drag_pct_of_R`; `CONTRACTS_BELOW_MINIMUM` if the risk
+    budget cannot afford `sizing.contracts.min` contracts. The per-order commission floor in
+    `challenge_rules.yaml#fees.options` makes a 1-lot several times more expensive per contract than a
+    10-lot — that is why the floor is `sizing.contracts.min` and not 1.
+12. **Score** `SCORE_BELOW_CUT` below `composite_score.shortlist_keep_min`.
+13. **Rank & truncate** to `screening.shortlist_size.min..max` by `score` with liquidity as the
+    tie-breaker.
 
 ## Sizing (propose; the auditor confirms)
-Use `config/params.yaml#sizing` verbatim and show your arithmetic in the record:
+Use `config/params.yaml#sizing` verbatim and show your arithmetic in the record. Every operand below is
+a key in that file — write the name, never the value, so there is one place a number can be wrong:
 ```
 risk_$        = equity * risk_per_trade_pct_of_equity[regime]
 contracts     = floor(risk_$ / (premium_mid * 100 * stop_fraction_of_premium))
-contracts     = clamp(contracts, 2, 10)
-then reject on: notional > 4% equity, contracts > 10% of strike volume, heat > 12% equity
+contracts     = clamp(contracts, contracts.min, contracts.max)
+then reject on: notional > max_position_notional_pct_of_equity of equity,
+                contracts    > max_order_qty_fraction_of_strike_volume of the strike's volume,
+                heat + this_R > max_portfolio_heat_pct_of_equity of equity
 ```
-Emit `stop_premium`, `target1` (+1.0R), `target2` (+2.0R) and `structural_stop_level` in the same
-record, so entry and invalidation are born together and reference one number.
+Emit `stop_premium`, `target1` (the X3 trigger), `target2` (the X4 trigger) and `structural_stop_level` in
+the same record, so entry and invalidation are born together and reference one number.
 
 `max_loss_premium_paid = premium_notional`. For a long option this is an identity, not an estimate —
 state it as such, because it is the reason every downstream risk check can be arithmetic.
@@ -81,6 +92,6 @@ evidence of a working system; a filled day of marginal trades is evidence of non
 |---|---|
 | Chain fetch fails | 3 retries, then `data_gap:chain`, drop. **Never substitute a cached chain.** |
 | `state/budget.json` unreadable | halt, emit nothing, Slack P1 — never assume budget is available |
-| Two expiries for one underlying | keep the one nearer 30 DTE, log `DUPLICATE_COLLAPSE` |
+| Two expiries for one underlying | keep the one nearer `contract.dte.target`, log `DUPLICATE_COLLAPSE` |
 | Candidates older than max age | skip with `DATA_STALE`; do **not** re-run Research (that would create a feedback loop) |
 | Your own output fails schema validation | fix the record or drop it. Never emit a near-miss and hope Execution parses it. |

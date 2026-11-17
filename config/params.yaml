@@ -6,7 +6,11 @@ meta:
   owner: drmb-orchestrator
   # Bump `revision` on every edit; it is stamped into decisions.jsonl so a judge
   # can attribute any trade to the exact parameter set that produced it.
-  revision: "params@0000000"
+  # 0000001: no trading value changed. Added screening.* and execution.{audit_timeout,heartbeat_max_age}_seconds
+  # as the config homes for numbers that lived only in prompts (AGENTS.md "Where numbers live"). X9's trigger
+  # now names challenge_rules.yaml#G22.final_day instead of a bare `final_day`. The revision moves because the
+  # file an agent reads moved, not because a threshold moved.
+  revision: "params@0000001"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -54,6 +58,15 @@ composite_score:            # ordering only, never an entry signal
   news_floor: 0.25
   hard_veto_on_negative_catalyst_for: [long_call]
 
+screening:
+  # Every value here used to exist only inside a prompt, in two cases in two different prompts with two
+  # different numbers. Entry-side earnings distance (below) is NOT the exit rule X2
+  # (sessions_to_earnings <= 1): one refuses to open, the other forces a close.
+  earnings_min_calendar_days: 7       # reject a candidate whose earnings are closer than this
+  earnings_min_sessions: 5            # ...and this, whichever binds first (the auditor checks the same pair)
+  shortlist_size: { min: 5, max: 8 }  # rank & truncate after all gates
+  iv_amber_band_risk_multiplier: 0.7  # inside contract.iv.rank_amber_band; distinct from regime.amber (0.5)
+
 contract:
   dte: { min_at_entry: 21, max_at_entry: 45, target: 30, prefer_nearest_at_or_above: 28,
          force_exit_at: 21, absolute_force_exit_at: 7 }   # 7 also defeats ITM auto-exercise
@@ -90,7 +103,10 @@ exits:                               # FIRST MATCH WINS, in this priority order
   - { id: X1,  kind: expiry_guard,     trigger: "dte <= 21",                          priority: 2, close_fraction: 1.00, actor: watchdog }
   - { id: X10, kind: exercise_guard,   trigger: "dte <= 7",                           priority: 3, close_fraction: 1.00, actor: watchdog }
   - { id: X2,  kind: earnings_guard,   trigger: "sessions_to_earnings <= 1",          priority: 4, close_fraction: 1.00, actor: watchdog }
-  - { id: X9,  kind: session_guard,    trigger: "final_day && time >= 15:55_ET",      priority: 5, close_fraction: 1.00, actor: auditor, flatten_class: true }
+  # X9's `final_day` is not a date written here: it is challenge_rules.yaml#G22.final_day, the last usable
+  # SESSION (Fri 27 Nov), not the window's last calendar date (Sat 28 Nov, market closed). Restating a second
+  # date here is how the flatten cron and this rule ended up firing on different days from one intent.
+  - { id: X9,  kind: session_guard,    trigger: "date == G22.final_day && time >= 15:55_ET", priority: 5, close_fraction: 1.00, actor: auditor, flatten_class: true }
   - { id: X5,  kind: structural_stop,  trigger: "underlying closes beyond breakout",  priority: 6, close_fraction: 1.00, actor: watchdog }
   - { id: X7,  kind: regime_stop,      trigger: "regime == RED",                      priority: 7, close_fraction: 1.00, actor: auditor, flatten_class: true }
   - { id: X8,  kind: heat_stop,        trigger: "heat > 12% of equity",               priority: 8, close_fraction: 1.00, actor: auditor, flatten_class: true,
@@ -117,6 +133,10 @@ execution:
   price_chase_ticks: 2
   parent_order_lifetime_seconds: 300
   poll_order_status: { interval_seconds: 2, timeout_seconds: 90 }
+  # Both of these lived only in prose — the audit timeout additionally in a schedule's initial_events, so
+  # the same number had two homes and no owner. A threshold with two homes is a threshold that drifts.
+  audit_timeout_seconds: 120          # no auditor answer within this => AUDIT_UNREACHABLE, take no entry
+  heartbeat_max_age_seconds: 60       # stale watchdog => unmonitored positions => no new entries
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it
     template: "DRMB:{decision_id}"

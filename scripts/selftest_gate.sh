@@ -388,6 +388,71 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s (warning on stderr: %s)\n' 
      printf '        actual reason     : %s\n' "$(entry_why | cut -c1-100)"; fi
 
 echo
+echo "== the ET offset is looked up from the zone, not assumed to be -5 =="
+# The trading date is an ET date (section above), but it was being computed with a LITERAL -5 — EST — which
+# is only right from the first Sunday in November to the second Sunday in March. For the other eight months
+# the gate read the clock an hour early, and that is two separate failures:
+#   * the session date flips for any instant between 04:00Z and 04:59Z (00:00-00:59 the next day in summer),
+#     so a summer close after midnight ET was matched against yesterday's budget;
+#   * the blackout and entry-window comparisons in the calendar block are TIME-OF-DAY comparisons, so every
+#     summer instant was judged an hour off its real wall clock — including one that is past the entry
+#     window end and was authorized anyway.
+# 2026-07-06 is a Monday under EDT (UTC-4). At -5 it is the previous day at 23:30; at -4 it is 00:30 on the
+# day the budget says it is. Neither instant is in the challenge window, which the gate does not police —
+# it polices the clock, and the clock is what is wrong here.
+SUMMER_AM='2026-07-06T04:30:00Z'   # 00:30 on the 6th real / 23:30 on the 5th at -5
+mk_budget "$TMP/budget.summer.json" "2026-07-06" "$SUMMER_AM"
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" "$SUMMER_AM"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.summer.json" --mode close \
+  --now "$SUMMER_AM" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "close at 00:30 EDT, session dated the 6th"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "close at 00:30 EDT, session dated the 6th" "$rc"
+     printf '        actual reason     : %s\n' "$(entry_why | cut -c1-100)"; fi
+
+# The mirror: a budget dated by the -5 arithmetic must now be CAUGHT, naming the date the real zone says.
+# Pre-fix this authorized silently, which is the direction that matters — the gate approving a close against
+# a stale session's headroom is the failure, not the refusal.
+mk_budget "$TMP/budget.summer5.json" "2026-07-05" "$SUMMER_AM"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.summer5.json" --mode close \
+  --now "$SUMMER_AM" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+why="is not today (2026-07-06)"
+if [ "$rc" != 0 ] && entry_why | grep -qF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "same EDT instant against a budget dated the 5th"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "same EDT instant against a budget dated the 5th" "$rc"
+     printf '        expected reason : %s\n        actual reason     : %s\n' "$why" "$(entry_why | cut -c1-100)"; fi
+
+# Time of day, entry path. 14:00Z is 10:00 EDT, inside the 09:45-15:30 window; at -5 the gate saw 09:00 and
+# refused a legal entry.
+SUMMER_OPEN='2026-07-06T14:00:00Z'
+mk_budget "$TMP/budget.summer.open.json" "2026-07-06" "$SUMMER_OPEN"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.open.json" --mode open \
+  --now "$SUMMER_OPEN" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "entry at 10:00 EDT (inside the window at the real offset)"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "entry at 10:00 EDT (inside the window at the real offset)" "$rc"
+     printf '        actual reason     : %s\n' "$(entry_why | cut -c1-100)"; fi
+
+# And the one that was letting a trade through rather than stopping it: 19:45Z is 15:45 EDT, past the window
+# end. At -5 the gate computed 14:45 and authorized. An exit-window bug refuses a trade; this one opened one.
+SUMMER_LATE='2026-07-06T19:45:00Z'
+mk_budget "$TMP/budget.summer.late.json" "2026-07-06" "$SUMMER_LATE"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.late.json" --mode open \
+  --now "$SUMMER_LATE" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+why="entry window"
+if [ "$rc" != 0 ] && entry_why | grep -qiF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "entry at 15:45 EDT (past the window end, -5 said 14:45)"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "entry at 15:45 EDT (past the window end, -5 said 14:45)" "$rc"
+     printf '        expected reason : %s\n        actual reason     : %s\n' "$why" "$(entry_why | cut -c1-100)"; fi
+
+echo
 printf 'selftest_gate: %s PASS / %s FAIL across %s cases\n' "$PASS" "$FAIL" "$CASES"
 [ "$FAIL" = 0 ] || echo "A FAIL here means the deterministic gate is wrong, which means nothing downstream in this repo is."
 exit $([ "$FAIL" = 0 ] && echo 0 || echo 1)

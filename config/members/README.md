@@ -22,9 +22,18 @@ the auditor must treat that as a fail-closed condition rather than falling back 
 
 ## Why the constituent files are optional
 
-`config/universe.yaml` has a rank-based fallback (top 620 by market cap from a quote snapshot) because the
-Moomoo CLI exposes no index-constituent endpoint. The fallback is honest about what it costs: it admits
-ranked large caps instead of exact constituents, and the coverage field says which path was taken so the
-report can state it. Dropping in a `.txt` is strictly better — but only if it is dated, because a
-constituent list quietly rots and the first name that leaves the index stays eligible to the agent reading
-the file.
+The DEFAULT universe is the plate walk, not a membership file: `config/universe.yaml` says
+`if_absent: use_plate_walk` for both sets, and `refresh_universe.sh` applies the `params.yaml` eligibility
+floors (price, market cap, ADV) to what the US industry plates return, capped by
+`params.yaml#universe.max_names_per_run`. There is **no rank-based fallback and never will be** — an earlier
+revision of this README described one as "top 620 by market cap from a quote snapshot", and
+`config/universe.yaml` named a `moomoo rank gainers/losers` command behind it (citation-check:ignore). Neither
+exists: no such command appears in the CLI's spec table or aggregate list, and no builder in this repo ranks
+by market cap. A degraded universe built from a remembered ranking would pass every schema check and violate
+G13/G14/G15 silently, which is why the real rule is fail-closed: if the plate walk yields fewer than
+`fallback_if_membership_files_missing.if_plate_walk_yields_fewer_than` symbols, entries halt and it escalates
+P1 rather than trading a universe it improvised.
+
+Dropping in a dated `.txt` is still better than the plate walk, because the plate walk is whatever the broker
+currently labels an industry and not an index — but only if it is dated, because a constituent list quietly
+rots and the first name that leaves the index stays eligible to the agent reading the file.

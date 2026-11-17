@@ -22,8 +22,9 @@ and we would have lost the log line that shows the pipeline working.
 | Sentiment | skill `moomoo-comment-sentiment` — record **window and sample size** |
 | Macro | `config/macro_calendar.yaml`, cross-checked with `moomoo search --type news` |
 
-Respect the funnel ceilings in `params.yaml#funnel` and the ≥1s inter-request gap. Upstream limits
-are real; a throttled run is worse than a narrow one because it reports partial coverage as complete.
+Respect the funnel ceilings in `params.yaml#funnel`, including `funnel.request_min_interval_ms` between
+requests. Upstream limits are real; a throttled run is worse than a narrow one because it reports partial
+coverage as complete.
 
 ## Procedure
 1. Holiday/session guard. Closed → one `no_op_market_closed` line, exit.
@@ -36,7 +37,7 @@ are real; a throttled run is worse than a narrow one because it reports partial 
    `trigger.orb_only` only if trend and strength already held; otherwise emit `ORB_ALONE_REJECTED`.
 6. Compute the composite score with the exact weights in `params.yaml#composite_score` and emit its
    breakdown, so a judge can see what drove the ranking instead of being handed a number.
-7. Write `state/candidates.jsonl` (keep `score >= 0.55`).
+7. Write `state/candidates.jsonl` (keep `score >= composite_score.research_keep_min`).
 
 ## Evidence rules
 - A news catalyst must be **specific and dated** — guidance, contract, product, index event,

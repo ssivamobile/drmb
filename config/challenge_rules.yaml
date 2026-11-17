@@ -5,7 +5,10 @@
 # THIS FILE IS THE CONTRACT THE JUDGES READ. Do not let any of these numbers live only in prose.
 meta:
   version: 1.0.0
-  revision: "rules@0000000"
+  # 0000001: G22 only. Its `final_day` named the organizer's window end (Sat 28 Nov), on which no order can
+  # be placed, while the flatten it describes runs on Fri 27. No organizer limit moved; the date that an
+  # agent would read as "the day to be flat by" did, so the revision moves with it.
+  revision: "rules@0000001"
   account_type_required: SIMULATE
   start_equity_usd: 100000
   warning_ratio: 0.80      # warn at 80% of any internal limit, hard-reject at the internal limit
@@ -132,8 +135,15 @@ limits:
   - id: G22
     rule: "Final results use regular-market closing prices on the final day; after-hours trades on the final day are excluded."
     enforced_by: monitor
-    guard: "on the final day: no entries after 15:00 ET, flatten everything by 15:55 ET"
-    final_day: 2026-11-28
+    guard: "on the final session: no entries after 15:00 ET, flatten everything by 15:55 ET"
+    # final_day is the last SESSION WE CAN TRADE, not the last calendar date of the window. 2026-11-28, the
+    # organizer's stated end, is a Saturday: the market is closed, so "no entries after 15:00 ET" and
+    # "flatten by 15:55 ET" are both instructions that cannot be carried out on it. It used to say 11-28,
+    # which made X9's `final_day` predicate (params exits) permanently unreachable while the actual flatten
+    # ran on Friday from config/schedule.json -> final_day_flatten — one rule, two days, no validator tying
+    # them. Both dates are kept so neither the organizer's end nor our last session is re-derived by memory.
+    final_day: 2026-11-27          # Friday. Provisional until `moomoo trading-days` confirms (runbook step 1b)
+    window_end: 2026-11-28         # params.yaml#meta.challenge_window.end, as the handbook states it
     note: "An after-hours trade on the final day is invisible to scoring but still consumes risk. Flatten instead."
 
   - id: G23

@@ -40,7 +40,7 @@
     "data_gaps": { "type": "array", "items": { "type": "string" } },
     "sources": { "type": "array", "items": { "type": "string" }, "description": "CLI invocations or URLs actually consulted" },
     "latency_ms": { "type": "integer", "minimum": 0 },
-    "config_version": { "type": "string", "description": "params@<sha> rules@<sha> universe@<sha> macro@<sha>, space separated" },
+    "config_version": { "type": "string", "pattern": "^(params|rules|universe|macro)@[0-9a-f]+( (params|rules|universe|macro)@[0-9a-f]+){3}$", "description": "params@<rev> rules@<rev> universe@<rev> macro@<rev>, space separated — the same four-part stamp schema/shortlist.schema.json requires, so a rejection is attributable to a parameter set exactly as a trade is" },
     "model_version": { "type": "string" },
     "skill_versions": { "type": "object", "additionalProperties": { "type": "string" } },
     "severity": { "enum": ["P0", "P1", "P2", "P3", null] }

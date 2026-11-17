@@ -52,19 +52,28 @@
   },
 
   "templates": {
-    "tmpl_orchestrator": { "prompt_file": "prompts/orchestrator.md", "agents": [] },
-    "tmpl_research":     { "prompt_file": "prompts/research_agent.md",
+    "_template_id_note": [
+      "The KEY of each entry below (tmpl_research, tmpl_execution, ...) is a local name used only to",
+      "cross-reference from schedules[].template_id. It is NOT a Qoder template id and must never reach",
+      "the API. Fill each template_id from the console after creating the template; apply_schedules.sh",
+      "resolves the local key to that id before POSTing and refuses to send anything still shaped like a",
+      "local key. Before that existed, the script would have posted template_id=tmpl_research and created",
+      "twelve schedules that can never run."
+    ],
+    "tmpl_orchestrator": { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/orchestrator.md", "agents": [] },
+    "tmpl_research":     { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/research_agent.md",
                            "skills": ["moomoo-quote", "moomoo-unusual-technical-signal-alerts",
                                       "moomoo-unusual-capital-flows", "moomoo-unusual-derivatives-activity",
                                       "moomoo-news-search", "moomoo-stock-digest", "moomoo-comment-sentiment"],
                            "can_submit_orders": false },
-    "tmpl_screening":    { "prompt_file": "prompts/screening_agent.md",
+    "tmpl_screening":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/screening_agent.md",
                            "skills": ["moomoo-quote"],
                            "can_submit_orders": false },
-    "tmpl_execution":    { "prompt_file": "prompts/execution_agent.md",
+    "tmpl_execution":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/execution_agent.md",
                            "skills": ["moomoo-quote", "moomoo-sim-trading"],
                            "can_submit_orders": true, "order_scope": "open_and_close_sim_only" },
     "tmpl_monitor_auditor": {
+      "template_id": "tpl_REPLACE_ME",
       "prompt_file": "prompts/monitor_auditor_agent.md",
       "skills": ["moomoo-quote", "moomoo-unusual-derivatives-activity", "moomoo-sim-trading"],
       "can_submit_orders": false,
@@ -90,7 +99,7 @@
         "verified_by": "scripts/preflight_order.mjs --mode close refuses unless the instruction is auditor-signed"
       }
     },
-    "tmpl_reporting":    { "prompt_file": "prompts/reporting_agent.md",
+    "tmpl_reporting":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/reporting_agent.md",
                            "skills": ["moomoo-quote"],
                            "can_submit_orders": false }
   },
@@ -169,7 +178,7 @@
         "environment_id": "env_REPLACE_ME",
         "name": "DRMB Intraday - Entry Cycle",
         "initial_events": [{ "type": "user.message",
-          "content": "Run one full entry cycle: re-check triggers, re-screen anything newly triggered, request audit, then execute only records whose approved_by_auditor is true. Never let the executor act on the researcher's output without the auditor's approval. If the audit session does not answer within 120 seconds, take no action and log AUDIT_UNREACHABLE." }],
+          "content": "Run one full entry cycle: re-check triggers, re-screen anything newly triggered, request audit, then execute only records whose approved_by_auditor is true. Never let the executor act on the researcher's output without the auditor's approval. If the audit session does not answer within the timeout in config/params.yaml -> execution.audit_timeout_seconds, take no action and log AUDIT_UNREACHABLE. The timeout is a config value, not this sentence's memory of it." }],
         "trigger_policy": { "type": "cron", "expression": "*/15 10-15 * * 1-5", "timezone": "America/New_York" },
         "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
       }

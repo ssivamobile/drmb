@@ -36,9 +36,9 @@ Mechanically, not morally:
   *requires* `approved_by_auditor === true`. An unapproved record fails schema validation before a
   command is built.
 - The auditor runs in a **separate session** and its tool grants exclude buy-to-open.
-- If the audit session does not answer within 120 seconds, emit `AUDIT_UNREACHABLE` and take no
-  entry. **Fail closed.** The system trading less is a correct outcome; the system trading unaudited
-  is the one failure mode that invalidates the whole submission.
+- If the audit session does not answer within `execution.audit_timeout_seconds`, emit `AUDIT_UNREACHABLE`
+  and take no entry. **Fail closed.** The system trading less is a correct outcome; the system trading
+  unaudited is the one failure mode that invalidates the whole submission.
 
 ## Cycle rules
 - `max_concurrent_runs: 1` is intentional. If a tick arrives while a run is live, let it be skipped
@@ -51,7 +51,7 @@ Mechanically, not morally:
   unacceptable.
 
 ## Liveness
-- Watchdog heartbeat file must be under 60 seconds old during any session. If it is stale,
+- Watchdog heartbeat file must be younger than `execution.heartbeat_max_age_seconds`. If it is stale,
   unmonitored positions may exist: disable new entries immediately and raise P0. Do not assume the
   watchdog recovered.
 - Any schedule that has not run within 1.5x its cadence is a P1.

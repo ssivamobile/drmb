@@ -120,6 +120,105 @@ fail.each { |m| puts "  FAIL #{m}" }
 exit(fail.empty? ? 0 : 1)
 ' 2>&1; then :; else FAIL=1; fi
 
+echo "== every params.yaml#<key> citation resolves to a real parameter =="
+# AGENTS.md makes params.yaml the only place a threshold may be written, and tells prompts to cite rather
+# than restate. A citation to a key that does not exist is that rule failing open: the agent reads a key
+# naming an amber IV band that was renamed, finds nothing, and picks a number itself — quietly, with no
+# validator involved. (Deliberately not written as a backticked dotted path: the section below treats every
+# such token as a citation, and an example is not one.)
+CITED_KEYS=$(grep -rhoE 'params\.yaml#[A-Za-z0-9_.]+' config schema prompts scripts tools docs README.md AGENTS.md 2>/dev/null \
+             | sed 's/^params\.yaml#//; s/[.]*$//' | sort -u)
+if [ -z "$CITED_KEYS" ]; then
+  note "no params.yaml#<key> citations found"
+fi
+for key in $CITED_KEYS; do
+  [ -z "$key" ] && continue
+  if ruby -ryaml -e '
+    p = YAML.load_file("config/params.yaml")
+    ARGV[0].split(".").each { |k| p = p.is_a?(Hash) ? p[k] : nil }
+    exit(p.nil? ? 1 : 0)
+  ' "$key" 2>/dev/null; then
+    ok "params.yaml#$key"
+  else
+    bad "params.yaml#$key cites no parameter (renamed or deleted — the reader will improvise it)"
+  fi
+done
+
+echo "== provenance: the example stamp equals the real revisions =="
+# schema/examples/* and every decisions.jsonl line carry params@ rules@ universe@ macro@. If those tokens
+# are free text, the README's "a judge can attribute any trade to the exact parameter set" is a claim about
+# a string nobody checks, and a revision bumped without the examples going stale is the same lie.
+WANT=$(printf '%s %s %s %s' \
+  "$(sed -nE 's/^[[:space:]]*revision:[[:space:]]*"([^"]*)".*/\1/p' config/params.yaml | head -1)" \
+  "$(sed -nE 's/^[[:space:]]*revision:[[:space:]]*"([^"]*)".*/\1/p' config/challenge_rules.yaml | head -1)" \
+  "$(sed -nE 's/^[[:space:]]*revision:[[:space:]]*"([^"]*)".*/\1/p' config/universe.yaml | head -1)" \
+  "$(sed -nE 's/^[[:space:]]*revision:[[:space:]]*"([^"]*)".*/\1/p' config/macro_calendar.yaml | head -1)")
+for f in schema/examples/shortlist.approved.json schema/examples/shortlist.rejected.json; do
+  if node -e '
+    const fs = require("node:fs");
+    const got  = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).config_version;
+    const want = process.argv[2];
+    if (typeof got !== "string" || got.trim() === "") { console.log("        config_version is absent"); process.exit(1); }
+    if (got.split(" ").length !== 4) { console.log(`        "${got}" is not the four-part stamp`); process.exit(1); }
+    if (got !== want) { console.log(`        example says "${got}"`); console.log(`        configs say "${want}"`); process.exit(1); }
+  ' "$f" "$WANT"; then ok "$(basename "$f") == $WANT"; else bad "$(basename "$f") carries a stale or malformed config_version"; fi
+done
+
+echo "== every bare params key citation resolves to a real parameter =="
+# The check above resolves `params.yaml#<key>`. It would have passed this repo unchanged while four prompts
+# cited keys as a bare dotted path inside backticks (`sizing.contracts.min`), which is how prompts actually
+# write them — so the rule "prompts cite, they do not restate" was only half enforced, and a renamed key in
+# the common form was still invisible. Same failure mode, same consequence: the agent finds nothing and
+# picks a number. A token is treated as a citation only when its first segment is a real top-level section of
+# params.yaml, which keeps budget.date and state/budget.json out of it; ranges like
+# `contract.dte.min_at_entry..max_at_entry` resolve on both ends.
+if ruby -rjson -ryaml -e '
+  params = YAML.load_file("config/params.yaml")
+  sections = params.keys.map(&:to_s)
+  files = %w[prompts config docs tools schema scripts state].flat_map { |d| Dir.glob(File.join(d, "**", "*")) } +
+          %w[README.md AGENTS.md]
+  files = files.select { |f| File.file?(f) && f !~ %r{probe/out|fixtures/bin|\.jsonl$} }
+  refs = {}
+  files.each do |f|
+    txt = (File.read(f) rescue next)
+    txt.scan(/`([a-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)`/) do |m|
+      tok = m[0]
+      next if tok =~ /\.(json|md|ya?ml|mjs|sh|py|js|txt|csv)$/
+      next unless sections.include?(tok.split(".").first)
+      cand = [tok.split("..").first]
+      if tok.include?("..")
+        a, b = tok.split("..")
+        cand << (b.include?(".") ? b : a.split(".")[0..-2].join(".") + "." + b)
+      end
+      cand.compact.each do |k|
+        k = k.gsub(/\[[^\]]*\]/, "")
+        refs[k] ||= []
+        refs[k] = (refs[k] + [f]).uniq
+      end
+    end
+  end
+  bad = refs.reject do |k, _|
+    # Walk it explicitly: `all? { ... && (v = v[s]) }` would report a parameter whose VALUE is false or nil
+    # (regime.red.new_entries) as missing, and a check that invents failures gets ignored by the next person.
+    v = params
+    found = true
+    k.split(".").each do |s|
+      unless v.is_a?(Hash) && v.key?(s)
+        found = false
+        break
+      end
+      v = v[s]
+    end
+    found
+  end
+  if bad.empty?
+    puts "  ok   #{refs.size} bare key citations resolve across #{files.size} files"
+  else
+    bad.each { |k, where| puts "  FAIL `#{k}` cites no parameter — #{where.join(%q{, })}" }
+    exit 1
+  end
+' 2>&1; then :; else FAIL=1; fi
+
 echo "== no dangling internal references =="
 # Collect every repo-relative path cited by the human-facing artifacts, then check it exists.
 # Directories and runtime-created files are allowed to be absent, so they are matched as prefixes and

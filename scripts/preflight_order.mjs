@@ -210,8 +210,43 @@ if (MODE === 'open') {
 //
 // `--date` stays honored: a replay of an old session has to be able to say which session. It is no
 // longer ever the *source* of the truth. See selftest_gate.sh, "== the trading date is an ET date ==".
+// The offset is LOOKED UP, not assumed. `-5` is EST, which is right from the first Sunday in November to
+// the second Sunday in March and wrong for the other eight months. On the wrong side of a DST boundary the
+// gate derived a session date an hour early (so 00:00-00:59 ET belonged to the previous session) and, worse
+// for the calendar block below, compared every blackout window against a wall clock an hour off — a 14:00
+// EDT instant read as 13:00 sits outside a 13:30-14:30 FOMC window that it is actually inside. The lookup
+// uses the IANA zone, so it also follows the rules if they ever change, instead of baking in a formula.
+// `--et-utc-offset` remains as an explicit override for replays; it is no longer the default.
+const ET_ZONE = 'America/New_York';
+function etOffsetHours(at) {
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: ET_ZONE, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(at).reduce((acc, p) => (acc[p.type] = p.value, acc), {});
+  } catch { return NaN; }
+  if (!parts.year || !parts.hour) return NaN;
+  // Floor the instant to whole seconds: the wall clock Intl reports has no sub-second part, and leaving
+  // milliseconds in the minuend makes the difference non-integral (still fine after the rounding below,
+  // but it would make the "is this a real offset" check depend on how the Date was built).
+  const whole = Math.floor(at.getTime() / 1000) * 1000;
+  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second);
+  const hours = (wall - whole) / 3600000;
+  return Number.isFinite(hours) ? hours : NaN;
+}
 const nowClk = new Date(flags.now ?? new Date());
-const etOffset = Number(flags['et-utc-offset'] ?? -5);
+let etOffset = flags['et-utc-offset'] !== undefined ? Number(flags['et-utc-offset']) : etOffsetHours(nowClk);
+if (!Number.isFinite(etOffset)) {
+  // Falling back to -5 keeps the gate able to authorize an EXIT. A NaN date would refuse every close for
+  // "budget.date is not today (NaN-NaN-NaN)", which is the one failure mode this gate must never produce.
+  // On the entry path we block instead: a new position cannot be justified by a session date we guessed.
+  const msg = `could not resolve the ${ET_ZONE} UTC offset for ${nowClk.toISOString()} (no ICU timezone data?)`;
+  if (MODE === 'open') blockers.push(`${msg} — refusing to guess a session date for a new position`);
+  console.error(`WARNING: ${msg}; falling back to -5 (EST) for the close path only`);
+  etOffset = flags['et-utc-offset'] !== undefined ? Number(flags['et-utc-offset']) : -5;
+}
 const etToday = new Date(nowClk.getTime() + etOffset * 3600000).toISOString().slice(0, 10);
 let today = etToday;
 if (flags.date && flags.date !== etToday) {

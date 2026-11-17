@@ -33,7 +33,15 @@ if [ -z "${QODER_PAT:-}" ]; then
 fi
 command -v curl >/dev/null || { echo "curl is required"; exit 2; }
 
-scrub() { sed -e 's/\("access_token"[^,]*/[REDACTED]/g' -e 's/Bearer [A-Za-z0-9_-]*/Bearer [REDACTED]/g'; }
+# Redaction has to work before anything else in this file does, so it is ERE with balanced groups and no
+# GNU-only syntax. The previous BRE form, s/\("access_token"[^,]*/... , never closed its group: sed exits 1
+# on both BSD and GNU, which meant (a) the PAT was never actually scrubbed and (b) under `set -euo
+# pipefail` the whole script died at the listing step on macOS — the credential filter failing closed into
+# an aborted run is the survivable outcome, but it is still a filter that has never filtered anything.
+scrub() {
+  sed -E -e 's/"access_token"[[:space:]]*:[[:space:]]*"[^"]*"/"access_token":"[REDACTED]"/g' \
+         -e 's/Bearer[[:space:]]+[A-Za-z0-9._~+\/=-]+/Bearer [REDACTED]/g'
+}
 
 echo "== preflight: config must be valid and placeholders resolved =="
 bash scripts/validate_config.sh >/tmp/drmb_validate.log 2>&1 || { tail -20 /tmp/drmb_validate.log; echo "refusing to apply an invalid config"; exit 1; }
@@ -49,8 +57,15 @@ UNRESOLVED=$(node -e '
     if (o && typeof o === "object") for (const [k,v] of Object.entries(o)) scan(v, `${where}.${k}`);
     if (typeof o === "string" && /REPLACE_ME|REPLACE_WITH_EXACT_VERSION/.test(o)) bad.push(`${where} = ${o}`);
   };
-  scan(s.schedules, "schedules");
-  // Report which identity/environment the operator still has to fill in, then exit nonzero.
+  scan({ templates: s.templates, defaults: s.defaults, schedules: s.schedules }, "config");
+  // templates and defaults are in that scan now because they were not, and the one field the console
+  // hands back per template — templates.*.template_id — was therefore never checked. A schedule whose
+  // template_id is still the local key (tmpl_research) POSTs fine and can never run, which is worse
+  // than a POST that fails: it looks deployed.
+  for (const sc of s.schedules ?? []) {
+    if (!s.templates?.[sc.template_id]) bad.push(`schedules[${sc.key}].template_id = ${sc.template_id} (no such key in templates)`);
+  }
+  // Report which identity/environment/template the operator still has to fill in, then exit nonzero.
   if (bad.length) { console.log(bad.slice(0,6).join("\n")); process.exit(1); }
 ') || { echo "  FAIL unresolved placeholders:"; printf '%s\n' "$UNRESOLVED" | sed 's/^/        /'; echo "  Fill them from the Day-1 probe output and the Qoder console, per docs/runbook.md step 1."; exit 1; }
 echo "  ok placeholders resolved"
@@ -82,11 +97,24 @@ node -e '
   const fs = require("node:fs");
   const s = JSON.parse(fs.readFileSync("config/schedule.json","utf8"));
   const only = process.argv[1];
+  // The schedules carry the LOCAL template key; the API needs the console id. Resolve it here, and stop
+  // the plan rather than print a schedule that would be created dead.
+  const resolveTemplate = (sc) => {
+    const t = s.templates?.[sc.template_id] ?? {};
+    const tid = String(t.template_id ?? sc.body.template_id ?? "");
+    if (!tid || /REPLACE/.test(tid) || tid === sc.template_id) {
+      console.log(`      FATAL: templates.${sc.template_id}.template_id is not a console id (got "${tid || "<absent>"}")`);
+      console.log("             Create the template, put its id in config/schedule.json, and re-run. docs/runbook.md step 4.");
+      process.exit(1);
+    }
+    return tid;
+  };
   for (const sc of s.schedules) {
     if (only && only !== "list" && sc.key !== only) continue;
     const t = sc.body.trigger_policy || {};
     console.log(`  ${sc.key}`);
     console.log(`      name  ${sc.body.name}`);
+    console.log(`      template ${sc.template_id} -> ${resolveTemplate(sc)}`);
     console.log(`      trigger ${t.type} ${t.expression}${t.timezone ? " (" + t.timezone + ")" : ""}`);
     if (t.type === "cron" && !t.timezone) { console.log("      FATAL: cron without timezone - the API rejects this"); process.exit(1); }
     if (t.start_at || t.stop_at) console.log(`      window ${t.start_at ?? "-"} .. ${t.stop_at ?? "-"}`);
@@ -110,6 +138,13 @@ node -e '
   for (const sc of s.schedules) {
     if (only && sc.key !== only) continue;
     const body = JSON.parse(JSON.stringify(sc.body));
+    // Send the console id, never the local key. The plan stage has already refused if it is unresolved,
+    // so a body leaving here with a tmpl_* id would be a bug in this file rather than an operator error.
+    body.template_id = s.templates?.[sc.template_id]?.template_id ?? body.template_id;
+    if (String(body.template_id) === sc.template_id) {
+      console.error(`apply: ${sc.key} still carries the local template key ${sc.template_id} — refusing to POST it`);
+      process.exit(1);
+    }
     delete body._note;
     out.push({ key: sc.key, body });
   }

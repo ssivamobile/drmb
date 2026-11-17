@@ -20,12 +20,36 @@ for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; -h|--help) sed -n '2,14p' "$0
 
 echo "== skills referenced by the config =="
 node -e '
-  const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json","utf8"));
+  const fs = require("node:fs");
+  const s = JSON.parse(fs.readFileSync("config/schedule.json","utf8"));
   const need = new Set();
-  for (const t of Object.values(s.templates)) for (const k of t.skills?.by_kind?.moomoo ?? []) need.add(k);
-  console.log([...need].join(" "));
-' > /tmp/drmb_skills.need
-cat /tmp/drmb_skills.need | tr ' ' '\n' | sed 's/^/  /'
+  // Two shapes have existed for templates.*.skills: the flat array this config uses, and an older
+  // { by_kind: { moomoo: [...] } } grouping. Read both. An extractor that quietly returns nothing for a
+  // shape it does not recognise is exactly how this script once pinned an EMPTY set and reported success:
+  // "".split(/\s+/) yields [""], and every installed name satisfies "".includes(""), so the first
+  // alphabetically-installed skill was written to skill_pins[""] and the eight real ones were left as
+  // REPLACE_WITH_EXACT_VERSION. A silence here costs runbook step 4 the whole day.
+  for (const t of Object.values(s.templates)) {
+    for (const k of Array.isArray(t.skills) ? t.skills : (t.skills?.by_kind?.moomoo ?? [])) {
+      if (typeof k === "string" && k.trim()) need.add(k.trim());
+    }
+  }
+  if (!need.size) {
+    console.error("  FAIL no template references any skill in config/schedule.json.");
+    console.error("  Refusing to continue: pinning an empty set is what made this script lie before.");
+    process.exit(1);
+  }
+  // A capability that is uninstalled by design must not even be resolved by name — a lookup that
+  // succeeds would put a live-trading version into skill_pins and a green line in this log.
+  const banned = Object.keys(s.not_installed_by_design ?? {});
+  const bound = [...need].filter((n) => banned.includes(n));
+  if (bound.length) {
+    console.error("  FAIL a not_installed_by_design skill is bound to a template: " + bound.join(", "));
+    process.exit(1);
+  }
+  fs.writeFileSync("/tmp/drmb_skills.need", [...need].sort().join(" ") + "\n");
+'
+tr ' ' '\n' < /tmp/drmb_skills.need | sed '/^$/d; s/^/  /'
 
 # The CLI surface for listing installed skills is not stable across releases, so probe the plausible
 # shapes and use whichever answers. A script that hard-codes one invocation breaks on an upgrade and
@@ -88,11 +112,22 @@ const fs = require("node:fs");
 const cfgPath = "config/schedule.json";
 const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
 const have = JSON.parse(fs.readFileSync("/tmp/drmb_skills.have", "utf8"));
-const need = fs.readFileSync("/tmp/drmb_skills.need", "utf8").trim().split(/\s+/);
+const need = fs.readFileSync("/tmp/drmb_skills.need", "utf8").split(/\s+/).filter(Boolean);
+if (!need.length) {
+  console.error("  FAIL the reference list is empty — refusing to write skill_pins rather than report a");
+  console.error("  successful pin of nothing at all.");
+  process.exit(1);
+}
 const missing = [];
 cfg.skill_pins = cfg.skill_pins || {};
+delete cfg.skill_pins[""];        // the artifact of the old empty-set bug, if a previous run left one
 for (const n of need) {
-  const hit = Object.entries(have).find(([k]) => k === n || k.endsWith("/" + n) || k.includes(n));
+  const entries = Object.entries(have);
+  // Exact name, then scoped name (org/skill), then substring — in that order. Substring last, and never
+  // for an empty needle, because "moomoo-quote" would otherwise happily match whatever sorts first.
+  const hit = entries.find(([k]) => k === n)
+           || entries.find(([k]) => k.endsWith("/" + n))
+           || entries.find(([k]) => n.length > 3 && k.includes(n));
   if (hit) cfg.skill_pins[n] = hit[1]; else missing.push(n);
 }
 if (missing.length) {
@@ -105,21 +140,29 @@ fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n");
 console.log("  pinned: " + need.join(", "));
 NODE
 
-# Rewrite the template skill arrays from by_kind.moomoo to the pinned map, so the object the agents
-# actually instantiate carries the version rather than a name with an implicit "@latest".
+# Attach the resolved versions to each template. The skills ARRAYS ARE KEPT AS ARRAYS ON PURPOSE.
+# scripts/validate_config.sh and scripts/verify_compliance.sh both walk `k === "skills" && Array.isArray(v)`
+# to prove no prohibited skill is bound anywhere; an earlier version of this block replaced the array with
+# a nested object, which made that walk match nothing — a pinned config would then have had a forbidden-skill
+# scan that silently reports ok because it has stopped looking. Names stay, versions are added beside them.
 node - <<'NODE'
 const fs = require("node:fs");
 const p = "config/schedule.json";
 const s = JSON.parse(fs.readFileSync(p, "utf8"));
 for (const [k, t] of Object.entries(s.templates)) {
-  if (!t.skills?.by_kind) continue;
-  t.skills = { pinned: s.skill_pins, note: t.skills.note ?? t.skills.by_kind.note,
-    _source: "resolved by scripts/pin_skills.sh from the installed set; see config/schedule.json._readme[8]" };
-  console.log(`  ${k}: skills -> pinned map (${Object.keys(s.skill_pins).length} entries)`);
+  const names = Array.isArray(t.skills) ? t.skills : (t.skills?.by_kind?.moomoo ?? []);
+  if (!names.length) continue;
+  t.skills = names;
+  const unresolved = names.filter((n) => !s.skill_pins[n] || /REPLACE/.test(String(s.skill_pins[n])));
+  t.skill_versions = Object.fromEntries(names.map((n) => [n, s.skill_pins[n] ?? "UNRESOLVED"]));
+  t._skill_source = "names bound here; versions resolved by scripts/pin_skills.sh from the installed set";
+  console.log(`  ${k}: ${names.length} skill name(s) kept as an array, ${names.length - unresolved.length} version(s) resolved`
+    + (unresolved.length ? `, UNRESOLVED: ${unresolved.join(", ")}` : ""));
 }
 fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 NODE
 
 echo
 echo "Done. Confirm with: bash scripts/verify_compliance.sh"
-echo "(check #23 asserts every template resolves its skills through skill_pins, not loose names)"
+echo "(validate_config.sh walks every skills array to prove no prohibited skill is bound, and refuses a"
+echo " non-submitter holding an order-capable skill without its open_risk block — both run on the output.)"

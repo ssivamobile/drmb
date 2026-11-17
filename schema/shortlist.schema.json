@@ -107,7 +107,7 @@
     },
     "sleeve": { "enum": ["base", "15dte"] },
     "regime_at_approval": { "enum": ["GREEN", "AMBER"] },
-    "config_version": { "type": "string" },
+    "config_version": { "type": "string", "pattern": "^(params|rules|universe|macro)@[0-9a-f]+( (params|rules|universe|macro)@[0-9a-f]+){3}$", "description": "The full four-part stamp — params@ rules@ universe@ macro@ — space separated, one token per config file that can change a trade. A single token is not a provenance record: it attributes a decision to the risk parameters while saying nothing about the rule set, the universe or the blackout calendar that also produced it." },
     "approved_by_auditor": { "type": ["boolean", "null"] },
     "auditor": {
       "type": ["object", "null"],
