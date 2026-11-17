@@ -277,9 +277,9 @@
         "environment_id": "env_REPLACE_ME",
         "name": "DRMB Final Session Flatten",
         "initial_events": [{ "type": "user.message",
-          "content": "Final session. Rule G22: after-hours trades on the final day are excluded from scoring but still consume risk. Flatten every position by 15:55 ET, verify the sim book is flat, and write the end-of-competition report." }],
-        "trigger_policy": { "type": "once", "expression": "2026-11-27T15:45:00-05:00", "timezone": "America/New_York" },
-        "_note": "Assumes the last usable US session is Fri 27 Nov (Thanksgiving is Thu 26 Nov and 27 Nov is historically a short session). CONFIRM with `moomoo trading-days` and move this timestamp if the final session differs. The 1-5 day-of-week crons will also fire on the 26th holiday; the holiday guard above makes those runs exit as no_op_market_closed.",
+          "content": "Final session. Rule G22: after-hours trades on the final day are excluded from scoring but still consume risk. Today's close is the confirmed 13:00 ET short session (config/macro_calendar.yaml SHORT_SESSION_CLOSE). Flatten every position by challenge_rules.yaml#G22.final_day_flatten_deadline_et, verify the sim book is flat, and write the end-of-competition report." }],
+        "trigger_policy": { "type": "once", "expression": "2026-11-27T12:45:00-05:00", "timezone": "America/New_York" },
+        "_note": "Fri 27 Nov is a confirmed 13:00 ET close (13:15 for options), so this fires at 12:45 — ten minutes of lead before the 12:55 flatten deadline in G22 — not at the 15:45 a full session would allow. A 15:45 firing would be 2.5 hours after the last possible fill. Cross-check the close with `moomoo trading-days` on Day 1 and move this timestamp if the broker's calendar differs. The 1-5 day-of-week crons will also fire on the 26th holiday; the holiday guard above makes those runs exit as no_op_market_closed.",
         "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
       }
     }

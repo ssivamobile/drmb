@@ -104,9 +104,11 @@ exits:                               # FIRST MATCH WINS, in this priority order
   - { id: X10, kind: exercise_guard,   trigger: "dte <= 7",                           priority: 3, close_fraction: 1.00, actor: watchdog }
   - { id: X2,  kind: earnings_guard,   trigger: "sessions_to_earnings <= 1",          priority: 4, close_fraction: 1.00, actor: watchdog }
   # X9's `final_day` is not a date written here: it is challenge_rules.yaml#G22.final_day, the last usable
-  # SESSION (Fri 27 Nov), not the window's last calendar date (Sat 28 Nov, market closed). Restating a second
-  # date here is how the flatten cron and this rule ended up firing on different days from one intent.
-  - { id: X9,  kind: session_guard,    trigger: "date == G22.final_day && time >= 15:55_ET", priority: 5, close_fraction: 1.00, actor: auditor, flatten_class: true }
+  # SESSION (Fri 27 Nov), not the window's last calendar date (Sat 28 Nov, market closed). Same for the
+  # deadline: 15:55_ET assumed a full session, but the confirmed 27 Nov close is 13:00 ET, so the deadline
+  # is G22.final_day_flatten_deadline_et. Restating either value here is how the flatten cron and this rule
+  # ended up firing on different days — and would now fire 2.5 hours after the market shut.
+  - { id: X9,  kind: session_guard,    trigger: "date == G22.final_day && time >= G22.final_day_flatten_deadline_et", priority: 5, close_fraction: 1.00, actor: auditor, flatten_class: true }
   - { id: X5,  kind: structural_stop,  trigger: "underlying closes beyond breakout",  priority: 6, close_fraction: 1.00, actor: watchdog }
   - { id: X7,  kind: regime_stop,      trigger: "regime == RED",                      priority: 7, close_fraction: 1.00, actor: auditor, flatten_class: true }
   - { id: X8,  kind: heat_stop,        trigger: "heat > 12% of equity",               priority: 8, close_fraction: 1.00, actor: auditor, flatten_class: true,

@@ -24,11 +24,15 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 # and the operator runs this repo from Singapore (UTC+8), where the US session is 22:45-04:30 local. With
 # `date -u` here, the POSITIVE CONTROL refused for "18:29 ET after the entry window end 15:30" during
 # every ordinary working hour — a deterministic gate test that inherits a wall clock is not a test.
-# 2026-11-18 is a Wednesday inside challenge_window; 19:30Z = 14:30 ET at the -5 offset, which is inside
-# the entry window and outside the 08:30 PPI blackout (08:00-09:30). Do NOT slide this to the 19th:
-# FOMC_MINUTES 14:00 blackouts 13:45-14:45, so the control would fail for a true and confusing reason.
+# 2026-11-18 is a Wednesday inside challenge_window; 20:00Z = 15:00 ET at the -5 offset, which is inside
+# the entry window AND outside the FOMC_MINUTES blackout (config/macro_calendar.yaml: minutes of the
+# 27-28 Oct meeting are released 14:00 ET on the 18th, blackout 13:45-14:45). 19:30Z used to be the pin:
+# 14:30 ET was valid while the calendar misdated the minutes to the 19th, and the suite going red when the
+# row was corrected is the calendar actually guarding entries. Do NOT slide this to the 19th: the 18th
+# 14:00 blackout belongs to the 18th, and the point of pinning the 18th is that the control sits right
+# next to the only macro print of the window without being inside it.
 # The 26th is MARKET_HOLIDAY all_day and the 27th a 13:00 short close — both also unusable.
-NOW='2026-11-18T19:30:00Z'
+NOW='2026-11-18T20:00:00Z'
 TODAY='2026-11-18'
 # Budget freshness (preflight:204) is measured against Date.now(), which no flag can pin, so the harness
 # relaxes it here rather than reintroducing host-clock dependence. One case at the entry path does NOT
@@ -453,6 +457,32 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "entry at 15
      printf '        expected reason : %s\n        actual reason     : %s\n' "$why" "$(entry_why | cut -c1-100)"; fi
 
 echo
-printf 'selftest_gate: %s PASS / %s FAIL across %s cases\n' "$PASS" "$FAIL" "$CASES"
+echo "== the settled calendar binds entries, and only entries =="
+# The FOMC_MINUTES row moved to its real slot — 18 Nov 14:00 ET, blackout 13:45-14:45 — and is now
+# confirmed:true, so the gate must actually enforce it. 19:30Z is 14:30 ET: inside the entry window and
+# inside the blackout, so an entry refuses naming the blackout. A close at the same instant must still
+# authorize, because the calendar's own policy says a blackout never blocks risk reduction.
+mk_budget "$TMP/budget.fomc.json" "2026-11-18" '2026-11-18T19:30:00Z'
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.fomc.json" --mode open \
+  --now '2026-11-18T19:30:00Z' --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+why="blackout FOMC_MINUTES 14:00 ET"
+if [ "$rc" != 0 ] && entry_why | grep -qF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "entry at 14:30 ET on minutes day hits the FOMC blackout"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "entry at 14:30 ET on minutes day hits the FOMC blackout" "$rc"
+     printf '        expected reason : %s\n        actual reason     : %s\n' "$why" "$(entry_why | cut -c1-120)"; fi
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" '2026-11-18T19:30:00Z'
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.fomc.json" --mode close \
+  --now '2026-11-18T19:30:00Z' --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "the same instant on the close path ignores the blackout"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "the same instant on the close path ignores the blackout" "$rc"
+     printf '        actual reason     : %s\n' "$(entry_why | cut -c1-120)"; fi
+
+echo
 [ "$FAIL" = 0 ] || echo "A FAIL here means the deterministic gate is wrong, which means nothing downstream in this repo is."
 exit $([ "$FAIL" = 0 ] && echo 0 || echo 1)

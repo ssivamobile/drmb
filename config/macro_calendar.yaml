@@ -1,5 +1,7 @@
 # Event blackout calendar, 17-28 Nov 2026 (the trading window).
-# CONFIRM EVERY ROW marked confirmed:false against the official source before Day 1.
+# Every row is settled against a published source (BLS, the Federal Reserve, NYSE/Nasdaq) as of
+# 2026-11-17; `scripts/verify_compliance.sh` refuses any new provisional row that names neither a source
+# nor a settle-command, and a row that is confirmed:false still blocks entries in the gate.
 # The deck names macro cycles (CPI / PPI / Fed) as idea source #1; with no macro feed available from
 # Moomoo, this small hand-authored table is the deterministic substitute. A coarse macro print is a
 # poor stock selector over 8 sessions but an excellent reason to forbid trading.
@@ -9,47 +11,49 @@
 # both URLs and clock times. `scripts/validate_config.sh` parses every YAML file for exactly this.
 meta:
   version: 1.0.0
-  revision: "macro@0000000"
+  # 0000001: settled the rows against the published schedules. CPI (10 Nov) and PPI (13 Nov) both print
+  # BEFORE the window, so those two rows were deleted; FOMC minutes moved from the 19th to the 18th at
+  # 14:00 ET; the 27 Nov short session is confirmed at 13:00 ET (1:15 PM options stop per NYSE). The rows
+  # that remain are now confirmed:true, so what a reader trusts here changed — the revision moves with it.
+  revision: "macro@0000001"
   timezone_of_times: America/New_York
   policy: >
     Inside a blackout: no NEW entries, existing positions unaffected except that the regime gate is
     forced to AMBER for the remainder of that session. A blackout never blocks risk reduction.
 
 events:
-  - date: 2026-11-17
-    time: "08:30"
-    type: CPI
-    scope: us
-    confirmed: false
-    source: "https://www.bls.gov/schedule/news_release/cpi.htm"
-    blackout_before_min: 30
-    blackout_after_min: 60
-    note: October CPI release window
+  # Settled 2026-11-17 against the published schedules, and two rows were DELETED rather than corrected.
+  # This file used to carry an October CPI print on 17 Nov 08:30 and an October PPI on 18 Nov 08:30, both
+  # confirmed:false. On the BLS schedules the October 2026 CPI was published Tue 10 Nov 08:30 ET and the
+  # October PPI Fri 13 Nov 08:30 ET — both BEFORE this window opened — and the November prints are 10 Dec
+  # and 15 Dec, after it closes. So neither event exists here at all. The date was not off by a day; the
+  # row asserted a market-moving print in a window that has none, which is exactly the confident
+  # fabrication this section's history is about. Deleting it is the finding.
+  #   source (CPI): https://www.bls.gov/schedule/news_release/cpi.htm  (Oct 2026 -> Nov. 10, 2026 08:30 AM)
+  #   source (PPI): https://www.bls.gov/schedule/news_release/ppi.htm  (Oct 2026 -> Nov. 13, 2026 08:30 AM)
+  # If a print ever does land inside a window, note before adding it that an 08:30 blackout (08:00-09:30)
+  # ENDS BEFORE the entry window opens at 09:45, so it gates the ORB and the regime read, not the entry.
 
   - date: 2026-11-18
-    time: "08:30"
-    type: PPI
-    scope: us
-    confirmed: false
-    source: "https://www.bls.gov/schedule/news_release/ppi.htm"
-    blackout_before_min: 30
-    blackout_after_min: 60
-
-  - date: 2026-11-19
     time: "14:00"
     type: FOMC_MINUTES
     scope: us
-    confirmed: false
+    confirmed: true
     source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
     blackout_before_min: 15
     blackout_after_min: 45
-    note: approx. three weeks after an October 2026 FOMC meeting; no November meeting is scheduled
+    note: >
+      Minutes of the 27-28 October 2026 meeting, released three weeks after the meeting per the Fed's own
+      published calendar. This is the ONLY macro print inside 17-28 Nov, and the only row here that can bind
+      an entry, because it falls inside the entry window. There is no November FOMC meeting; the next one is
+      8-9 December, after the window and after submission.
 
   - date: 2026-11-26
     time: all_day
     type: MARKET_HOLIDAY
     scope: us
     confirmed: true
+    source: "https://www.nyse.com/markets/hours-calendars"
     note: >
       Thanksgiving 2026. US market closed. The crons use day-of-week 1-5 and will still fire, so every
       run must begin with the `moomoo trading-days` holiday guard and exit as no_op_market_closed.
@@ -58,33 +62,51 @@ events:
     time: "13:00"
     type: SHORT_SESSION_CLOSE
     scope: us
-    confirmed: false
+    confirmed: true
+    source: "https://www.nasdaq.com/market-activity/stock-market-holiday-schedule"
     confirm_via: "moomoo trading-days --market US --start 2026-11-25 --end 2026-11-28 --format json"
-    note: Day after Thanksgiving. Historically a 13:00 ET close, some years a full session.
+    note: >
+      Day after Thanksgiving: a 13:00 PM ET close, published by NYSE and Nasdaq for 2026 (NYSE states 1:00
+      p.m., 1:15 p.m. for eligible options). No longer "historically, some years a full session" — for this
+      window it is settled, and it makes Fri 27 the last usable session, which is what
+      challenge_rules.yaml#G22.final_day now says. confirm_via stays as the broker cross-check: the
+      exchange calendar is the authority on the CLOSE, but what matters to an order is when the broker's
+      option chain stops quoting, and only the CLI can tell us that.
     action: >
-      Confirm via `moomoo trading-days --format json`. If short, override
-      params.execution.entry_window_et.end to 11:30 for this date only, and treat 27 Nov as the final
-      session for rule G22 (flatten by 12:55 ET instead of 15:55 ET).
+      On this date only: treat 11:30 ET as the entry window end (params.execution.entry_window_et.end is
+      NOT edited — a one-day override belongs to the caller, per "params is the only place a threshold
+      lives", so the override must be visible in the decision record), flatten everything by 12:55 ET, and
+      record rule X9 as the trigger. The 13:15 ET options stop means a 12:55 flatten leaves twenty minutes;
+      an exit still in flight at 13:00 is not a late fill, it is no fill, so start the flatten early rather
+      than reporting a deadline that was met.
 
-# Derived, not announced by the organizer: with Thanksgiving on Thu 26 Nov and Fri 27 Nov likely
-# reduced, the 17-28 Nov window contains roughly 7-8 usable US sessions. Consequences the design
-# accepts explicitly:
-#   1. Sharpe over 8 daily observations is not statistically meaningful. Report max drawdown and
+# Counted, not estimated, now that the sessions are settled: 17, 18, 19, 20, 23, 24, 25 and 27 November are
+# the US sessions inside the window — 26 is Thanksgiving and 28 is a Saturday — and the 27th is a 13:00 ET
+# close, so eight sessions of which the last is a half. Consequences the design accepts explicitly:
+#   1. Sharpe over eight daily observations is not statistically meaningful. Report max drawdown and
 #      expectancy in R as the primary risk metrics, and state the caveat in the submission.
-#   2. A single 20%-of-account loss cannot be recovered in the window, so the system must be
-#      structurally incapable of one: risk_per_trade 1%, portfolio heat capped at 12%.
-sessions_in_window_estimate: 8
+#   2. A single large loss cannot be recovered in eight sessions, so the system must be structurally
+#      incapable of one: sizing.risk_per_trade_pct_of_equity and sizing.max_portfolio_heat_pct_of_equity in
+#      config/params.yaml are the caps, and neither value is written here on purpose — this file used to
+#      quote them as prose, which is how a params change leaves a stale number in a comment that reads like
+#      a control.
+sessions_in_window: 8
 
+# Kept as a sanity check on this file rather than as a source: the calendar is hand-maintained, and the one
+# way to notice a missing print is to look for a headline the table does not contain. With no CPI or PPI row
+# left in it, a hit here on a day inside the window is the finding, not the confirmation.
 cross_check_command: "moomoo search --type news --keyword CPI --lang en --format json"
 
 # What this calendar can and cannot do, stated plainly because it changes what you should trust:
-#   * params.execution.entry_window_et is 09:45-15:30 ET. Every 08:30 print above therefore has a
-#     blackout (08:00-09:30) that ends BEFORE the first permitted entry — the rows are documentation of
-#     the risk, not a guard against it. The only row that actually binds an entry is the 14:00 FOMC-style
-#     event. Do not add an 08:30 row and believe you have protected the book.
-#   * What the pre-market rows DO bind is the ORB and the regime read, both of which run before the
-#     window: the policy above forces regime AMBER for the rest of that session, which halves
-#     risk_per_trade. That is the real protection, and it is a sizing effect, not a veto.
+#   * params.execution.entry_window_et is 09:45-15:30 ET. A print released at 08:30 therefore carries a
+#     blackout (08:00-09:30) that ENDS BEFORE the first permitted entry — such a row is documentation of the
+#     risk, not a guard against it, and after the October-CPI/PPI rows were deleted the only row here that
+#     can actually stop an entry is the 14:00 FOMC_MINUTES one. Do not add an 08:30 row and believe you have
+#     protected the book.
+#   * What a pre-market row DOES bind is the ORB and the regime read, both of which run before the window:
+#     the policy at the top of this file forces regime AMBER for the remainder of that session, which
+#     reduces risk_per_trade by the amber multiplier. That is the real protection, and it is a sizing
+#     effect, not a veto.
 #   * A weekly jobless-claims row was removed on 2026-11-17: it was the one event whose date could not be
 #     cited to a source, and `verify_compliance.sh` refuses an unconfirmed row with no URL. An
 #     approximated timestamp that blocks entries is worse than no row, because it reads like a control.

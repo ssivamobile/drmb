@@ -81,10 +81,15 @@ ineligible name in it becomes a violation the judge finds before we do.
 
 ## Step 2 — settle the calendar
 
-`config/macro_calendar.yaml` rows marked `confirmed: false` still block entries in the gate. CPI/PPI/FOMC
-timestamps are approximations: check each row's `source` URL, and for the 27 Nov short session run the
-`confirm_via` command (`moomoo trading-days`). Either set `confirmed: true` with the evidence, or delete
-the row. `verify_compliance.sh` fails a provisional row that names no way to settle it.
+Done for this window (2026-11-17, commit with `macro@0000001`): the rows were checked against the BLS, the
+Federal Reserve and the NYSE/Nasdaq published schedules. The October CPI (10 Nov) and October PPI (13 Nov)
+both print **before** the window and the November prints land after it, so those two rows were deleted
+rather than corrected — there is no CPI or PPI inside 17-28 Nov. FOMC minutes of the 27-28 Oct meeting
+release **Wed 18 Nov 14:00 ET** (the only macro print of the window), and Fri 27 Nov is a confirmed
+13:00 ET close (13:15 for options). What remains to re-settle: run the `confirm_via` command
+(`moomoo trading-days`) on Day 1 as the broker-side cross-check of the 27th, and treat any gate refusal
+naming a blackout as real. If you re-add a row, it must name a source or a settle-command —
+`verify_compliance.sh` fails a provisional row that names no way to settle it.
 
 ## Step 3 — validate before anything runs
 
@@ -136,11 +141,15 @@ Two paths, and they are not the same:
   `state/flatten_instruction.json`. The executor obeys it verbatim within one cycle; it may not edit the
   position list or the size, and the gate refuses an instruction whose `session_kind` is not `auditor`.
 
-## Final day (27–28 Nov, confirm via `moomoo trading-days`)
+## Final day (Fri 27 Nov, confirmed short session)
 
-Flatten everything by 15:55 ET. An after-hours fill on the final day is invisible to scoring (G22) but
-still consumes real risk, so there is no reason to be in a position afterwards. Then export the broker
-snapshot — the simulation record is what the organizers audit (G25).
+The last session is confirmed at a 13:00 ET close (13:15 for options) — see `config/macro_calendar.yaml`.
+The `final_day_flatten` schedule fires 12:45 ET, ten minutes before the
+`challenge_rules.yaml#G22.final_day_flatten_deadline_et` deadline. Flatten everything by that deadline: an
+after-hours fill on the final day is invisible to scoring (G22) but still consumes real risk, so there is no
+reason to be in a position afterwards. Then export the broker snapshot — the simulation record is what the
+organizers audit (G25). Cross-check the close with `moomoo trading-days` on Day 1 and move the cron if the
+broker's calendar differs.
 
 ## Submission (2026-11-30)
 
