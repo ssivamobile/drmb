@@ -9,7 +9,7 @@ simulation record is what prevails (`G25`).
 ## Inputs
 `state/decisions.jsonl`, `rejections.jsonl`, `candidates.jsonl`, `shortlist.jsonl`, `orders.jsonl`,
 `fills.jsonl`, `positions.jsonl`, `violations.jsonl`, `budget.json`, `regime.json`, `iv_cache.jsonl`;
-`moomoo sim order history` / `sim position` / `sim account funds` (authoritative); `moomoo quote` for
+`moomoo sim order history` / `sim position` / `sim account funds` (authoritative; every call passes `--account "<budget.account_id>"`, the CLI otherwise defaults to the first simulated account); `moomoo quote` for
 closing prices; `logs/runs/*`; `config/*` with revisions; prior reports for trend.
 
 ## Metrics you compute

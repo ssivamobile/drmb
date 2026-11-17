@@ -72,10 +72,17 @@ if printf '%s' "$FULL" | grep -q -- '--help'; then
       printf '%s\n' '      --filter-standard string  ALL / STANDARD / NON_STANDARD (default "ALL")'
       exit 0 ;;
     "market-state "*|"quote --help "*|"snapshot --help "*|"kline --help "*|"basicinfo --help "*)
-      printf '%s\n' 'Market state / quote snapshot for one or more codes.'
+      # This block used to advertise `--code-list`, and the real CLI (v0.5.0, 17 Nov) has no such flag: the
+      # codes are positional and the flags are the --is-contain-* trio. A fixture that keeps a fiction here
+      # makes Q0e prove the fiction instead of testing the probe.
+      printf '%s\n' 'POST /api/v1.0/quote/market-state'
       printf '%s\n' 'Usage:'
-      printf '%s\n' '  moomoo market-state [codes...]'
-      printf '%s\n' '      --code-list strings   Codes in MARKET.CODE form (required)'
+      printf '%s\n' '  moomoo market-state <symbol...> [flags]'
+      printf '%s\n' ''
+      printf '%s\n' 'Examples:'
+      printf '%s\n' '  moomoo market-state HK.00700'
+      printf '%s\n' '      --is-contain-ba                 is_contain_ba (default: false)'
+      printf '%s\n' '      --is-contain-overnight          is_contain_overnight (default: false)'
       exit 0 ;;
     "trading-days "*|"trading-days --he"*)
       printf '%s\n' '      --market string   Market: HK, US, ... (default "HK")'
@@ -88,7 +95,11 @@ if printf '%s' "$FULL" | grep -q -- '--help'; then
       printf '%s\n' '      --type string          Variant selector for search'
       printf '%s\n' '      --market string        Market: HK, US, ...'
       printf '%s\n' '      --plate-class string   ALL/INDUSTRY/REGION/CONCEPT/OTHER'
-      printf '%s\n' '      --plate-code string    Plate code, e.g. US.INDUSTRY.TECH'
+      # The example value and the default below are the real CLI's words (v0.5.0, 17 Nov 2026). They are
+      # not decoration: `--plate-code` defaults to an HK plate and `--limit` defaults to 200, so a US
+      # universe walk that omits either gets a silently truncated or silently HK answer.
+      printf '%s\n' '      --plate-code string    plate_code (default: HK.LIST1045)'
+      printf '%s\n' '      --limit int            limit (default: 200)'
       exit 0 ;;
   esac
   printf '%s\n' 'Usage:'
@@ -114,6 +125,43 @@ if [ "${1:-}" = "option" ] && [ "${2:-}" = "chain" ]; then
   esac
 fi
 
+# --- snapshot, batch form. The real CLI switches envelope depending on whether every symbol resolved
+# (docs/cli_surface.md -> "Response shapes", settled against v0.5.0 on 17 Nov 2026): flat
+# `{"snapshot_list":[…]}` when all are known, `{"data":{"snapshot_list":[…]},"skipped":[…]}` the moment one
+# is not. Both branches are reproduced here on purpose. The single-symbol case below stays the probe's
+# canned option-quote shape, which is a hypothesis about the broker and is labelled as one; this branch is
+# a transcript, because a fixture written to match the parser rather than the payload is how
+# refresh_universe.sh parsed a live 145-plate answer as an empty one.
+if [ "${1:-}" = "snapshot" ]; then
+  rows=""; skipped=""; nsym=0
+  for a in "$@"; do
+    case "$a" in snapshot|--*|json|table|csv|yaml) continue ;; esac
+    nsym=$((nsym + 1))
+    v=""
+    case "$a" in
+      US.NVDA)  v='{"code":"US.NVDA","name":"Nvidia","last_price":181.20,"total_market_val":4400000000000,"circular_market_val":4300000000000,"volume":210000000}' ;;
+      US.AAPL)  v='{"code":"US.AAPL","name":"Apple","last_price":268.40,"total_market_val":3900000000000,"circular_market_val":3850000000000,"volume":49000000}' ;;
+      US.TINY)  v='{"code":"US.TINY","name":"Tiny","last_price":0.80,"total_market_val":40000000,"circular_market_val":38000000,"volume":12000}' ;;
+      US.SMALL) v='{"code":"US.SMALL","name":"Small","last_price":31.00,"total_market_val":900000000,"circular_market_val":880000000,"volume":800000}' ;;
+      US.JPM)   v='{"code":"US.JPM","name":"JPMorgan","last_price":243.10,"total_market_val":690000000000,"circular_market_val":680000000000,"volume":9000000}' ;;
+      US.GS)    v='{"code":"US.GS","name":"Goldman","last_price":612.00,"total_market_val":180000000000,"circular_market_val":175000000000,"volume":2500000}' ;;
+      US.LMT)   v='{"code":"US.LMT","name":"Lockheed","last_price":488.00,"total_market_val":140000000000,"circular_market_val":138000000000,"volume":4100000}' ;;
+      # Only reachable if the builder asked for page 2 of US.LIST2263. Its cap sits below NVDA/AAPL/JPM so
+      # the --limit=3 case in the selftest keeps the same three names it kept before paging existed.
+      US.PGTWO)   v='{"code":"US.PGTWO","name":"Page Two","last_price":90.00,"total_market_val":60000000000,"circular_market_val":59000000000,"volume":1200000}' ;;
+    esac
+    if [ -n "$v" ]; then
+      rows="$rows${rows:+,}$v"
+    else
+      skipped="$skipped${skipped:+,}{\"code\":\"$a\",\"reason\":\"invalid_symbol\"}"
+    fi
+  done
+  if [ "$nsym" -gt 1 ]; then
+    if [ -n "$skipped" ]; then out "{\"data\":{\"snapshot_list\":[$rows]},\"skipped\":[$skipped]}"; fi
+    out "{\"snapshot_list\":[$rows]}"
+  fi
+fi
+
 if [ "${1:-}" = "quote" ] || [ "${1:-}" = "snapshot" ] || [ "${1:-}" = "basicinfo" ]; then
   case "$FULL" in
     *US.SPY261218C605000*|*US.SPY*C6*)
@@ -127,34 +175,51 @@ fi
 if [ "${1:-}" = "option-data" ]; then out '{"data":{"iv":0.212,"historical_volatility":0.198,"exercise_prob":0.41}}'; fi
 if [ "${1:-}" = "broker" ]; then out '{"data":{"bid":[{"price":11.85,"volume":40}],"ask":[{"price":12.20,"volume":25}]}}'; fi
 
-# --- plate endpoints. Shapes are what refresh_universe.sh expects AFTER a --probe run against the real
-# CLI; until that run happens they are a hypothesis, and the script is written to fail loudly rather than
-# silently admit names when a field is missing. Two industry plates so the sector-keyword table gets
-# exercised, including a plate name deliberately absent from it ("Aerospace & Defence").
+# --- plate endpoints. SHAPES are transcripts of the real CLI (v0.5.0, 17 Nov 2026, recorded in
+# docs/cli_surface.md "Response shapes"): the list answer is `plate_list` with `plate_name`, and the
+# constituent answer is `data.stock_list` with identity fields and NO metrics — which is the reason
+# refresh_universe.sh is two passes. The plate NAMES and the members below are chosen to exercise
+# config/universe.yaml#plate_name_to_etf_key, including one deliberately absent ("Aerospace & Defence"), so
+# the keys are real and the contents are a fixture.
 if [ "${1:-}" = "plate" ]; then
+  # What the builder actually asked for, when a test wants to check it. `--ascend=false` and `--limit` are
+  # the two flags that decide whether a big plate arrives whole or arrives as its 200 smallest names, and
+  # that is a property of the CALL, not of anything visible in the response — so the only way to pin it is
+  # to record the call. Unset, this writes to /dev/null and costs nothing.
+  printf '%s\n' "$FULL" >> "${FIXTURE_ARGV_LOG:-/dev/null}"
   case "$FULL" in
     *"--view list"*)
-      out '{"data":{"list":[
-{"code":"US.INDUSTRY.TECH","name":"Semiconductors"},
-{"code":"US.INDUSTRY.FIN","name":"Financial Services"},
-{"code":"US.INDUSTRY.AERO","name":"Aerospace & Defence"}
-]}}' ;;
-    *"--plate-code US.INDUSTRY.TECH"*)
-      out '{"data":{"list":[
-{"symbol":"US.NVDA","pl_name":"Semiconductors","plate_id":"US.INDUSTRY.TECH","cur_price":181.20,"market_cap":4400000000000,"vol20":210000000},
-{"symbol":"US.AAPL","pl_name":"Semiconductors","plate_id":"US.INDUSTRY.TECH","cur_price":268.40,"market_cap":3900000000000,"vol20":49000000},
-{"symbol":"US.TINY","pl_name":"Semiconductors","plate_id":"US.INDUSTRY.TECH","cur_price":0.80,"market_cap":40000000,"vol20":12000},
-{"symbol":"US.SMALL","pl_name":"Semiconductors","plate_id":"US.INDUSTRY.TECH","cur_price":31.00,"market_cap":900000000,"vol20":800000}
-]}}' ;;
-    *"--plate-code US.INDUSTRY.FIN"*)
-      out '{"data":{"list":[
-{"symbol":"US.JPM","pl_name":"Financial Services","plate_id":"US.INDUSTRY.FIN","cur_price":243.10,"market_cap":690000000000,"vol20":9000000},
-{"symbol":"US.GS","pl_name":"Financial Services","plate_id":"US.INDUSTRY.FIN","cur_price":612.00,"market_cap":180000000000,"vol20":2500000}
-]}}' ;;
-    *"--plate-code US.INDUSTRY.AERO"*)
-      out '{"data":{"list":[
-{"symbol":"US.LMT","pl_name":"Aerospace & Defence","plate_id":"US.INDUSTRY.AERO","cur_price":488.00,"market_cap":140000000000,"vol20":4100000}
-]}}' ;;
+      out '{"plate_list":[
+{"code":"US.LIST2257","plate_id":"LIST2257","plate_name":"Semiconductors","sc_name":"半导体","tc_name":"半導體"},
+{"code":"US.LIST2457","plate_id":"LIST2457","plate_name":"Financial Services","sc_name":"金融服务","tc_name":"金融服務"},
+{"code":"US.LIST2263","plate_id":"LIST2263","plate_name":"Aerospace & Defence","sc_name":"航天防务","tc_name":"航天防務"}
+]}' ;;
+    *"--plate-code US.LIST2257"*)
+      out '{"data":{"stock_list":[
+{"code":"US.NVDA","stock_id":206035,"stock_name":"Nvidia","stock_type":"STOCK","lot_size":1,"list_time":1248926400000},
+{"code":"US.AAPL","stock_id":10027,"stock_name":"Apple","stock_type":"STOCK","lot_size":1,"list_time":1248926400000},
+{"code":"US.TINY","stock_id":90001,"stock_name":"Tiny","stock_type":"STOCK","lot_size":1,"list_time":1248926400000},
+{"code":"US.SMALL","stock_id":90002,"stock_name":"Small","stock_type":"STOCK","lot_size":1,"list_time":1248926400000}
+]},"pagination":{"has_more":false,"next_key":"-1","total":4}}' ;;
+    *"--plate-code US.LIST2457"*)
+      out '{"data":{"stock_list":[
+{"code":"US.JPM","stock_id":10055,"stock_name":"JPMorgan","stock_type":"STOCK","lot_size":1,"list_time":1248926400000},
+{"code":"US.GS","stock_id":10066,"stock_name":"Goldman","stock_type":"STOCK","lot_size":1,"list_time":1248926400000}
+]},"pagination":{"has_more":false,"next_key":"-1","total":2}}' ;;
+    *"--plate-code US.LIST2263"*)
+      # Two behaviours in one plate, both deliberate. Page 1 says has_more with a cursor, so the builder
+      # must ask for page 2 — and US.PGTWO exists ONLY on page 2, which is how the selftest proves the tail
+      # was read rather than warned about. Page 2 then claims more rows but hands back next_key "-1", the
+      # shape where there is nothing left to fetch: the builder has to stop and say so instead of looping,
+      # because "has_more with no cursor" is exactly the contradiction a paginating loop can hang on.
+      case "$FULL" in
+        *"--next-key"*) out '{"data":{"stock_list":[
+{"code":"US.PGTWO","stock_id":10078,"stock_name":"Page Two","stock_type":"STOCK","lot_size":1,"list_time":1248926400000}
+]},"pagination":{"has_more":true,"next_key":"-1","total":249}}' ;;
+        *) out '{"data":{"stock_list":[
+{"code":"US.LMT","stock_id":10077,"stock_name":"Lockheed","stock_type":"STOCK","lot_size":1,"list_time":1248926400000}
+]},"pagination":{"has_more":true,"next_key":"200","total":249}}' ;;
+      esac ;;
     *) out '{"data":null,"unhandled":true}' ;;
   esac
 fi
@@ -164,7 +229,21 @@ case "$SUB" in
   "version "*|"--version "*|"--help "*)        out '{"version":"0.0.0-fixture"}' ;;
   "auth status"*)                              out '{"logged_in":true,"token_valid":true,"quote_permission":true,"trade_permission":true,"sim_trade_permission":true}' ;;
   "check "*)                                   out '{"ok":true,"api_base":"https://api.moomoo.example"}' ;;
-  "market-state "*)                            out '{"market":"US","state":"OPEN","local_time":"2026-11-17T10:15:00-05:00"}' ;;
+  "market-state "*)
+    # Response SHAPE from the real CLI (v0.5.0, 17 Nov). The market_state VALUE here is a fixture: exactly one
+    # state string has been observed live (PRE_MARKET_BEGIN), and writing an invented vocabulary into this
+    # file would make the probe's open/closed branch look tested when it is only matching a string the
+    # fixture wrote. The argument check below is real behaviour, and it is the one this fixture used to
+    # fake: a bare market label is a parse error, not a query.
+    for a in "$@"; do
+      [ "$a" = "market-state" ] && continue
+      case "$a" in
+        -*)  continue ;;
+        *.*) continue ;;
+        *)   printf '%s\n' 'Error: parsing symbol: symbol must use MARKET.CODE format, for example HK.00700 or US.AAPL' >&2; exit 1 ;;
+      esac
+    done
+    out '{"market_state_list":[{"code":"US.SPY","market_state":"OPEN","trade_section":[{"begin_timestamp":1794839400,"end_timestamp":1794862800,"trade_section_type":12}]}]}' ;;
   "trading-days "*)                            out '{"data":[{"date":"2026-11-17","trading_day":true},{"date":"2026-11-26","trading_day":false}]}' ;;
   "sim account list"*)                         out '{"data":{"accounts":[{"acc_id":"SIM-9001","account_name":"Qoder Moomoo Competition Paper","currency":"USD"},{"acc_id":"SIM-9002","account_name":"Spare Demo","currency":"USD"}]}}' ;;
   "sim account funds"*|"sim funds "*|"sim account funds-status"*) out '{"data":{"total_assets":100000.00,"cash":100000.00,"buying_power":200000.00,"positions_value":0}}' ;;

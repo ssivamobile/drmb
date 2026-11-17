@@ -1,7 +1,7 @@
 {
-  "account_id": "REPLACE_AFTER_PROBE",
+  "account_id": "5829941",
   "account_kind": "SIMULATE",
-  "account_label": "Qoder Moomoo Challenge paper account - confirm the exact label via `moomoo sim account list`",
+  "account_label": "Moomoo x Qoder AI Paper Trading Agent Challenge (probe 02_accounts.json, 2026-11-17; account_type 2 meaning unverified)",
   "as_of": "2026-11-16T00:00:00-05:00",
   "date": "2026-11-16",
   "orders_executed_today": 0,

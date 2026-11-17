@@ -3,6 +3,13 @@
 The sequence a human runs, in order, with the reason each step exists. Nothing here is advisory: every
 step either produces an artifact the next step reads, or it stops.
 
+Before the first step, and again after each one, run `bash scripts/check_day1_readiness.sh`. It reads only
+local state — no connection, no broker command, no secret value — and prints the remaining gaps in the
+order below with one NEXT action. The six verification gates prove the config is honest; that script is
+about the machine, the broker session and the placeholders, which the gates cannot see. It exits 0 when
+nothing offline is missing, and it deliberately cannot be satisfied by automation alone: releasing the kill
+switch stays a human decision (step 3).
+
 ---
 
 ## Step 1 — Day 1: verify the platform, then the broker
@@ -78,6 +85,23 @@ bash scripts/refresh_universe.sh --refresh
 This writes `state/universe.json` and `config/members/sector_map.json` from `moomoo plate --view list`
 and `plate --view stocks`. Do not hand-write either file; a remembered constituent list rots silently and the first
 ineligible name in it becomes a violation the judge finds before we do.
+
+Three things about how it runs, because each one cost a debugging session:
+
+* It is **two passes**. A constituent row carries identity only — no price, no market cap, no volume — so
+  membership comes from the plate walk and the floors come from batched `snapshot` afterwards
+  (`docs/cli_surface.md` → "Response shapes"). `adv20` has no field anywhere, so the file says
+  `floors_not_applied: ["adv20"]` and that floor is enforced at audit time only.
+* It walks **every** industry plate the broker reports (145 on 17 Nov 2026), which takes about seven
+  minutes at the `params.funnel.request_min_interval_ms` throttle. `--plates=N` still exists for debugging
+  and is now refused by default: coverage of the taxonomy is what the 6% heat cap is measured against, so a
+  narrowed walk is not a smaller universe but a book with blind spots. Both artifacts carry
+  `walk: { plates_available, plates_walked, partial, unreadable }`, and `check_day1_readiness.sh` fails a
+  file that is partial or unstamped.
+* `--sort-field MARKET_VAL` sorts **ascending** unless `--ascend=false`, and `--limit` defaults to 200 — the
+  builder passes both explicitly. Without them every large plate contributes its microcaps and none of its
+  leaders, which is how eight of the largest software names were once missing from a universe that looked
+  healthy. `selftest_universe.sh` pins the flags by inspecting the calls the stub received.
 
 ## Step 2 — settle the calendar
 

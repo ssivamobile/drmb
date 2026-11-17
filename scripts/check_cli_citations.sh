@@ -20,8 +20,9 @@ node -e '
   const FLAT_ROOTS = ["market-state","trading-days","stock-screen","option-screen","warrant-screen",
     "combo-option-quote","future-info","referencefuture-list"];
   const OTHER_TREES = ["sim","option","auth","account"];
-  // Not in the extracted sources; load-bearing in the prompts. Allowed, but Q0e on Day 1 must confirm
-  // each or the citation is a bug we chose to keep.
+  // Not in the extracted sources; load-bearing in the prompts. Q0e was to confirm each one, and on 17 Nov
+  // 2026 it did, against the real v0.5.0 binary ("all present"). They stay listed because the checker has
+  // to run without a CLI installed; the note they attract now says re-run the probe, not go find out.
   const UNVERIFIED  = ["version","check","quote","snapshot","kline","basicinfo","help"];
   const STOP_WORDS  = new Set(["cli","is","not","a","the","does","was","were","never","only","own","source",
     "binary","it","appears","says","lists","call","command","commands","help","tree","surface","endpoint",
@@ -76,12 +77,18 @@ node -e '
         if (STOP_WORDS.has(cmd)) continue;
         if (SWALLOWED.includes(cmd)) bad.push(`${f}:${i + 1}  \`moomoo ${cmd}\` is a variant, not a command — reachable only through its aggregate`);
         else if (!CALLABLE.has(cmd)) bad.push(`${f}:${i + 1}  \`moomoo ${cmd}\` is in no table — add it to docs/cli_surface.md with the run that proves it, or delete the citation`);
-        else if (unverified.has(cmd)) odd.push(`${f}:${i + 1}  \`moomoo ${cmd}\` (unverified: Day-1 Q0e)`);
+        else if (unverified.has(cmd)) odd.push(`${f}:${i + 1}  \`moomoo ${cmd}\` (from the prompts, not the extracted sources; Q0e confirmed it on v0.5.0 — re-run the probe after any CLI upgrade)`);
       }
       // A citation that passes the root check can still carry a flag the command rejects. These two were
       // both wrong in this repo at the same time; the names are legal, the combination is not.
       if (/\bmoomoo\s+market-state\s+--/.test(line) && !/no `--market`|not a flag|--market US` is not/.test(line))
         bad.push(`${f}:${i + 1}  \`moomoo market-state --…\`: market-state takes codes positionally and has no --market flag`);
+      // Positional GRAMMAR, not just the name. `moomoo market-state US` resolves to a real command and dies
+      // at runtime with "symbol must use MARKET.CODE format" — which is how a broken session guard sat in
+      // four files past a checker that only compared names and flags (real run, v0.5.0, 17 Nov 2026, probe
+      // Q1a). The argument is a SYMBOL, so a bare market label here is always the bug, never the doc.
+      if (/\bmoomoo\s+market-state\s+(US|HK|CN|SG|MY|BR|JP)(?![.\w])/.test(line))
+        bad.push(`${f}:${i + 1}  \`moomoo market-state <market-label>\`: the positional is a MARKET.CODE symbol (e.g. US.SPY), not a bare market label`);
     });
   }
   if (bad.length)  { console.error("FAIL  " + bad.length + " unresolvable moomoo citation(s):"); for (const b of bad)  console.error("  " + b); }

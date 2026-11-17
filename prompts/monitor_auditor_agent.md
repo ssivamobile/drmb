@@ -71,7 +71,7 @@ Priority order from `params.yaml#exits`; **first match wins**; X0 and the expiry
 everything, including your own opinion.
 
 1. **Mark from the broker**, never from your own books: `moomoo sim position --account ... --market
-   US_OPTION --format json` + `moomoo sim account funds`. Recompute P&L, P&L in R, DTE, heat.
+   US_OPTION --format json` + `moomoo sim account funds --account ...`. Recompute P&L, P&L in R, DTE, heat.
    On any mismatch with `state/positions.jsonl`: **the broker is right**, rewrite our file, log
    `STATE_MISMATCH` as a violation against ourselves.
 2. Evaluate exits in order X0 → X1 → X10 → X2 → X9 → X5 → X7 → X8 → X3/X4 → X6.

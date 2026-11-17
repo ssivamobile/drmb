@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# apply_schedules.sh — create or update the Qoder Forward-Mode schedules defined in config/schedule.json.
+# apply_schedules.sh — create the Qoder Forward-Mode schedules defined in config/schedule.json.
 #
 # Design notes that matter at 3am on the first trading day:
-#   * It is idempotent by NAME: it lists existing schedules first and updates rather than duplicating,
-#     because twelve "DRMB Monitor - Position Cycle" entries means twelve concurrent pollers writing the
-#     same orders. max_concurrent_runs is per-schedule, not global.
+#   * It is idempotent by REFUSAL, not by update: it lists existing schedules first, and refuses to POST a
+#     schedule whose NAME is already live. This repo has no verified update endpoint, and inventing one is
+#     how a script starts mutating the wrong objects. Twelve "DRMB Monitor - Position Cycle" entries means
+#     twelve concurrent pollers writing the same orders. max_concurrent_runs is per-schedule, not global.
 #   * The PAT is read from the environment and never echoed. Any curl failure output is scrubbed, since
 #     an Authorization header can leak through a verbose error.
 #   * Placeholders (idn_REPLACE_ME / env_REPLACE_ME / tmpl_* ids) must be resolved BEFORE POSTing, or the
 #     API will happily create a schedule that can never run. Unresolved placeholders are a hard error.
+#   * A POST that did not come back with a schedule id is a failure, not a maybe: curl exits 0 on an HTTP
+#     500, and a script that prints "applied" there is the classic "printed success while nothing
+#     happened" failure mode this repo's verification exists to catch.
 #   * Nothing here is applied without --yes; the default is a printed plan.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -81,14 +85,25 @@ PINNED=$(node -e '
 echo "  ok all skills pinned to exact versions"
 
 echo "== existing schedules =="
-EXISTING=$(curl -sS -H "Authorization: Bearer $QODER_PAT" "$API/schedules" | scrub)
+# A listing that fails must abort, not read as "empty": treating a transport failure as no-existing-
+# schedules is how the script POSTs a second monitor on top of a first one it could not see.
+EXISTING=$(curl -sS -H "Authorization: Bearer $QODER_PAT" "$API/schedules" | scrub) || { echo "  FAIL could not list existing schedules — refusing to apply blind (duplicate monitors are worse than no monitor)"; exit 1; }
 printf '%s' "$EXISTING" | node -e '
   let raw=""; process.stdin.on("data",d=>raw+=d).on("end",()=>{
-    let j; try { j = JSON.parse(raw); } catch { console.log("        (could not parse the listing; treating as empty)"); return; }
-    const list = j.schedules ?? j.data ?? j.items ?? [];
+    const fs = require("node:fs");
+    let j; try { j = JSON.parse(raw); } catch { console.log("        (could not parse the listing; treating as empty)"); fs.writeFileSync("/tmp/drmb_existing_names.json","[]"); return; }
+    const list = j.schedules ?? j.data ?? j.items;
+    if (!Array.isArray(list)) {
+      // A listing that parses but is not a schedule list is an unknown, and "unknown" reads as "empty" in
+      // the name check below — which would let every POST through. Refuse instead of guessing.
+      console.error("        FAIL: the listing did not contain a recognized schedule list — refusing to apply blind");
+      fs.writeFileSync("/tmp/drmb_existing_names.json","[]");
+      process.exit(1);
+    }
     console.log(`        ${list.length} schedule(s) already on this environment`);
     for (const s of list) console.log(`        ${s.id ?? s.schedule_id}  ${s.name}`);
-  });'
+    fs.writeFileSync("/tmp/drmb_existing_names.json", JSON.stringify(list.map(s=>s.name).filter(Boolean)));
+  });' || { echo "  FAIL could not read the existing-schedule listing — refusing to apply blind"; exit 1; }
 
 if [ "$ONLY" = list ]; then exit 0; fi
 
@@ -171,15 +186,32 @@ echo "  $n schedule(s) to apply"
 i=0
 while [ "$i" -lt "$n" ]; do
   KEY=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('/tmp/drmb_apply.json','utf8'))[$i].key)")
-  curl -sS -X POST -H "Authorization: Bearer $QODER_PAT" -H 'Content-Type: application/json' \
+  NAME=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('/tmp/drmb_apply.json','utf8'))[$i].body.name)")
+  # Refuse to POST a name that is already live. A re-run that duplicates the monitor (or the 12:45 flatten
+  # on top of a stale 15:45 one) is exactly the failure the header names; refusing is the idempotency.
+  if node -e '
+    const fs = require("node:fs");
+    let names = [];
+    try { names = JSON.parse(fs.readFileSync("/tmp/drmb_existing_names.json","utf8")); } catch {}
+    process.exit(names.includes(process.argv[1]) ? 1 : 0);
+  ' "$NAME"; then :; else
+    echo "  FAIL $KEY: a schedule named \"$NAME\" already exists on this environment."
+    echo "        Re-POSTing it would duplicate it. Remove the old one in the Qoder console (or keep it, if"
+    echo "        that is the one you want) and re-run. There is no silent update path."
+    exit 1
+  fi
+  RESP=$(curl -sS -X POST -H "Authorization: Bearer $QODER_PAT" -H 'Content-Type: application/json' \
        -d "$(node -e "console.log(JSON.stringify(JSON.parse(require('node:fs').readFileSync('/tmp/drmb_apply.json','utf8'))[$i].body))")" \
-       "$API/schedules" | scrub | node -e '
+       "$API/schedules" | scrub) || { echo "  FAIL $KEY: the POST did not complete — nothing was applied for this schedule"; exit 1; }
+  printf '%s' "$RESP" | node -e '
     let raw=""; process.stdin.on("data",d=>raw+=d).on("end",()=>{
       let j={}; try { j=JSON.parse(raw); } catch {}
-      const id = j.id ?? j.schedule_id ?? "(none)";
+      const id = j.id ?? j.schedule_id ?? "";
       const err = j.error ?? j.message ?? "";
-      console.log(process.argv[1] + " -> " + id + (err ? "  ERROR: " + err : ""));
-    });' "$KEY"
+      console.log(process.argv[1] + " -> " + (id || "(no id)") + (err ? "  ERROR: " + err : ""));
+      // curl exits 0 on an HTTP 500, so the verdict lives in the body. No id means not applied.
+      if (!id) process.exit(1);
+    });' "$KEY" || { echo "  FAIL $KEY: the API response carried no schedule id — do not treat this schedule as applied"; exit 1; }
   i=$((i+1))
 done
 

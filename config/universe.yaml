@@ -6,9 +6,9 @@
 # whoever put it there, and it is dated for that reason.
 meta:
   version: 1.1.1
-  revision: "universe@0000002"
+  revision: "universe@0000003"
   refreshed_at: null            # set by scripts/refresh_universe.sh
-  derived_by: "scripts/refresh_universe.sh --refresh"   # moomoo plate --view list + --view stocks, both READ
+  derived_by: "scripts/refresh_universe.sh --refresh"   # plate --view list + --view stocks + snapshot, all READ
   membership_files_are: "operator-supplied, optional, dated when dropped in"
 
 sets:
@@ -81,17 +81,18 @@ fallback_if_membership_files_missing:
     - substitute tickers from memory, a prompt, or a stale committed file
     - lower params.universe floors to make the count look healthy
 
-# Where the eligibility numbers come from, because the plate endpoints are not obviously quoted:
-# `plate --view stocks` certainly returns membership (symbol, plate name). Whether it also carries a
-# price and a market cap in the installed build is discovered by `refresh_universe.sh --probe`, which
-# dumps one raw response instead of guessing a field name. The candidates below are plausible spellings,
-# NOT a transcription of a payload anyone has read — which is exactly why a field that matches nothing is
-# reported in state/universe.json#floors_not_applied rather than assumed to have cleared.
+# Where the eligibility numbers come from. Settled by `refresh_universe.sh --probe` against the real CLI
+# (v0.5.0, 17 Nov 2026), and it changed the design: `plate --view stocks` carries membership and NOTHING
+# else — code, stock_id, stock_name, lot_size — so the floors cannot be read from the plate walk at all.
+# `snapshot` does carry them (`last_price`, `total_market_val`), which is why the builder is two passes and
+# why the keys below are snapshot's. They are a transcription of a payload someone read; the plausible
+# spellings this section used to hold (`cur_price`, `market_cap`, `vol20`) appear in no Moomoo response.
 metric_fields:
-  price:      [cur_price, price, last_price]
-  market_cap: [market_cap, total_mv, market_val]
-  adv20:      [vol20, avg_volume_20, average_volume]
-  on_missing: report_and_delegate_to_audit     # never: assume it passed
+  source_command: snapshot                       # batched, up to 400 symbols per request; see docs/cli_surface.md
+  price:      [last_price]                       # snapshot; `quote` also returns it
+  market_cap: [total_market_val]                 # snapshot; `circular_market_val` is the float, not this
+  adv20:      []                                 # no 20-day average exists on any endpoint we have read
+  on_missing: report_and_delegate_to_audit       # never: assume it passed
 
 exclusions:
   leveraged_or_inverse_etf: true         # naming heuristic: matches /(US|EU|Z|T|S)+[0-9]{0,2}(D|U)|Bull|Bear|3x|2x/i

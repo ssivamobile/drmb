@@ -304,6 +304,36 @@ console.log("  ok   one submitter; every order-capable non-submitter documents t
 for (const n of note) console.log("  note " + n);
 '; then :; else FAIL=1; fi
 
+echo "== every shell script in the repo parses =="
+# An apostrophe inside a `node -e ...` block written with single quotes closes the string, and the damage
+# surfaces as a syntax error at some later parenthesis — which is loud only if something actually runs the
+# file. This happened on 17 Nov 2026 while editing scripts/refresh_universe.sh, in a comment, three edits
+# before any gate looked at it. bash -n costs milliseconds and catches the class.
+if node -e '
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs"), path = require("node:path");
+const files = [];
+(function walk(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === "node_modules" || e.name === ".git" || e.name === ".qoder") continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p); else if (e.name.endsWith(".sh")) files.push(p);
+  }
+})(".");
+const bad = [];
+for (const f of files) {
+  const r = spawnSync("bash", ["-n", f], { encoding: "utf8" });
+  // The status is not the signal. /bin/bash on macOS is 3.2, and `bash -n` on it prints
+  // "unexpected EOF while looking for matching )" to stderr and then EXITS 0 — measured here on a
+  // deliberately broken copy of apply_schedules.sh. Checking only r.status would have made this gate a
+  // table of contents. Anything written on stderr by a parser is a finding; a clean parse says nothing.
+  const err = String(r.stderr ?? "").trim();
+  if (r.status !== 0 || err) bad.push(`${f}: ${err.split("\n")[0] || "exit " + r.status}`);
+}
+if (bad.length) { console.log(bad.map((b) => "  FAIL " + b).join("\n")); process.exit(1); }
+console.log(`  ok   ${files.length} shell scripts parse (status AND stderr both checked)`);
+'; then :; else FAIL=1; fi
+
 echo
 if [ "$FAIL" = 0 ]; then
   echo "validate_config: PASS"

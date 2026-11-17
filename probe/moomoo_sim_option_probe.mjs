@@ -394,18 +394,27 @@ class Probe {
   /* ---------------- Stage 1: session ---------------- */
   async stageSession() {
     log('\n[1] SESSION / HOLIDAY GUARD');
-    // market-state takes a required POSITIONAL code list (the flag is --code-list), not --market:
-    // `market-state --market US` is an unknown-flag error on this build. What a US market code is spelled
-    // like is exactly the kind of thing not to guess, so 'US' is passed and Q1a reads the failure text if
-    // the grammar differs. trading-days is the opposite: three flags, all required, with defaults that
-    // quietly mean HK and a TODAY..TODAY+30 window — a holiday guard that defaults to HK is a guard off.
-    const ms = await this.call('market-state', ['market-state', 'US'], { dump: 'market_state' });
+    // market-state takes POSITIONAL SYMBOLS in MARKET.CODE form. The first run of this probe (17 Nov,
+    // v0.5.0) settled that by failing: 'US' returns "symbol must use MARKET.CODE format". Passing the bare
+    // label and reading the error back was deliberate — this file does not guess a grammar it can ask the
+    // binary about — and the answer is recorded here so nobody re-runs the guess. trading-days is the
+    // opposite: three flags, all required, with defaults that quietly mean HK and a TODAY..TODAY+30 window
+    // — a holiday guard that defaults to HK is a guard off.
+    const ms = await this.call('market-state', ['market-state', this.cfg.underlying], { dump: 'market_state' });
     const win = [new Date().toISOString().slice(0, 10), new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)];
     const td = await this.call('trading-days', ['trading-days', '--market', 'US', '--start', win[0], '--end', win[1]], { dump: 'trading_days' });
-    const state = ms.json ? JSON.stringify(ms.json).toLowerCase() : '';
-    const open = /open|trading|pre|after/.test(state) && !/closed|holiday/.test(state);
-    this.note('Q1a', 'US market state readable', ms.ok ? (open ? 'PASS' : 'INFO') : 'FAIL', { market_state: ms.json ?? String(ms.stderr || '').slice(0, 200), note: 'an open=false here is fine for read-only stages but blocks --execute' },
-      ms.ok ? undefined : 'the positional code grammar is wrong — read help_market_state and fix every `moomoo market-state` citation in prompts/ and config/');
+    const listed = Array.isArray(ms.json?.market_state_list) ? ms.json.market_state_list : [];
+    const state = String(listed[0]?.market_state ?? '').toLowerCase();
+    const open = /(open|trading|pre|after)/.test(state) && !/(closed|holiday)/.test(state);
+    // Q1a asks whether the session read WORKS, not whether the market is up: an open=false is expected at
+    // 07:00 ET and must not be reported as a broken platform. One observed state string is also not a
+    // vocabulary, so an unrecognised value is recorded rather than mapped.
+    this.note('Q1a', `market state readable for ${this.cfg.underlying}`,
+      ms.ok ? (listed.length ? 'PASS' : 'FAIL') : 'FAIL',
+      { market_state: listed[0]?.market_state ?? String(ms.stderr || '').slice(0, 200), session_open: listed.length ? open : undefined,
+        note: 'an open=false here is fine for read-only stages but blocks --execute; the state vocabulary beyond the observed value is undocumented' },
+      ms.ok ? (listed.length ? undefined : 'the response carried no market_state_list — the shape changed, re-read docs/cli_surface.md')
+            : 'the positional symbol grammar is wrong again — read help_market-state and fix every `moomoo market-state` citation in prompts/ and config/');
     this.note('Q1b', '`trading-days` usable as the holiday guard', td.ok ? 'PASS' : 'FAIL', (td.stdout || '').slice(0, 240),
       td.ok ? 'wire this into every schedule as the first call (Thanksgiving 26 Nov falls on a 1-5 cron)' : 'use a static calendar instead');
     return { open, ms, td };

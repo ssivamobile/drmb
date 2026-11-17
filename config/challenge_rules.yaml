@@ -12,7 +12,14 @@ meta:
   # NYSE/Nasdaq 2026 holiday schedules, and with the short session confirmed, G22 now carries
   # final_day_flatten_deadline_et (12:55) — the 15:55 guard is for a full session, and a 15:55 flatten on
   # the 27th would be issued 2.5 hours after the last possible fill. X9 reads the deadline from here.
-  revision: "rules@0000002"
+  # 0000003: G16's clock_source comment named a bare market label ("US") as the positional argument to
+  # moomoo market-state. The first real run of the Day-1 probe (CLI v0.5.0, 17 Nov) returned "symbol must
+  # use MARKET.CODE format": the positional is a SYMBOL, so G16's own session read could never have
+  # answered. No limit moved; the invocation an agent would copy did, and it is recorded here because the
+  # guard is enforced by an agent reading this file. See docs/cli_surface.md (which carries the refuted
+  # form) and scripts/check_cli_citations.sh, which now rejects a bare market label so this claim cannot
+  # come back through a prompt edit.
+  revision: "rules@0000003"
   account_type_required: SIMULATE
   start_equity_usd: 100000
   warning_ratio: 0.80      # warn at 80% of any internal limit, hard-reject at the internal limit
@@ -92,7 +99,7 @@ limits:
     internal_entry_window_et: { start: "09:45", end: "15:30" }
     enforced_by: execution
     when: pre_submit
-    clock_source: moomoo market-state        # never trust local wall clock (positional code: `moomoo market-state US`)
+    clock_source: moomoo market-state        # never trust local wall clock (positional SYMBOL: `moomoo market-state US.SPY`; a bare market label is rejected — settled by real run, v0.5.0)
     holiday_source: moomoo trading-days      # --market/--start/--end all required
     on_violation: reject_with_reason_OUT_OF_SESSION
 

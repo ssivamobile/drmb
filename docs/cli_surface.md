@@ -32,7 +32,7 @@ were cited in this repo before the audit that produced this file.
 
 | Command | Selector | Views |
 |---|---|---|
-| `broker` | `--view` | `current`, `history` |
+| `broker` | `--view` | `current`, `history` — **HK only**; a US request returns `[UNSUPPORTED]` (Q4e, v0.5.0) |
 | `capital` | `--view` | `intraday`, `history`, `distribution` |
 | `company` | `--view` | `profile`, `executives`, `background`, `efficiency` |
 | `corporate-actions` | `--view` | `splits`, `buybacks`, `dividends`, `rehab` |
@@ -71,17 +71,80 @@ Defaults worth repeating, because both are silent: `--account` omitted ⇒ **the
 
 ## Verified flat roots (not claimed by any aggregate)
 
-`market-state` (positional codes / `--code-list`, required — there is **no `--market` flag**),
+`market-state` (positional **symbols in `MARKET.CODE` form** — `moomoo market-state US.SPY`. A bare market
+label is rejected: `Error: parsing symbol: symbol must use MARKET.CODE format`. There is no `--market`
+flag, and there is no `--code-list` flag either; the only own flags are `--is-contain-ba`,
+`--is-contain-overnight` and `--is-need-crypto-multi-broker`. Settled by real run, v0.5.0, 17 Nov 2026 —
+this row previously said "positional codes / `--code-list`", and the `US` form this repo cited everywhere
+was one of the shapes that sentence allowed),
 `trading-days` (`--market`, `--start`, `--end` all required; defaults HK / TODAY / TODAY+30),
 `stock-screen`, `option-screen`, `warrant-screen`, `combo-option-quote`, `future-info`,
 `referencefuture-list`.
 
-## Unverified — the probe settles these on Day 1
+## Settled on Day 1 by real run — was Unverified
 
-`version`, `check`, `auth`, `account`, `quote`, `snapshot`, `kline`, `basicinfo`. These are load-bearing
-in the prompts and none of them appears in the extracted files, which is a statement about the extraction,
-not about the CLI. Q0e prints `ROOT ABSENT` for each one the real binary does not have; if it prints any,
-fix the prompt in the same commit that fixes this table.
+`version`, `check`, `auth`, `account`, `quote`, `snapshot`, `kline`, `basicinfo`. Q0d/Q0e/Q0f ran against
+`moomoo` v0.5.0 on 17 Nov 2026: `--format json` is a real global flag, all ten commands the system depends
+on are callable with the flags we pass, and the aggregate-swallowed flat names are confirmed *not* to be
+roots (Q0f is the negative control, and it held). The earlier text called these load-bearing-but-unlisted,
+which was a statement about the partial source extraction; the binary has now answered.
+
+Two things this does **not** settle, recorded so nobody reads more into a green Q0e than it holds:
+`Q4e` — `broker` has no US coverage at all (`[UNSUPPORTED] broker holdings only supports HK market,
+got market=US`), so option order-book depth is not available and the liquidity gate stays on the 10%-of-
+strike-volume rule; and `Q6` — idempotency, round trip and fee reconciliation still need the authorised
+mutating pass on a live session. A CLI upgrade re-opens every row here: re-run the probe, do not assume.
+
+## Response shapes — verified by real run, v0.5.0, 17 Nov 2026
+
+A command name that resolves and a response a parser can read are two different claims, and only the first
+one was ever checked here. `scripts/refresh_universe.sh` cited three correct commands and still produced an
+empty universe, because every key its parser looked for (`data.list`, `list`, `name`, `pl_name`, `symbol`)
+was invented and none of them exists. Recorded so a parser is written against this and not against a guess:
+
+| Call | Rows live at | Row identity | Metrics |
+|---|---|---|---|
+| `plate --view list --market US --plate-class INDUSTRY` | `plate_list` (top level) | `code`, `plate_id` | name is **`plate_name`** (+ `sc_name`/`tc_name`); 145 US industry plates |
+| `plate --view stocks --plate-code US.LIST2257` | `data.stock_list` | `code`, `stock_id`, `stock_name` | **none.** `list_time`, `lot_size`, `stock_type`, names only. `--sort-field MARKET_VAL` sorts server-side and does not return the field |
+| `snapshot <SYM...>` | **see the switch below** | `code` | `last_price`, `total_market_val`, `circular_market_val`, `volume`, `turnover`, ~90 fields |
+
+**`snapshot` changes envelope depending on whether an argument resolved.** All symbols valid →
+`{"snapshot_list":[…]}`. Any symbol invalid → `{"data":{"snapshot_list":[…]},"skipped":[{"code":…,"reason":"invalid_symbol"}]}`.
+Same command, same flags, two containers — and a parser that handles one silently reads zero rows from the
+other. `skipped` is the only place an unresolvable name is reported, so it must be read, not dropped.
+
+Pagination is a sibling of `data`, not inside it: `plate --view stocks` returns
+`{"data":{…},"pagination":{"has_more":…,"next_key":…,"total":232}}`. `--limit` defaults to **200**.
+
+**Sort direction is ascending by default.** `--sort-field MARKET_VAL` sorts ASCENDING unless
+`--ascend=false` is passed. The CLI's help says
+`--ascend  ascend (default: true)`, which reads like a note about a boolean and is in fact the difference
+between a universe and a truncated one: page one of "Software - Application" (US.LIST2470) is
+`US.GRABW, US.NTCL, US.AIXI, US.FRGT, US.LGCL …` and ends at `US.VS`, while `US.CRM`, `US.SAP`, `US.ADBE`,
+`US.INTU`, `US.NOW`, `US.SHOP`, `US.UBER` and `US.MSTR` sit past the 200-row default limit. Proven by real
+run, v0.5.0, 17 Nov 2026, on a builder that had already passed every offline gate. Sort **descending** and
+raise `--limit` (500 covered the largest US industry plate walked, at 232 rows) or the truncation is not
+random noise — it is adversarially ordered, and every large plate contributes its microcaps and none of its
+leaders. `--next-key 200` on the same plate returns the remaining 32 rows, so paging is available if the
+ceiling is ever exceeded; `has_more` must be read either way.
+
+No endpoint here returns a 20-day average volume. `snapshot.volume` is *today's* traded volume, which is not
+the `params.universe.min_adv20_shares` floor and must not be used as a substitute for it.
+
+**The plate endpoints rate-limit well below `params.funnel.request_min_interval_ms`.** The first full
+145-plate walk at exactly that spacing (17 Nov 2026, v0.5.0) answered
+
+```
+Error: quote.plate_stock: [RATE_LIMIT] too many requests, retry after 17s
+```
+
+followed by the whole help text, on 26 of roughly 35 calls, and the countdown was a **sliding window** — it
+fell 17s → 1s and then climbed again to 14s while the walk kept asking. A builder that treats that as "the
+plate is unreadable" reports a book missing whole sectors; a builder that retries after a fixed 2 s keeps
+losing. The message states the wait, so read the wait: `refresh_universe.sh` sleeps `retry after Ns` and
+self-tunes its pace from it, and does not count a throttled call against the plate. Measured after the
+change (same corpus): one backoff in ten minutes. This is a broker policy, not a documented CLI flag, so it
+is recorded here as observed behaviour and the script still works if the wording disappears.
 
 ## Refuted as commands
 
@@ -92,8 +155,8 @@ fix the prompt in the same commit that fixes this table.
 | `moomoo capital-flow` | aggregate-swallowed | `capital <SYM> --view intraday` |
 | `moomoo news-search` | aggregate-swallowed | `search <kw> --type news` |
 | `moomoo financials-statements` | aggregate-swallowed | `financials <SYM> --view statements` |
-| `moomoo market-state --market US` | flag does not exist on that command | `market-state US` (positional) |
-| `moomoo sim account list --format json` beyond `--format` | no other flags accepted | keep `--format` only if Q0d confirms it is a real global flag |
+| `moomoo market-state --market US` | flag does not exist on that command | `market-state US.SPY` — and note that the *previous* correct form recorded here, `market-state US`, was also wrong: the argument is a symbol, not a market. Four files cited it and all four failed at runtime, not at the citation checker, which tests names and flags rather than positional grammar |
+| `moomoo sim account list --format json` beyond `--format` | no other flags accepted | `--format` is kept: Q0d confirmed it is a real global flag on v0.5.0 |
 
 ## Rule for anything added later
 

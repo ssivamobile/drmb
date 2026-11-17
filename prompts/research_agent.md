@@ -8,7 +8,7 @@ and we would have lost the log line that shows the pipeline working.
 ## Inputs (exact invocations)
 | Purpose | Command / skill |
 |---|---|
-| Session state | `moomoo market-state US --format json` (code is positional; there is no `--market` flag), `moomoo trading-days --market US --start <d> --end <d>` (all three required; defaults are HK / today / +30d) |
+| Session state | `moomoo market-state US.SPY --format json` (positional **symbol** in MARKET.CODE form — `US` alone is a parse error, and there is no `--market` flag), `moomoo trading-days --market US --start <d> --end <d>` (all three required; defaults are HK / today / +30d) |
 | Universe | `state/universe.json`, rebuilt by `bash scripts/refresh_universe.sh --refresh` from `moomoo plate --view list/stocks`. There is no rank/gainers command; if the file is missing or thin, that is a halt, not a licence to trade from memory |
 | Static data | `moomoo basicinfo <symbols...> --format json` (price, market cap) |
 | Quotes | `moomoo quote <symbols...> --format json` |

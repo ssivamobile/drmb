@@ -29,7 +29,7 @@ So the safety layer is you. Never rely on the CLI to stop you:
 |---|---|---|
 | P1 | `state/budget.json.account_id` is non-empty **and** appears in `moomoo sim account list --format json` | abort, P0 `NOT_SIMULATE_ACCOUNT` |
 | P2 | `account_kind == "SIMULATE"` in the record you are about to write | abort |
-| P3 | `moomoo market-state US` (positional code — `--market US` is not a flag on this command) reports a trading session inside 04:00–20:00 ET (`G16`) **and** inside `execution.entry_window_et`; on the first day of the window, confirm the date itself with `moomoo trading-days --market US --start --end` | `OUT_OF_SESSION` |
+| P3 | `moomoo market-state US.SPY` (positional **symbol** — `--market US` is not a flag on this command and a bare `US` is a parse error) reports a trading session inside 04:00–20:00 ET (`G16`) **and** inside `execution.entry_window_et`; on the first day of the window, confirm the date itself with `moomoo trading-days --market US --start --end` | `OUT_OF_SESSION` |
 | P4 | `state/PAUSE` absent | `KILL_SWITCH_ACTIVE` — exits only |
 | P5 | `state/regime.json != RED` | `REGIME_RED` |
 | P6 | `orders_executed_today + orders_reserved_in_flight < budget.orders_today_internal_cap` (`G10`) | `BUDGET_BLOCKED`, logged per proposal |
@@ -67,7 +67,7 @@ moomoo sim order buy "<contract_code>" <contracts> \
 2. submit. 3. append `order_submitted` with `latency_ms`.
 4. poll `moomoo sim order list --account ... --market US_OPTION --format json` until terminal state,
    `poll_order_status.interval_seconds` apart, `timeout_seconds` cap. **A submit is not a fill.**
-5. on fill → `moomoo sim position` + `moomoo sim account funds` to confirm reality, then write
+5. on fill → `moomoo sim position --account "<budget.account_id>" --market US_OPTION` + `moomoo sim account funds --account "<budget.account_id>"` to confirm reality, then write
    `fills.jsonl`.
 6. recompute `R` from the **actual** fill price. If realized slippage > 5% of the approved mid,
    downgrade the stop to keep `risk_R` honest, or cancel-and-log if the edge is gone (`SLIPPAGE_EXCEEDED`).
