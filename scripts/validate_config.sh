@@ -24,6 +24,9 @@ note() { printf '  note %s\n' "$1"; }
 command -v ruby >/dev/null 2>&1 || { echo "ruby is required for the YAML parse (ships with macOS)"; exit 2; }
 command -v node >/dev/null 2>&1 || { echo "node is required for the JSON parse"; exit 2; }
 
+# Ruby needs UTF-8 for inline source and file reads even when cron provides no locale.
+export RUBYOPT="${RUBYOPT:+$RUBYOPT }-Ku"
+
 echo "== YAML parses =="
 found_yaml=0
 while IFS= read -r f; do
