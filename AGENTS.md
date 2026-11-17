@@ -1,0 +1,120 @@
+# AGENTS.md — rules for anything working in this repository
+
+Read this before editing. These are not style preferences; each one exists because a specific failure
+either disqualifies the entry or loses money in a way a later "optimization" cannot undo.
+
+## Non-negotiable
+
+1. **Paper trading only.** Every order goes to the competition SIMULATE account. Never construct, run, or
+   wire a live-trading path. `moomoo-trading`, `moomoo-crypto`, `moomoo-grid-strategy` and
+   `install-moomoo-opend` stay uninstalled by design and must not be added to any template, skill list,
+   schedule or prompt. `scripts/verify_compliance.sh` asserts this structurally.
+   The moomoo **MCP connector** is the same capability arriving by another route, and it is installed
+   user-wide, so this repo cannot keep it out of a session — it can only keep it out of the artifacts an
+   agent reads. `trading_order_*`, `crypto_*` and the live `account_*` tools are out of scope; `sim_trade_*`
+   and the read-only `quote_*` family are the scope. Inventory, field names and the transport differences
+   live in `docs/mcp_surface.md`; citing a tool there is a change to a safety-critical surface, and
+   `verify_compliance.sh` has an assertion for it. The connector is **not** the `moomoo` CLI: runbook step
+   1b (install the CLI, `moomoo auth login`) is unchanged, and the probe's CLI-specific questions cannot be
+   answered through it.
+2. **A Reset Card, or any revival of virtual funds, is automatic disqualification (G24).** There is
+   deliberately no code path that can build such a command, and the gate refuses any argv containing
+   `reset|refill|recharge|restore`. If a check for this fails, fix the code — do not edit the check.
+3. **No secrets in the repo, ever.** `.env` is gitignored and is never read into a prompt, a report, a
+   Slack message or client-side code. The Qoder PAT is server-side only. If a token appears in a tracked
+   file, rotate it first, then remove it from history — deleting it from the file is not remediation.
+4. **Never weaken a control to make a validator pass.** A FAIL in `verify_compliance.sh` or
+   `selftest_gate.sh` means a claim in `README.md` is false. That is the finding. Editing the assertion to
+   match the broken behaviour is how this system ends up with a gate that is documentation.
+5. **Nothing here is financial advice, and no change here should be justified by "it should make money".**
+   Parameter changes are justified by a logged statistic and a revision bump (see below).
+
+## Where numbers live
+
+`config/params.yaml` is the only place a threshold may be written. Prompts cite it; they do not restate
+it. If you find a number in a prompt that also lives in params, delete it from the prompt. The reason is
+not tidiness: an agent that reads `delta <= 0.75` in prose and `0.65..0.80` in config will follow the
+looser one, and nothing downstream will look wrong.
+
+`scripts/validate_config.sh` checks the params↔schema coupling and fails on a dangling citation, so a new
+reference to a file must come with the file.
+
+## Editing the safety-critical files
+
+- **`scripts/preflight_order.mjs`** — the gate. Change it only with a test in `scripts/selftest_gate.sh`
+  that fails before the change and passes after. Every case must assert its *reason*, not just its
+  verdict: an early version of that suite showed 17 PASS while an unrelated schema bug refused every
+  close, because "it refused" is satisfied by any bug at all. If you add an entry check, decide
+  explicitly whether it belongs in the close path too — and if it does not, leave a comment saying why.
+  Risk reduction is never blocked by an entry gate.
+- **The auditor** (`prompts/monitor_auditor_agent.md`, `tmpl_monitor_auditor`) — decides, never transacts.
+  It holds `moomoo-sim-trading` because the skill that reads positions is the skill that submits orders,
+  and an auditor that cannot see the account is not auditing. Do not "fix" that by removing its read
+  access, and do not add a submission command to its prompt. The residual risk is recorded in
+  `config/schedule.json → open_risk`; `docs/runbook.md` step 1a is what settles it.
+- **`schema/*.json`** — every file with `additionalProperties: false` is making a promise that an
+  unexpected field is a rejection rather than an ignore. If you need a new field, add it to the schema and
+  to the validator that reads it, in the same change.
+- **A `moomoo …` citation, anywhere.** It must resolve in `docs/cli_surface.md`, which separates
+  *verified* (read out of the CLI's source or a real run), *unverified* (the Day-1 probe settles it) and
+  *refuted* (looks right, is not a command). Six citations were wrong at once, five of them flat names like
+  `moomoo plate-list` (citation-check:ignore) that the CLI's aggregate commands swallow. `bash scripts/check_cli_citations.sh`
+  enforces this and is wired into `verify_compliance.sh`; do not add a name to its allowlist to silence a
+  failure — add the run that proves it, or delete the citation.
+- **`config/universe.yaml` and `scripts/refresh_universe.sh`.** The sector key this produces drives the 6%
+  heat cap, so a wrong label makes a correlated book look diversified. The map is generated, never
+  hand-written; `bash scripts/selftest_universe.sh` runs the builder against a stub CLI **in a temp copy**
+  — a selftest that writes into the tree it is checking has already failed (it happened once here, to
+  `config/universe.yaml`, and cost every comment in the file).
+- **`config/schedule.json`** — cron expressions need an explicit `timezone` (5 fields, or the API rejects
+  the payload). `max_concurrent_runs` stays at 1. Each schedule keeps its `resources` array: chat
+  attachments are not copied into a Schedule, so a run without `params.yaml` attached will improvise
+  thresholds.
+
+## Verification, in order, before any publish or commit
+
+```bash
+bash scripts/validate_config.sh
+bash scripts/verify_compliance.sh
+bash scripts/selftest_gate.sh
+bash scripts/selftest_universe.sh
+bash scripts/check_cli_citations.sh
+bash probe/selftest.sh
+```
+
+All must exit 0. `probe/selftest.sh` uses a stub CLI and proves the probe's own logic; it is not evidence
+about Moomoo. Anything the probe claims about the broker needs the real CLI, and until that has been run,
+`state/budget.json` keeps `account_id: REPLACE_AFTER_PROBE` and `kill_switch: true`.
+
+The counters in `verify_compliance.sh` have to move in the parent shell. An `ok`/`no` call inside `( … )` or
+`$( … )` prints its verdict but increments a variable that the exit status never reads — which is exactly
+how `.gitignore` lost `probe/out` while the script still reported 0 FAIL and exited 0. If `PASS` and the
+number of printed `PASS` lines ever disagree, that is the bug; find the subshell, do not adjust the summary
+line.
+
+## Experiments, not tuning
+
+One variable at a time, and each change records which statistic motivated it and what is expected to move:
+
+```
+decision: params bump to <revision>
+why:      <statistic from reports/metrics.json, with its sample size>
+expected: <what should change, and by how much>
+falsifier: <what result would make this change look wrong>
+```
+
+If you cannot write the falsifier, it is not an experiment. `meta.revision` is stamped into
+`decisions.jsonl` so a judge can attribute any trade to the exact parameter set that produced it — bump it
+in the same commit as the change, or the provenance claim in `README.md` becomes false.
+
+## The 15dte sleeve
+
+It exists to test one thing: whether the 21-DTE floor helps or hurts expectancy. Do not widen it, do not
+move its budget share to chase a result, and do not read its P&L as evidence about the base strategy — the
+sample is too small for that by construction, and the window ends 28 Nov.
+
+## When something is wrong
+
+Stop first, diagnose second. `state/PAUSE` means flatten-only (blocks opens, never blocks exits);
+`kill_switch: true` in `state/budget.json` blocks entries immediately. Both are reversible by a human and
+neither requires a code change. Then read `state/violations.jsonl` and the failing script's output.

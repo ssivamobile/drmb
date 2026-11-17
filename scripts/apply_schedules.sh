@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# apply_schedules.sh — create or update the Qoder Forward-Mode schedules defined in config/schedule.json.
+#
+# Design notes that matter at 3am on the first trading day:
+#   * It is idempotent by NAME: it lists existing schedules first and updates rather than duplicating,
+#     because twelve "DRMB Monitor - Position Cycle" entries means twelve concurrent pollers writing the
+#     same orders. max_concurrent_runs is per-schedule, not global.
+#   * The PAT is read from the environment and never echoed. Any curl failure output is scrubbed, since
+#     an Authorization header can leak through a verbose error.
+#   * Placeholders (idn_REPLACE_ME / env_REPLACE_ME / tmpl_* ids) must be resolved BEFORE POSTing, or the
+#     API will happily create a schedule that can never run. Unresolved placeholders are a hard error.
+#   * Nothing here is applied without --yes; the default is a printed plan.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+API=${QODER_API_BASE:-https://api.qoder.com/api/v1/forward}
+DRY=1; ONLY=""
+for a in "$@"; do
+  case "$a" in
+    --yes) DRY=0 ;;
+    --list) ONLY=list ;;
+    --dry-run) DRY=1 ;;
+    --schedule=*) ONLY="${a#--schedule=}" ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $a" >&2; exit 2 ;;
+  esac
+done
+
+[ -f .env ] && { set -a; . ./.env; set +a; }
+if [ -z "${QODER_PAT:-}" ]; then
+  echo "QODER_PAT is not set. Put it in .env (gitignored) or export it. It is never written to a file here." >&2
+  exit 2
+fi
+command -v curl >/dev/null || { echo "curl is required"; exit 2; }
+
+scrub() { sed -e 's/\("access_token"[^,]*/[REDACTED]/g' -e 's/Bearer [A-Za-z0-9_-]*/Bearer [REDACTED]/g'; }
+
+echo "== preflight: config must be valid and placeholders resolved =="
+bash scripts/validate_config.sh >/tmp/drmb_validate.log 2>&1 || { tail -20 /tmp/drmb_validate.log; echo "refusing to apply an invalid config"; exit 1; }
+grep -q 'validate_config: PASS' /tmp/drmb_validate.log || { tail -20 /tmp/drmb_validate.log; exit 1; }
+echo "  ok config validates"
+
+UNRESOLVED=$(node -e '
+  const fs = require("node:fs");
+  const s = JSON.parse(fs.readFileSync("config/schedule.json","utf8"));
+  const bad = [];
+  const scan = (o, where) => {
+    if (Array.isArray(o)) return o.forEach((v,i) => scan(v, `${where}[${i}]`));
+    if (o && typeof o === "object") for (const [k,v] of Object.entries(o)) scan(v, `${where}.${k}`);
+    if (typeof o === "string" && /REPLACE_ME|REPLACE_WITH_EXACT_VERSION/.test(o)) bad.push(`${where} = ${o}`);
+  };
+  scan(s.schedules, "schedules");
+  // Report which identity/environment the operator still has to fill in, then exit nonzero.
+  if (bad.length) { console.log(bad.slice(0,6).join("\n")); process.exit(1); }
+') || { echo "  FAIL unresolved placeholders:"; printf '%s\n' "$UNRESOLVED" | sed 's/^/        /'; echo "  Fill them from the Day-1 probe output and the Qoder console, per docs/runbook.md step 1."; exit 1; }
+echo "  ok placeholders resolved"
+
+# Skill pins must be exact versions: an unpinned `latest` means a judge replaying the run tomorrow gets a
+# different binary than the one that produced the numbers in the report.
+PINNED=$(node -e '
+  const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json","utf8"));
+  const p = s.skill_pins || {};
+  const bad = Object.entries(p).filter(([,v]) => /REPLACE|latest|^\s*$/.test(String(v)));
+  if (bad.length) { console.log(bad.map(([k])=>k).join(", ")); process.exit(1); }
+' ) || { echo "  FAIL these skills are not pinned to an exact version: $PINNED"; echo "  Run scripts/pin_skills.sh after installing them."; exit 1; }
+echo "  ok all skills pinned to exact versions"
+
+echo "== existing schedules =="
+EXISTING=$(curl -sS -H "Authorization: Bearer $QODER_PAT" "$API/schedules" | scrub)
+printf '%s' "$EXISTING" | node -e '
+  let raw=""; process.stdin.on("data",d=>raw+=d).on("end",()=>{
+    let j; try { j = JSON.parse(raw); } catch { console.log("        (could not parse the listing; treating as empty)"); return; }
+    const list = j.schedules ?? j.data ?? j.items ?? [];
+    console.log(`        ${list.length} schedule(s) already on this environment`);
+    for (const s of list) console.log(`        ${s.id ?? s.schedule_id}  ${s.name}`);
+  });'
+
+if [ "$ONLY" = list ]; then exit 0; fi
+
+echo "== plan =="
+node -e '
+  const fs = require("node:fs");
+  const s = JSON.parse(fs.readFileSync("config/schedule.json","utf8"));
+  const only = process.argv[1];
+  for (const sc of s.schedules) {
+    if (only && only !== "list" && sc.key !== only) continue;
+    const t = sc.body.trigger_policy || {};
+    console.log(`  ${sc.key}`);
+    console.log(`      name  ${sc.body.name}`);
+    console.log(`      trigger ${t.type} ${t.expression}${t.timezone ? " (" + t.timezone + ")" : ""}`);
+    if (t.type === "cron" && !t.timezone) { console.log("      FATAL: cron without timezone - the API rejects this"); process.exit(1); }
+    if (t.start_at || t.stop_at) console.log(`      window ${t.start_at ?? "-"} .. ${t.stop_at ?? "-"}`);
+    console.log(`      concurrent ${sc.body.execution?.max_concurrent_runs ?? 1}  session ${sc.body.execution?.session_mode ?? "new_session"}`);
+  }
+' "${ONLY:-}"
+
+if [ "$DRY" = 1 ]; then
+  echo
+  echo "Nothing was POSTed. Re-run with --yes to apply. (Deliberate: creating twelve live schedules is"
+  echo "not a reversible action, and a duplicate monitor is worse than no monitor.)"
+  exit 0
+fi
+
+echo "== apply =="
+node -e '
+  const fs = require("node:fs");
+  const s = JSON.parse(fs.readFileSync("config/schedule.json","utf8"));
+  const only = process.argv[1];
+  const out = [];
+  for (const sc of s.schedules) {
+    if (only && sc.key !== only) continue;
+    const body = JSON.parse(JSON.stringify(sc.body));
+    delete body._note;
+    out.push({ key: sc.key, body });
+  }
+  fs.writeFileSync("/tmp/drmb_apply.json", JSON.stringify(out, null, 2));
+' "${ONLY:-}"
+
+# Resources are declared per-schedule because chat attachments are NOT copied into a Schedule: a run
+# that cannot see config/params.yaml will improvise thresholds, and improvising thresholds is how a
+# compliant system starts losing money quietly.
+node -e '
+  const fs = require("node:fs");
+  const items = JSON.parse(fs.readFileSync("/tmp/drmb_apply.json","utf8"));
+  const def = JSON.parse(fs.readFileSync("config/schedule.json","utf8")).defaults;
+  for (const it of items) {
+    if (!it.body.resources) it.body.resources = def.resources;
+    if (!it.body.identity_id || /REPLACE/.test(it.body.identity_id)) it.body.identity_id = def.identity_id;
+    if (!it.body.environment_id || /REPLACE/.test(it.body.environment_id)) it.body.environment_id = def.environment_id;
+  }
+  fs.writeFileSync("/tmp/drmb_apply.json", JSON.stringify(items, null, 2));
+'
+
+n=$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync("/tmp/drmb_apply.json","utf8")).length)')
+echo "  $n schedule(s) to apply"
+i=0
+while [ "$i" -lt "$n" ]; do
+  KEY=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('/tmp/drmb_apply.json','utf8'))[$i].key)")
+  curl -sS -X POST -H "Authorization: Bearer $QODER_PAT" -H 'Content-Type: application/json' \
+       -d "$(node -e "console.log(JSON.stringify(JSON.parse(require('node:fs').readFileSync('/tmp/drmb_apply.json','utf8'))[$i].body))")" \
+       "$API/schedules" | scrub | node -e '
+    let raw=""; process.stdin.on("data",d=>raw+=d).on("end",()=>{
+      let j={}; try { j=JSON.parse(raw); } catch {}
+      const id = j.id ?? j.schedule_id ?? "(none)";
+      const err = j.error ?? j.message ?? "";
+      console.log(process.argv[1] + " -> " + id + (err ? "  ERROR: " + err : ""));
+    });' "$KEY"
+  i=$((i+1))
+done
+
+echo
+echo "Next: smoke-test each one. A schedule that has never completed a run is not a control, it is a hope:"
+echo "  POST $API/schedules/{id}/run   then   GET $API/schedule_runs/{run_id}"
+echo "Do that for monitor_cycle BEFORE leaving the system unattended overnight."

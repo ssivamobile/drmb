@@ -1,0 +1,45 @@
+# Credentials and local state. Nothing in this block may ever be committed: the PAT mints real
+# Forward-Mode schedules, the Moomoo token reaches a brokerage, and a Slack token posts to a channel
+# the judges can read.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.moomoo/
+.moomoo_oauth/
+Library/Caches/com.moomoo*/
+
+# The run artifacts are evidence, not source. They are regenerated every session, and a committed
+# decisions.jsonl would quietly become a second, stale version of the truth.
+state/*.jsonl
+state/budget.json.tmp
+state/reports/
+state/PAUSE
+state/regime.json
+# ...but the schema-valid seed the first run reads MUST be tracked, or nothing can boot.
+!state/budget.json
+
+# Probe output is per-run scratch containing live quotes and account ids.
+probe/out/
+
+# Generated reports are published from state/, so keeping them out of git avoids merge noise on a
+# branch the judges replay.
+reports/
+
+.DS_Store
+__MACOSX/
+*.zip
+node_modules/
+npm-debug.log*
+*.log
+.vscode/
+.idea/
+# Repo Wiki + knowledge cards the IDE writes into the tree on its own (97 files, 1.8 MB in one pass).
+# It is prose ABOUT this repo, not source — and it asserted CLI names that appear in no table, which a
+# retrieved knowledge card would hand to an agent as fact. scripts/check_cli_citations.sh now skips it;
+# it must still never travel in a submission a judge replays.
+.qoder/
+
+# Skill packaging: the zip a judge would receive must not carry a git history or a token.
+dist/

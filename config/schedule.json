@@ -1,0 +1,288 @@
+{
+  "_readme": [
+    "Qoder Cloud Agents (Forward Mode) schedule definitions for the DRMB system.",
+    "POST each object in `schedules[].body` to https://api.qoder.com/api/v1/forward/schedules with",
+    "  -H \"Authorization: Bearer $QODER_PAT\"   (PAT lives in .env, server-side only, never committed).",
+    "Use scripts/apply_schedules.sh rather than hand-posting.",
+    "Rules learned from the challenge handbook that this file obeys:",
+    "  1. trigger_policy.type=cron REQUIRES an explicit timezone in the HTTP API. Every cron below carries one.",
+    "  2. Cron is 5 fields (minute hour day-of-month month day-of-week). No seconds. Minimum interval 1 minute.",
+    "  3. execution.max_concurrent_runs defaults to 1 and a skipped run is logged as concurrency_limit_reached.",
+    "     That default is deliberate here: an overlapping monitor tick would double-submit exits.",
+    "  4. Chat attachments are NOT copied into a Schedule. Configs must therefore be declared in the",
+    "     Template/Identity, or passed per-run via the API `resources` field. Every schedule below lists",
+    "     the resources it needs; verify with a manual run before trusting an unattended overnight session.",
+    "  5. Each run defaults to a new session. The auditor runs in its OWN session (handbook 8.2) so that its",
+    "     inability to place orders comes from its tool grants, not from a prompt instruction.",
+    "  6. Pin skill versions. An unpinned `latest` binding is a real risk when judges replay runs.",
+    "  7. Manual smoke test after creating each schedule:",
+    "       POST /api/v1/forward/schedules/{schedule_id}/run",
+    "       GET  /api/v1/forward/schedule_runs/{run_id}",
+    "  8. `/pause` on the orchestrator stops new risk. `state/PAUSE` additionally puts the watchdog into",
+    "     flatten-only mode: it may still close positions but may never open one. See docs/runbook.md.",
+    "  9. HOLIDAY GUARD: the first action of every run is `moomoo trading-days --market US --start <today> --end <today> --format json`",
+    "     (cross-checked against `moomoo trading-days`). If the US market is closed or the session is over,",
+    "     the run appends one decision line with action=no_op_market_closed and exits without touching the",
+    "     broker. The crons below use day-of-week 1-5, so Thu 26 Nov (Thanksgiving) fires and must no-op."
+  ],
+
+  "placeholders": {
+    "QODER_PAT": "read from .env at apply time; never stored in this file",
+    "IDENTITY_ID": "idn_REPLACE_ME",
+    "ENVIRONMENT_ID": "env_REPLACE_ME"
+  },
+
+  "skill_pins": {
+    "_note": "Exact versions, resolved with `npx skills ls` after install. Re-run scripts/pin_skills.sh after any upgrade and commit the diff.",
+    "moomoo-quote": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-sim-trading": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-unusual-technical-signal-alerts": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-unusual-capital-flows": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-unusual-derivatives-activity": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-news-search": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-stock-digest": "REPLACE_WITH_EXACT_VERSION",
+    "moomoo-comment-sentiment": "REPLACE_WITH_EXACT_VERSION"
+  },
+
+  "not_installed_by_design": {
+    "moomoo-trading": "live brokerage - prohibited by challenge rules and by operator instruction",
+    "moomoo-crypto": "out of scope: US stocks/ETFs/options only",
+    "moomoo-grid-strategy": "the only repo skill that writes its own order loop; excluded to keep a single order path",
+    "install-moomoo-opend": "removed upstream; OpenD is not required (OAuth CLI)"
+  },
+
+  "templates": {
+    "tmpl_orchestrator": { "prompt_file": "prompts/orchestrator.md", "agents": [] },
+    "tmpl_research":     { "prompt_file": "prompts/research_agent.md",
+                           "skills": ["moomoo-quote", "moomoo-unusual-technical-signal-alerts",
+                                      "moomoo-unusual-capital-flows", "moomoo-unusual-derivatives-activity",
+                                      "moomoo-news-search", "moomoo-stock-digest", "moomoo-comment-sentiment"],
+                           "can_submit_orders": false },
+    "tmpl_screening":    { "prompt_file": "prompts/screening_agent.md",
+                           "skills": ["moomoo-quote"],
+                           "can_submit_orders": false },
+    "tmpl_execution":    { "prompt_file": "prompts/execution_agent.md",
+                           "skills": ["moomoo-quote", "moomoo-sim-trading"],
+                           "can_submit_orders": true, "order_scope": "open_and_close_sim_only" },
+    "tmpl_monitor_auditor": {
+      "prompt_file": "prompts/monitor_auditor_agent.md",
+      "skills": ["moomoo-quote", "moomoo-unusual-derivatives-activity", "moomoo-sim-trading"],
+      "can_submit_orders": false,
+      "order_scope": "none",
+      "skill_grant_note": "moomoo-sim-trading is held for its READ paths only — live positions, marks, and the G00 account kind that G25 says we must take from the broker rather than from our own book. Its order verbs are meant to be unreachable via can_submit_orders/order_scope; see open_risk below for why that is a declaration and not a structural fact.",
+      "open_risk": {
+        "summary": "The auditor must see positions to judge them, and the skill that reads positions is the same skill that submits orders. Skill grants are per-skill, not per-verb, so the separation rests on can_submit_orders:false plus order_scope:none — which are config declarations whose platform enforcement was NOT verified offline.",
+        "why_it_is_tolerated": "There is no alternative that keeps the audit independent: if the executor is the only agent that can read the account, the auditee becomes the auditor's sole source of truth about what it did, which is worse than the risk being taken here.",
+        "mitigations_that_do_not_rely_on_the_flag": [
+          "prompts/monitor_auditor_agent.md contains no submission command; verify_compliance.sh check 6 asserts that structurally",
+          "every close the gate honors carries an auditor signature the executor cannot mint (preflight_order.mjs refuses session_kind != auditor on flatten-class rules), so a confused auditor has no cheap path",
+          "the only template with can_submit_orders:true is tmpl_execution, and preflight prints the argv rather than executing it, so submissions are greppable in one log"
+        ],
+        "day1_verification": "In the Qoder console, confirm that can_submit_orders / order_scope are enforced by the runtime and not advisory. If they are advisory, split this template into a poller that holds moomoo-sim-trading and an approver that holds none, and move ROLE A approval to the approver. Recorded as step 1 in docs/runbook.md.",
+        "status": "unverified"
+      },
+      "_note": "SEPARATE SESSION per handbook 8.2. Decides; never transacts. The single submitter of record is tmpl_execution, because two writers of orders.jsonl is how a duplicate fill appears with nothing to correlate them (see _readme[5] on --text). The auditor removes risk by writing state/flatten_instruction.json, which the executor must execute verbatim within one monitor cycle — it may not edit, delay or re-decide it. That keeps the person who judged the trade and the person who places the order separate while making the flatten path one hop, not a negotiation.",
+      "flatten_handoff": {
+        "auditor_writes": "state/flatten_instruction.json",
+        "executor_must": "execute verbatim, close side only, no discretion over which positions",
+        "latency_bound": "one monitor cycle, i.e. <= 5 minutes during market hours",
+        "refusal": "an executor that cannot flatten writes an ESCALATION to Slack; silence is not an option",
+        "verified_by": "scripts/preflight_order.mjs --mode close refuses unless the instruction is auditor-signed"
+      }
+    },
+    "tmpl_reporting":    { "prompt_file": "prompts/reporting_agent.md",
+                           "skills": ["moomoo-quote"],
+                           "can_submit_orders": false }
+  },
+
+  "defaults": {
+    "identity_id": "idn_REPLACE_ME",
+    "environment_id": "env_REPLACE_ME",
+    "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 },
+    "resources": ["config/params.yaml", "config/challenge_rules.yaml", "config/universe.yaml",
+                   "config/macro_calendar.yaml", "schema/"]
+  },
+
+  "schedules": [
+    {
+      "key": "research_premarket",
+      "template_id": "tmpl_research",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_research",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Research - Pre-Market",
+        "initial_events": [{ "type": "user.message",
+          "content": "Run the pre-market research pass. Read config/params.yaml and config/macro_calendar.yaml first; do not restate their thresholds. Emit state/candidates.jsonl and append one decision line per symbol considered, INCLUDING rejected ones, each with a reason_code. Publish the Slack digest. If any data source fails, fail closed and emit research_run_partial with a coverage percentage." }],
+        "trigger_policy": { "type": "cron", "expression": "0 7 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "screening_shortlist",
+      "template_id": "tmpl_screening",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_screening",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Screening - Shortlist",
+        "initial_events": [{ "type": "user.message",
+          "content": "Screen state/candidates.jsonl against config/challenge_rules.yaml and config/params.yaml#contract. Select strikes and expiries, compute preliminary size, and write state/shortlist.jsonl with approved_by_auditor set to null on every record. If nothing survives, write an explicit no_trade record with a reason histogram - silence is not a valid output." }],
+        "trigger_policy": { "type": "cron", "expression": "15 8 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "auditor_plan_review",
+      "template_id": "tmpl_monitor_auditor",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_monitor_auditor",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Audit - Daily Plan",
+        "initial_events": [{ "type": "user.message",
+          "content": "Audit role. Independently recompute every number in state/shortlist.jsonl from raw quotes - do not trust the proposal's own figures. Set approved_by_auditor true or false with a reason. Your job is to say no. State your own drawdown and heat position at the top of the output." }],
+        "trigger_policy": { "type": "cron", "expression": "40 8 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "orb_open_setup",
+      "template_id": "tmpl_research",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_research",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Research - Opening Range",
+        "initial_events": [{ "type": "user.message",
+          "content": "Define the 09:30-10:00 ET opening range for shortlisted names only. ORB is a timing overlay: it may accelerate an entry whose daily trend and strength signals already hold, and may never open a position on its own." }],
+        "trigger_policy": { "type": "cron", "expression": "32 9 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "intraday_entry_cycle",
+      "template_id": "tmpl_orchestrator",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Intraday - Entry Cycle",
+        "initial_events": [{ "type": "user.message",
+          "content": "Run one full entry cycle: re-check triggers, re-screen anything newly triggered, request audit, then execute only records whose approved_by_auditor is true. Never let the executor act on the researcher's output without the auditor's approval. If the audit session does not answer within 120 seconds, take no action and log AUDIT_UNREACHABLE." }],
+        "trigger_policy": { "type": "cron", "expression": "*/15 10-15 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "monitor_cycle",
+      "template_id": "tmpl_monitor_auditor",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_monitor_auditor",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Monitor - Position Cycle",
+        "initial_events": [{ "type": "user.message",
+          "content": "Mark every open position from the broker, evaluate exits in params.yaml priority order (X0 first, X6 last), apply the drawdown ladder, and flag any challenge rule within 80% of its limit. Reconcile against the broker book: on any mismatch the broker is right and our books are rewritten with a violation logged." }],
+        "trigger_policy": { "type": "interval", "expression": "PT5M", "timezone": "America/New_York",
+                             "start_at": "2026-11-17T09:30:00-05:00", "stop_at": "2026-11-29T00:00:00-05:00" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "pre_close_review",
+      "template_id": "tmpl_monitor_auditor",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_monitor_auditor",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Pre-Close Review",
+        "initial_events": [{ "type": "user.message",
+          "content": "Pre-close review. Enforce X2 (no position held through earnings), X9 on the final day, heat reduction if regime is not GREEN, and confirm tomorrow's earnings and macro calendar. Write the pre-close snapshot to state/." }],
+        "trigger_policy": { "type": "cron", "expression": "45 15 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "daily_report",
+      "template_id": "tmpl_reporting",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_reporting",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Daily Report",
+        "initial_events": [{ "type": "user.message",
+          "content": "Produce reports/daily/<session date>.md following the 13-section structure, including the compliance table with a log pointer for every PASS. If inputs are incomplete, publish WITH a data_gaps section rather than skipping the report." }],
+        "trigger_policy": { "type": "cron", "expression": "20 16 * * 1-5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "weekly_return_snapshot",
+      "template_id": "tmpl_reporting",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_reporting",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Weekly Return (post organizer cut)",
+        "initial_events": [{ "type": "user.message",
+          "content": "Weekly snapshot. The organizers value weekly returns at 10:00 PM ET Friday, so compute at 22:05 ET on the same boundary and reconcile against the broker's own figure. Report any divergence rather than silently using our own." }],
+        "trigger_policy": { "type": "cron", "expression": "5 22 * * 5", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "weekend_recompute",
+      "template_id": "tmpl_reporting",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_reporting",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Weekend Recompute",
+        "initial_events": [{ "type": "user.message",
+          "content": "Recompute all statistics from state/*.jsonl only, refresh reports/metrics.json, review the rejection histogram for calibration drift, and propose at most ONE parameter change with the evidence that justifies it. Log the proposal; do not apply it without a human approval on the Slack channel." }],
+        "trigger_policy": { "type": "cron", "expression": "0 20 * * 0", "timezone": "Asia/Singapore" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "heartbeat",
+      "template_id": "tmpl_orchestrator",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Heartbeat & Liveness",
+        "initial_events": [{ "type": "user.message",
+          "content": "Liveness check. Verify each schedule has run within its expected cadence, that the watchdog heartbeat file is under 60 seconds old, and that state/budget.json is consistent with the broker. Report SILENTLY on success; alert P0 on any gap. A missing heartbeat is treated as 'unmonitored positions exist' and disables new entries." }],
+        "trigger_policy": { "type": "cron", "expression": "*/30 * * * *", "timezone": "America/New_York" },
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    },
+    {
+      "key": "final_day_flatten",
+      "template_id": "tmpl_monitor_auditor",
+      "body": {
+        "identity_id": "idn_REPLACE_ME",
+        "template_id": "tmpl_monitor_auditor",
+        "environment_id": "env_REPLACE_ME",
+        "name": "DRMB Final Session Flatten",
+        "initial_events": [{ "type": "user.message",
+          "content": "Final session. Rule G22: after-hours trades on the final day are excluded from scoring but still consume risk. Flatten every position by 15:55 ET, verify the sim book is flat, and write the end-of-competition report." }],
+        "trigger_policy": { "type": "once", "expression": "2026-11-27T15:45:00-05:00", "timezone": "America/New_York" },
+        "_note": "Assumes the last usable US session is Fri 27 Nov (Thanksgiving is Thu 26 Nov and 27 Nov is historically a short session). CONFIRM with `moomoo trading-days` and move this timestamp if the final session differs. The 1-5 day-of-week crons will also fire on the 26th holiday; the holiday guard above makes those runs exit as no_op_market_closed.",
+        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+      }
+    }
+  ],
+
+  "slack_sinks": {
+    "_note": "Configure via QCA Channels with the OAuth credential held in the Qoder Vault. Never paste a Slack App or Bot token into a repo, a dashboard or a prompt. Prefer Pairing mode for the trading channels - least privilege is itself a gradeable design decision.",
+    "channels": [
+      { "name": "drmb-alerts", "levels": ["P0", "P1"], "mode": "pairing" },
+      { "name": "drmb-trades", "levels": ["execution", "exit"], "mode": "pairing" },
+      { "name": "drmb-daily",  "levels": ["report"], "mode": "open" },
+      { "name": "drmb-audit",  "levels": ["rejection"], "mode": "pairing" }
+    ]
+  }
+}

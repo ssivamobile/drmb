@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drmb.local/schema/close_record.schema.json",
+  "title": "DRMB close (exit) instruction — the ONLY record shape preflight_order.mjs accepts with --mode close",
+  "description": "A shortlist record describes a trade we are about to enter; it carries the bid/ask and the strike as of the approval moment, which are the wrong numbers for an exit two days later. Reusing it for closes would mean validating an exit against entry-time marks, so closes get their own shape: a pointer at a live position plus fresh marks plus the exit rule id that fired. Nothing here expresses a VIEW about the trade. It cites a rule that was already approved, which is the whole distinction between an exit and a new position (handbook 8.2: the watchdog executes a prior approval, it never forms a view).",
+  "type": "object",
+  "required": [
+    "position_id", "decision_id", "contract", "exit_rule_id",
+    "contracts_to_close", "current_bid", "current_ask", "marked_at", "requested_by"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "position_id": {
+      "type": "string",
+      "pattern": "^P-[0-9]{8}-[0-9]{6}-[0-9]{2,4}$",
+      "description": "Must exist in state/positions.jsonl with state=open. A close that does not name a live position is refused rather than guessed at; 'sell the NVDA one' is not an instruction."
+    },
+    "decision_id": {
+      "type": "string",
+      "description": "Copied from the position, not invented. The --text correlation handle is derived from THIS id so the exit pairs with the entry in the ledger; a fresh id per close would make the fill history unreadable."
+    },
+    "contract": { "type": "string", "minLength": 6, "description": "Verbatim `code` from the chain, same rule as schema/shortlist.schema.json: the grammar belongs to Moomoo and is discovered by the Day-1 probe, so this file must not pattern-match it. What IS checked is equality with the position ledger's contract — a record and a broker that disagree about what we hold is a stop condition, not a typo." },
+    "exit_rule_id": {
+      "type": "string",
+      "pattern": "^(X[0-9]+|L[0-9]+)$",
+      "description": "An id in config/params.yaml exits (X*) or drawdown_ladder (L*). One required, and it must exist in the config. An exit citing no rule id is the executor forming a view, which separation of duties forbids; an exit citing a rule the config does not contain is a hallucination, which is why this is a lookup and not a format check."
+    },
+    "contracts_to_close": { "type": "integer", "minimum": 1, "description": "Checked against the position's qty AND against the rule's close_fraction (X3 sells half, X4 a quarter). Free-form sizing on an exit is how a partial take-profit becomes an untracked add-back." },
+    "current_bid": { "type": "number", "exclusiveMinimum": 0 },
+    "current_ask": { "type": "number", "exclusiveMinimum": 0 },
+    "current_last": { "type": ["number", "null"] },
+    "marked_at": { "type": "string", "format": "date-time", "description": "Age is checked against params.data_quality.max_quote_age_seconds at gate time. An old mark on an exit is the same fail-closed condition as an old mark on an entry." },
+    "requested_by": {
+      "enum": ["watchdog", "auditor", "human"],
+      "description": "watchdog = a per-position rule from the approved exit plan; auditor = a portfolio decision (X7/X8/X9 or a drawdown-ladder rung), which additionally requires a signed state/flatten_instruction.json; human = an operator, which is logged and never silently repeated."
+    },
+    "auditor_signature": {
+      "type": ["string", "null"],
+      "description": "Required when requested_by is auditor or the rule is flatten-class. The signature is a session id + timestamp, not a boolean: a bool can be copied from the last good record, a timestamp cannot."
+    },
+    "reason": { "type": ["string", "null"], "maxLength": 400, "description": "Plain-language why, for the ledger. Never parsed." }
+  }
+}

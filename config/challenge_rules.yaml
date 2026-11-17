@@ -1,0 +1,179 @@
+# Challenge rules encoded as machine-checkable guards.
+# Source: https://moomoo-qoder-challenge-rgkelnyuzbm.qoder.website (handbook + T&Cs), 2026-11-16.
+# Every rule carries: the organizer limit, our internal limit (always stricter), the guard id that
+# enforces it, which agent enforces it, at what point in the lifecycle, and how compliance is evidenced.
+# THIS FILE IS THE CONTRACT THE JUDGES READ. Do not let any of these numbers live only in prose.
+meta:
+  version: 1.0.0
+  revision: "rules@0000000"
+  account_type_required: SIMULATE
+  start_equity_usd: 100000
+  warning_ratio: 0.80      # warn at 80% of any internal limit, hard-reject at the internal limit
+
+identity:
+  - id: G00
+    rule: "All trading occurs in the competition paper-trading (SIMULATE) account."
+    enforcement: structural
+    guard: >
+      The account id used by every order call MUST equal state/budget.json.account_id, which is
+      pinned once by a human after `moomoo sim account list`. The live-trading skill
+      (moomoo-trading) and the crypto skill (moomoo-crypto) are NOT INSTALLED in the trading
+      environment, so no agent can reach a live account even in principle.
+    on_violation: abort_run_and_halt
+    severity: P0
+    evidence: probe/out/*/02_accounts.json
+
+limits:
+  - id: G10
+    rule: "Max 200 executed orders per day."
+    organizer_limit: 200
+    internal_limit: 40
+    enforced_by: execution
+    when: pre_submit                # reserved BEFORE submit so a crash cannot over-budget
+    counters: [orders_executed_today, orders_reserved_in_flight]
+    on_violation: reject_proposal_with_reason_BUDGET_EXHAUSTED
+    evidence: state/orders.jsonl
+
+  - id: G11
+    rule: "Max 100 open positions."
+    organizer_limit: 100
+    internal_limit: 8
+    enforced_by: [screening, execution, monitor]
+    when: [pre_propose, pre_submit, continuous]
+    on_violation: reject_with_reason_MAX_POSITIONS
+    evidence: state/positions.jsonl
+
+  - id: G12
+    rule: "Single-stock exposure <= 40% of total assets."
+    organizer_limit: 0.40
+    internal_limit: 0.25            # per-underlying notional cap
+    secondary_internal: 0.06        # per-sector heat cap (concentration is our real risk, not the rule)
+    enforced_by: monitor
+    when: continuous
+    warn_at: 0.32                   # 80% of the organizer limit
+    on_violation: flatten_largest_position_then_alert
+    evidence: state/positions.jsonl
+
+  - id: G13
+    rule: "No stocks priced under USD 1."
+    organizer_limit: 1.00
+    internal_limit: 5.00
+    enforced_by: screening
+    when: pre_propose
+    on_violation: reject_with_reason_PRICE_FLOOR
+    note: "Also rejects unknown market cap (fail-closed) rather than assuming compliance."
+
+  - id: G14
+    rule: "No stocks or options with market cap under USD 500M."
+    organizer_limit: 500000000
+    internal_limit: 20000000000
+    enforced_by: screening
+    when: pre_propose
+    on_missing_data: reject_with_reason_UNKNOWN_MCAP    # fail-closed
+
+  - id: G15
+    rule: "US-listed stocks / ETFs / options only."
+    allowed_symbol_prefixes: ["US."]
+    enforced_by: screening
+    when: pre_propose
+    on_violation: reject_with_reason_NOT_US_LISTED
+    note: "HK./SH./SZ./JP. symbols and warrants are out of scope for this challenge."
+
+  - id: G16
+    rule: "Trading window 4:00 AM - 8:00 PM ET."
+    organizer_window: { start_et: "04:00", end_et: "20:00" }
+    internal_entry_window_et: { start: "09:45", end: "15:30" }
+    enforced_by: execution
+    when: pre_submit
+    clock_source: moomoo market-state        # never trust local wall clock (positional code: `moomoo market-state US`)
+    holiday_source: moomoo trading-days      # --market/--start/--end all required
+    on_violation: reject_with_reason_OUT_OF_SESSION
+
+  - id: G17
+    rule: "Order matching uses trade-by-trade volume; if market volume x 20 < order qty a partial fill may occur."
+    enforced_by: [screening, execution]
+    guard: "order_qty <= 10% of the strike's trailing option volume"
+    when: [pre_propose, pre_submit]
+    on_partial_fill: wait_300s_then_cancel_remainder_and_resize_stop
+    evidence: state/orders.jsonl#partial_fill_resolved
+    note: "Never leave a resting parent order across a session boundary."
+
+  - id: G18
+    rule: "ITM options are auto-exercised after close; OTM expire worthless."
+    enforced_by: [monitor, watchdog]
+    guard: "flatten at 21 DTE; absolute hard flatten at 7 DTE"
+    on_violation: emergency_flatten_P0
+    note: "The system never exercises. Exercising a 30-DTE call needs ~$20k cash per contract and
+           would silently create a stock position against G11/G12."
+
+  - id: G19
+    rule: "Margin and short selling available; long 50%/40%, short 60%/50%; financing 4.8% p.a. long, 6.0% short."
+    enforcement: structural
+    guard: "cash-buy-to-open of long options only. We never borrow, never short, never carry a debit balance."
+    status: NOT_APPLICABLE_BY_CONSTRUCTION
+    note: "Preferred over a runtime check: a rule that cannot be violated needs no monitor."
+
+  - id: G20
+    rule: "Corporate actions limited to dividends, splits, reverse splits, ticker changes."
+    enforced_by: screening
+    guard: "reject a candidate whose ticker changed or which has a split/reverse-split within 3 sessions"
+    data_source: moomoo corporate-actions
+    on_violation: reject_with_reason_CORPORATE_ACTION_PENDING
+
+  - id: G21
+    rule: "Forced liquidation if liquidity < 0."
+    enforced_by: [monitor, execution]
+    internal_cash_floor_usd: 5000
+    guard: "block any entry whose notional would leave cash below the internal floor"
+    when: pre_submit
+    on_violation: reject_with_reason_CASH_FLOOR
+    note: "Structurally hard to breach with cash-buy long options; kept as a belt-and-braces guard."
+
+  - id: G22
+    rule: "Final results use regular-market closing prices on the final day; after-hours trades on the final day are excluded."
+    enforced_by: monitor
+    guard: "on the final day: no entries after 15:00 ET, flatten everything by 15:55 ET"
+    final_day: 2026-11-28
+    note: "An after-hours trade on the final day is invisible to scoring but still consumes risk. Flatten instead."
+
+  - id: G23
+    rule: "Weekly returns are snapshotted at 10:00 PM ET Friday."
+    enforced_by: reporting
+    guard: "compute weekly metrics at 22:05 ET Friday America/New_York, i.e. AFTER the organizer's cut"
+    rationale: "so our reported numbers are reconcilable against theirs rather than approximately equal"
+
+  - id: G24
+    rule: "Using a Reset Card or any revival mechanism to restore virtual funds is strictly prohibited and causes automatic disqualification."
+    enforcement: structural
+    guard: >
+      No reset/restore/refill endpoint is referenced anywhere in this repository. Verify with:
+        grep -rinE 'reset[_ -]?card|restore|refill|recharge' --include='*.md' --include='*.json' --include='*.yaml' .
+      Only this file and docs may match, and only to prohibit it.
+    on_violation: impossible_by_design
+    severity: P0_DISQUALIFICATION
+
+  - id: G25
+    rule: "Cheating, manipulation, or exploiting simulation vulnerabilities results in disqualification; simulation records prevail."
+    enforced_by: reporting
+    guard: >
+      Broker state is authoritative. On any mismatch between our books and the sim account, we
+      overwrite ours from the broker and log a violation - we never reconcile in our own favour.
+      Export sim order history + positions daily because the simulation record is what counts.
+    evidence: state/reports/*/broker_snapshot.json
+
+fees:
+  stocks: { commission: 0.00, platform_per_order: 0.99, per_share_sold: 0.000166, per_share_sold_cap: 8.30 }
+  options:
+    commission_per_contract_premium_above_010: 0.65
+    commission_per_contract_premium_at_or_below_010: 0.15
+    min_commission_per_order: 1.99
+    platform_per_contract: 0.30
+    taf_per_contract: 0.00279
+    regulatory_fee_per_contract: 0.015
+  model: |
+    per_side(N) = max(1.99, rate * N) + 0.30*N [+ 0.00279*N + 0.015*N on the sell side]
+    round_trip  = per_side_open + per_side_close
+  consequences:
+    - "The $1.99 floor binds whenever N <= 3, so 1-3 contract trades pay up to 4x the commission rate of a 10-lot -> min_contracts = 2."
+    - "The $0.15 tier for premium <= $0.10 flatters far-OTM lottery tickets; rejected by the delta band, not the fee model."
+    - "Reject any trade whose round-trip fee exceeds 2% of R (params.sizing.max_fee_drag_pct_of_R)."

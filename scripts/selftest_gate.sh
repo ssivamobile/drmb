@@ -1,0 +1,393 @@
+#!/usr/bin/env bash
+# selftest_gate.sh — prove preflight_order.mjs works in BOTH directions on BOTH paths.
+#
+# Why both directions: a gate that refuses everything passes every negative test and is useless. So
+# every refuse below is paired with an authorize of a record differing in exactly one field, and each
+# refusal must name the reason we expect. That last part is not decoration: an early version of this
+# file showed 17 PASS while every single close was refused by an unrelated schema bug, because a
+# refusal that asserts only "it refused" is satisfied by any bug at all.
+#
+# Why a temp budget: the seeded state/budget.json ships kill_switch:true, regime AMBER and
+# account_id REPLACE_AFTER_PROBE — correct for a repo that has not run the Day-1 probe, and it would
+# make every case here refuse for the same unrelated reason. The fixtures are what the system looks
+# like AFTER the probe has been run.
+#
+# Nothing here trades. This script never invokes the moomoo CLI; it only prints the argv the gate would
+# authorize, and checks that argv's shape.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+PASS=0; FAIL=0; CASES=0
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+# A PINNED clock, not the host's. The entry window is 09:45-15:30 ET (params.execution.entry_window_et)
+# and the operator runs this repo from Singapore (UTC+8), where the US session is 22:45-04:30 local. With
+# `date -u` here, the POSITIVE CONTROL refused for "18:29 ET after the entry window end 15:30" during
+# every ordinary working hour — a deterministic gate test that inherits a wall clock is not a test.
+# 2026-11-18 is a Wednesday inside challenge_window; 19:30Z = 14:30 ET at the -5 offset, which is inside
+# the entry window and outside the 08:30 PPI blackout (08:00-09:30). Do NOT slide this to the 19th:
+# FOMC_MINUTES 14:00 blackouts 13:45-14:45, so the control would fail for a true and confusing reason.
+# The 26th is MARKET_HOLIDAY all_day and the 27th a 13:00 short close — both also unusable.
+NOW='2026-11-18T19:30:00Z'
+TODAY='2026-11-18'
+# Budget freshness (preflight:204) is measured against Date.now(), which no flag can pin, so the harness
+# relaxes it here rather than reintroducing host-clock dependence. One case at the entry path does NOT
+# pass this and still exercises the real 20-minute ceiling.
+MAXAGE='--max-age-min 999999'
+CONTRACT='US.NVDA261218C205000'
+PID='P-20261117-094500-01'
+DID='D-20261117-094500-01'
+
+# ---------------------------------------------------------------- fixtures
+node -e '
+  const fs = require("node:fs");
+  const b = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
+  Object.assign(b, {
+    account_id: "SIM-FIXTURE-01", account_kind: "SIMULATE",
+    as_of: process.argv[1], date: process.argv[1].slice(0, 10),
+    kill_switch: false, regime: "GREEN",
+    cash: 100000, equity: 100000, heat_pct: 2.0,
+    orders_executed_today: 4, orders_reserved_in_flight: 0,
+    positions_open: 2, consecutive_losses: 0, drawdown_rung_active: null,
+  });
+  fs.writeFileSync(process.argv[2], JSON.stringify(b, null, 2));
+' "$NOW" "$TMP/budget.json"
+
+# One live position, 4 contracts, stop at 4.06, auditor stamp present. qty is 4 so that X3 (50%) is 2
+# and X4 (25% of the remainder) is 1 — both partial rules are then exercisable on integer contracts.
+node -e '
+  const fs = require("node:fs");
+  const mk = (pnlR) => ({
+    ts: process.argv[6], premium_bid: 9.10, premium_mid: 9.25, underlying_last: 214.4,
+    pnl_R: pnlR, mfe_R: 1.1, mae_R: -0.9, sessions_held: 1,
+  });
+  const base = {
+    decision_id: process.argv[2], contract: process.argv[3],
+    symbol: "US.NVDA", sector: "TECHNOLOGY", side: "long_call",
+    qty: 4, qty_opened: 4, fill_price: 7.39, fill_ts: "2026-11-17T14:30:00Z",
+    stop_premium: 4.06, target1: 10.4, target2: 15.0,
+    authorized_by_auditor_ts: "2026-11-17T14:20:00Z",
+    expiry: "2026-12-18", dte: 31, earnings_date: "2027-02-24",
+    risk_R: 40, state: "open",
+  };
+  // Two positions: one under water (X8-eligible) and one at +1.4R, which a heat reduction must never
+  // reach for. The second is what proves the ordering rule is a rule and not a comment.
+  const loser = { ...base, position_id: process.argv[1], mark: mk(-0.8) };
+  const winner = { ...base, position_id: process.argv[4], contract: process.argv[5], mark: mk(1.4) };
+  fs.writeFileSync(process.argv[7], JSON.stringify(loser) + "\n" + JSON.stringify(winner) + "\n");
+' "$PID" "$DID" "$CONTRACT" 'P-20261117-094500-02' 'US.NVDA261218C210000' "$NOW" "$TMP/positions.jsonl"
+
+good_close() { # <rule-id> <contracts> [requested_by]
+  node -e '
+    const fs = require("node:fs");
+    const r = {
+      position_id: process.argv[1], decision_id: process.argv[2], contract: process.argv[3],
+      exit_rule_id: process.argv[4], contracts_to_close: Number(process.argv[5]),
+      current_bid: 9.10, current_ask: 9.40, marked_at: process.argv[6],
+      requested_by: process.argv[7] || "watchdog", auditor_signature: null, reason: "fixture",
+    };
+    fs.writeFileSync(process.argv[8], JSON.stringify(r));
+  ' "$PID" "$DID" "$CONTRACT" "$1" "$2" "$NOW" "${3:-}" "$TMP/close.json"
+}
+
+POS="$TMP/positions.jsonl"
+
+expect() { # expect <authorize|refuse> <label> <reason-substring-or-dash> [extra preflight args]
+  CASES=$((CASES+1))
+  local want="$1" label="$2" why="$3" extra="${4:-}"
+  [ "$why" = "-" ] && why=""
+  [ "$extra" = "-" ] && extra=""
+  # shellcheck disable=SC2086  # extra is deliberately word-split into flags
+  node scripts/preflight_order.mjs \
+    --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+    --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+    --flatten "${FLAT:-$TMP/no_such_flatten.json}" $MAXAGE $extra > "$TMP/out.json" 2> "$TMP/err.txt"
+  local rc=$?
+  local full first
+  full=$(node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));const b=j.blockers||[];console.log(b.join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/out.json" 2>/dev/null)
+  # Display is clipped, matching is not: the first version clipped before grepping and reported a real
+  # refusal as a failure because the reason ran past column 100.
+  first=$(printf '%s' "$full" | cut -c1-100)
+
+  if [ "$want" = authorize ] && [ "$rc" = 0 ]; then
+    PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "$label"
+  elif [ "$want" = refuse ] && [ "$rc" != 0 ] && printf '%s' "$full" | grep -qF -- "$why"; then
+    PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "$label"
+  else
+    FAIL=$((FAIL+1))
+    printf '  FAIL  %-62s want=%s exit=%s\n' "$label" "$want" "$rc"
+    [ -n "$why" ] && printf '        expected reason : %s\n' "$why"
+    printf '        actual reason     : %s\n' "${first:-<none>}"
+    [ -s "$TMP/err.txt" ] && sed 's/^/          ERR /' "$TMP/err.txt" | head -3
+  fi
+}
+
+echo "== the exit path: one field changed at a time =="
+good_close X0 4;  expect authorize "X0 full close of the position (positive control)" -
+good_close X0 5;  expect refuse    "X0 asks 5 contracts, ledger holds 4" "naked short"
+good_close X3 2;  expect authorize "X3 partial: 50% of 4 = 2" -
+good_close X3 4;  expect refuse    "X3 asks the whole position" "sizes this exit at 2"
+good_close X4 1;  expect authorize "X4 partial: 25% of 4 = 1" -
+good_close X99 4; expect refuse    "exit_rule_id absent from the config" "not an id in params"
+good_close L4 4;  expect refuse    "L4 flatten rung with no instruction file" "no state/flatten_instruction.json"
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+r.marked_at=new Date(Date.parse(process.argv[2])-600000).toISOString().replace(/\.\d+Z$/,"Z");
+fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" "$NOW"
+expect refuse    "marks are 10 minutes old (> data_quality.max_quote_age_seconds)" "marks are 600s old"
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+r.limit_price=0.05;fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json"
+expect refuse    "a submitter cannot smuggle its own exit price into the record" "limit_price: not permitted by the schema"
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+r.contract="US.AAPL261218C200000";fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json"
+expect refuse    "record contract disagrees with the ledger contract" "disagree about what we hold"
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+r.position_id="P-20260101-000000-99";fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json"
+expect refuse    "position_id not in the ledger (unattributed sell)" "not in the position ledger"
+
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+r.requested_by="bogus";fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json"
+expect refuse    "requested_by outside the enum" "not in enum"
+
+good_close X0 0
+expect refuse    "a close of zero contracts" "contracts_to_close"
+
+echo "== flatten instructions =="
+good_close X8 4
+FLAT="$TMP/flat.nosig.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:[process.argv[2]],signed_at:process.argv[3]}))' "$FLAT" "$PID" "$NOW"
+expect refuse "instruction present, no signature at all" "no auditor signature"
+FLAT="$TMP/flat.selfsigned.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:[process.argv[2]],signed_at:process.argv[3],signed_by:"sess_execution_1",session_kind:"executor"}))' "$FLAT" "$PID" "$NOW"
+expect refuse "instruction signed by the executor itself (the loop 8.2 exists to break)" 'must be "auditor"'
+FLAT="$TMP/flat.stale.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:[process.argv[2]],signed_at:"2026-01-01T20:00:00Z",signed_by:"sess_auditor_1",session_kind:"auditor"}))' "$FLAT" "$PID"
+expect refuse "auditor-signed but dated a different day" "not today"
+FLAT="$TMP/flat.otherpos.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:["P-20261117-094500-07"],signed_at:process.argv[2],signed_by:"sess_auditor_1",session_kind:"auditor"}))' "$FLAT" "$NOW"
+expect refuse "auditor-signed today, but this position is not on the list" "not among the positions"
+FLAT="$TMP/flat.good.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:[process.argv[2]],signed_at:process.argv[3],signed_by:"sess_auditor_1",session_kind:"auditor",reason:"heat 13.4% > 12% ceiling (X8)"}))' "$FLAT" "$PID" "$NOW"
+expect authorize "X8 flatten with a current auditor signature covering this position" -
+good_close X8 4 "auditor"
+expect authorize "same, requested_by=auditor" -
+
+# The winner must not be reachable by a heat reduction while a loser is still open.
+node -e 'const fs=require("node:fs");
+fs.writeFileSync(process.argv[1], JSON.stringify({
+  position_id: "P-20261117-094500-02", decision_id: "D-20261117-094500-02",
+  contract: "US.NVDA261218C210000", exit_rule_id: "X8", contracts_to_close: 4,
+  current_bid: 9.10, current_ask: 9.40, marked_at: process.argv[2],
+  requested_by: "auditor", auditor_signature: "sess_auditor_1@" + process.argv[2], reason: "fixture" }));' "$TMP/close.json" "$NOW"
+FLAT="$TMP/flat.both.json"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:["P-20261117-094500-01","P-20261117-094500-02"],signed_at:process.argv[2],signed_by:"sess_auditor_1",session_kind:"auditor",reason:"heat 13.4% > 12% (X8)"}))' "$FLAT" "$NOW"
+expect refuse "X8 reaches for a position at +1.4R while a loser is open" "never the easiest"
+good_close X9 4 "auditor"
+expect authorize "X9 final-day flatten needs no such ordering — it is everything" -
+
+echo "== the ledger itself =="
+FLAT="$TMP/flat.good.json"
+good_close X0 4
+mv "$POS" "$POS.hidden"
+expect refuse "position ledger missing entirely (fail closed, never guess)" "no position ledger"
+mv "$POS.hidden" "$POS"
+node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],"{\"position_id\":\"x\" broken\n")' "$TMP/positions.corrupt.jsonl"
+POS="$TMP/positions.corrupt.jsonl"
+expect refuse "ledger has an unparseable line" "unparseable line"
+POS="$TMP/positions.jsonl"
+node -e 'const fs=require("node:fs");
+const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim());
+fs.writeFileSync(process.argv[2], lines.map(l=>JSON.stringify({...JSON.parse(l), state:"closed"})).join("\n")+"\n");' "$POS" "$TMP/positions.closed.jsonl"
+POS="$TMP/positions.closed.jsonl"
+expect refuse "ledger says the position is already closed" "not open"
+POS="$TMP/positions.jsonl"
+node -e 'const fs=require("node:fs");
+const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim());
+fs.writeFileSync(process.argv[2], lines.map(l=>{const p=JSON.parse(l); delete p.mark; return JSON.stringify(p)}).join("\n")+"\n");' "$POS" "$TMP/positions.unmarked.jsonl"
+POS="$TMP/positions.unmarked.jsonl"
+good_close X8 4 "auditor"
+expect refuse "X8 with no mark.pnl_R on the position (missing_field_policy: reject)" "cannot order positions without mark.pnl_R"
+POS="$TMP/positions.jsonl"
+
+echo "== the authorized argv is the safe argv =="
+good_close X0 4
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+  --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/cmd.json" 2>&1
+# Precondition, asserted rather than assumed. The two cases below read $TMP/cmd.json; if the gate had
+# refused the fixture, or its stdout were not the JSON we expect, every needle check would print
+# nothing, BAD would stay empty, and both would "pass" while inspecting nothing at all. That is the same
+# vacuity this file exists to prevent, just on the authorize side.
+CASES=$((CASES+1))
+if node -e '
+  const j = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  if (j.authorized !== true || !Array.isArray(j.command) || j.command.length === 0) process.exit(1);
+' "$TMP/cmd.json" 2>/dev/null; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s an authorized argv exists to be shaped\n' "precondition: the gate authorized the fixture close"
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s nothing to inspect — the gate did not authorize\n' "precondition: the gate authorized the fixture close"
+  sed 's/^/        /' "$TMP/cmd.json" | head -6
+fi
+
+CASES=$((CASES+1))
+BAD=""
+while IFS= read -r needle; do
+  node -e '
+    const j = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    if (!j.command) process.exit(0);
+    const argv = j.command.join(" ");
+    if (!argv.includes(process.argv[2])) console.log(process.argv[2]);
+  ' "$TMP/cmd.json" "$needle" | grep -q . && BAD="$BAD $needle"
+done <<'NEEDLES'
+sim order sell
+--market US_OPTION
+--type limit
+--account SIM-FIXTURE-01
+--text DRMB:D-20261117-094500-01-C
+NEEDLES
+if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s sell side, US_OPTION, limit, pinned account, entry-id correlation\n' "argv shape of an authorized close"
+else FAIL=$((FAIL+1)); printf '  FAIL  authorized close argv is missing:%s\n' "$BAD"; sed 's/^/        /' "$TMP/cmd.json" | head -8; fi
+
+CASES=$((CASES+1))
+if node -e '
+  const j = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  const a = j.command.join(" ");
+  // A close must never carry a live verb, a market type, or a reset word. Checked on the OUTPUT of the
+  // gate, which is the only place a bug could still be introduced after all the arithmetic passed.
+  if (/\b(crypto|grid|reset|refill|recharge|restore)\b/i.test(a)) { console.log("forbidden token"); process.exit(1); }
+  if (/\btype market\b/.test(a)) { console.log("market order"); process.exit(1); }
+  if (/\bbuy\b/.test(a)) { console.log("a close is not a buy"); process.exit(1); }
+' "$TMP/cmd.json"; then PASS=$((PASS+1)); printf '  PASS  %-62s no live verb, no market type, no buy side\n' "the authorized close is still only a sim limit sell"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s the argv itself is unsafe\n' "the authorized close is still only a sim limit sell"; fi
+
+echo "== the entry path, still both directions =="
+node -e 'const fs=require("node:fs");
+fs.writeFileSync(process.argv[1], JSON.stringify(JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"))));' "$TMP/open.good.json"
+run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; echoes exit code
+  local ma="${3:-$MAXAGE}"
+  [ "$ma" = "-" ] && ma=""
+  node scripts/preflight_order.mjs --record "$1" --budget "${2:-$TMP/budget.json}" --mode open \
+    --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" $ma > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
+}
+
+# These three cases used to assert only the verdict. That is the bug AGENTS.md names: "it refused" is
+# satisfied by any bug at all — and while the clock was inherited from the host, all three were being
+# decided by the entry-window check rather than by the thing each one is here to test.
+entry_why() { node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));console.log((j.blockers||[]).join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/out.json"; }
+expect_open() { # expect_open <authorize|refuse> <label> <record> <reason-or-dash> [budget] [maxage-or-dash]
+  CASES=$((CASES+1))
+  local want="$1" label="$2" rec="$3" why="$4" budget="${5:-$TMP/budget.json}" ma="${6:-$MAXAGE}"
+  [ "$why" = "-" ] && why=""
+  if [ "$want" = refuse ] && [ -z "$why" ]; then
+    FAIL=$((FAIL+1)); printf '  FAIL  %-62s the SELFTEST is wrong: a refuse must name its reason\n' "$label"; return
+  fi
+  local rc full first
+  rc=$(run_open "$rec" "$budget" "$ma")
+  full=$(entry_why)
+  first=$(printf '%s' "$full" | cut -c1-100)
+  if [ "$want" = authorize ] && [ "$rc" = 0 ]; then
+    PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "$label"
+  elif [ "$want" = refuse ] && [ "$rc" != 0 ] && printf '%s' "$full" | grep -qF -- "$why"; then
+    PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "$label"
+  else
+    FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=%s exit=%s\n' "$label" "$want" "$rc"
+    [ -n "$why" ] && printf '        expected reason : %s\n' "$why"
+    printf '        actual reason     : %s\n' "${first:-<none>}"
+  fi
+}
+
+expect_open authorize "approved shortlist record (positive control)" "$TMP/open.good.json" -
+expect_open refuse "rejected shortlist record" schema/examples/shortlist.rejected.json 'SCHEMA (open): $record.delta'
+
+# Freshness is the one check preflight measures against the host clock (preflight:204 uses Date.now(),
+# and no --now can pin it), so every case above relaxes it with $MAXAGE — EXCEPT this one, which passes
+# the default ceiling and an as_of 45 minutes before real now. Without this case the 20-minute rule
+# would be asserted nowhere at all.
+node -e '
+  const fs = require("node:fs");
+  const b = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  b.as_of = new Date(Date.now() - 45 * 60000).toISOString().replace(/\.\d+Z$/, "Z");
+  b.date = process.argv[2];
+  fs.writeFileSync(process.argv[3], JSON.stringify(b, null, 2));
+' "$TMP/budget.json" "$TODAY" "$TMP/budget.stale.json"
+expect_open refuse "budget marked 45 minutes ago (> the 20-min ceiling)" "$TMP/open.good.json" "min old (> 20" "$TMP/budget.stale.json" -
+
+echo "== flatten-only semantics (the state/PAUSE contract) =="
+touch "$TMP/PAUSE"
+expect_open refuse "entry under state/PAUSE" "$TMP/open.good.json" "flatten-only mode"
+good_close X0 4
+FLAT="$TMP/flat.good.json"
+expect authorize "close under state/PAUSE — risk reduction is never blocked" -
+rm -f "$TMP/PAUSE"
+
+echo "== the trading date is an ET date, not the host's UTC date =="
+# The production caller passes NO --date (prompts/execution_agent.md:17 asks for the bare command), so
+# the gate fell back to the UTC calendar while the blackout calendar in the same file uses the ET date of
+# the same instant. The two disagree between 00:00Z and 04:59Z — 08:00-12:59 in the operator's Singapore
+# morning. An entry can never be affected (inside 09:45-15:30 ET the UTC and ET dates are always equal),
+# so what got refused instead was a CLOSE, or an auditor's flatten signature, in the ET evening.
+# 2026-11-25T04:30:00Z is 23:30 ET on the 24th (a Tuesday inside the challenge window): UTC says 25, the
+# trading session says 24. Deliberately NOT the same day as the suite's other clock — pre-fix, `today`
+# came from the host's real UTC date, so a fixture dated near the host's date would have "passed" the
+# authorize expectation without the gate ever having been fixed. Post-fix the gate reads no host date at
+# all when --now is pinned, which is the property these three cases hold it to.
+ET_EVE='2026-11-25T04:30:00Z'
+ET_EVE_DATE='2026-11-24'
+mk_budget() { # mk_budget <out> <date> <as_of>
+  node -e '
+    const fs = require("node:fs");
+    const b = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    b.date = process.argv[3]; b.as_of = process.argv[4];
+    fs.writeFileSync(process.argv[2], JSON.stringify(b, null, 2));
+  ' "$TMP/budget.json" "$1" "$2" "$3"
+}
+
+mk_budget "$TMP/budget.et.json" "$ET_EVE_DATE" "$ET_EVE"
+good_close X0 4
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" "$ET_EVE"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
+  --now "$ET_EVE" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "close at 23:30 ET with no --date, session dated the 24th"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "close at 23:30 ET with no --date, session dated the 24th" "$rc"
+     printf '        actual reason     : %s\n' "$(entry_why | cut -c1-100)"; fi
+
+# The mirror case: an --date that disagrees with the ET date of --now must be CAUGHT on the entry path.
+# Before the fix this record authorized — budget.date and --date agreed with each other, and nothing
+# compared either of them against the session --now actually falls in.
+mk_budget "$TMP/budget.d17.json" "$ET_EVE_DATE" "$NOW"
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.d17.json" --mode open \
+  --date "$ET_EVE_DATE" --now "$NOW" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+why="is not the ET trading date"
+if [ "$rc" != 0 ] && entry_why | grep -qF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "--date from another session used on an entry (entry)"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "--date from another session used on an entry (entry)" "$rc"
+     printf '        expected reason : %s\n        actual reason     : %s\n' "$why" "$(entry_why | cut -c1-100)"; fi
+
+# And on the exit path the same mismatch must WARN without blocking: risk reduction is never held up by
+# a date argument, and a replay of an old session passes --date on purpose.
+good_close X0 4
+CASES=$((CASES+1))
+node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
+  --date "$ET_EVE_DATE" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+rc=$?
+if [ "$rc" = 0 ] && grep -qF -- "$why" "$TMP/err.txt"; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized with a warning\n' "same mismatch on the close path never blocks an exit"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s (warning on stderr: %s)\n' "same mismatch on the close path never blocks an exit" "$rc" "$(grep -c "$why" "$TMP/err.txt")"
+     printf '        actual reason     : %s\n' "$(entry_why | cut -c1-100)"; fi
+
+echo
+printf 'selftest_gate: %s PASS / %s FAIL across %s cases\n' "$PASS" "$FAIL" "$CASES"
+[ "$FAIL" = 0 ] || echo "A FAIL here means the deterministic gate is wrong, which means nothing downstream in this repo is."
+exit $([ "$FAIL" = 0 ] && echo 0 || echo 1)

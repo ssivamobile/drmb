@@ -1,0 +1,78 @@
+{
+  "title": "Reason code registry",
+  "description": "Every reason_code written to decisions.jsonl must appear here. Codes are grouped by the agent that may emit them and carry the report section they roll up into, so the rejection histogram and the compliance table are generated rather than hand-written. Add a code here BEFORE using it in a prompt.",
+  "version": "1.0.0",
+  "codes": [
+    { "code": "PASS", "emitted_by": ["screening", "auditor"], "group": "accepted", "meaning": "passed every gate" },
+
+    { "code": "PRICE_FLOOR", "emitted_by": ["screening"], "group": "challenge_eligibility", "guard": "G13", "meaning": "underlying below the internal $5.00 floor (challenge floor is $1.00)" },
+    { "code": "MCAP_FLOOR", "emitted_by": ["screening"], "group": "challenge_eligibility", "guard": "G14", "meaning": "market cap below the internal $20B floor (challenge floor is $500M)" },
+    { "code": "UNKNOWN_MCAP", "emitted_by": ["screening"], "group": "data_quality", "guard": "G14", "meaning": "market cap could not be determined - fail closed rather than assume compliance" },
+    { "code": "NOT_US_LISTED", "emitted_by": ["screening"], "group": "challenge_eligibility", "guard": "G15", "meaning": "symbol is not a US-listed stock or ETF option" },
+    { "code": "ADV_TOO_LOW", "emitted_by": ["screening"], "group": "liquidity", "meaning": "underlying 20-day ADV below 3M shares" },
+    { "code": "OUT_OF_SESSION", "emitted_by": ["execution", "monitor"], "group": "challenge_eligibility", "guard": "G16", "meaning": "outside 04:00-20:00 ET, or outside the internal entry window" },
+    { "code": "BUDGET_EXHAUSTED", "emitted_by": ["execution", "auditor"], "group": "risk", "guard": "G10", "meaning": "internal order budget (40/day) reached" },
+    { "code": "MAX_POSITIONS", "emitted_by": ["screening", "execution", "auditor"], "group": "risk", "guard": "G11", "meaning": "internal concurrent position cap (8) reached" },
+    { "code": "EXPOSURE_CAP", "emitted_by": ["auditor", "monitor"], "group": "risk", "guard": "G12", "meaning": "single-underlying notional would exceed 25%" },
+    { "code": "SECTOR_HEAT_CAP", "emitted_by": ["auditor"], "group": "risk", "meaning": "sector heat would exceed 6% of equity" },
+    { "code": "CASH_FLOOR", "emitted_by": ["execution", "auditor"], "group": "risk", "guard": "G21", "meaning": "entry would breach the internal cash floor" },
+    { "code": "CORPORATE_ACTION_PENDING", "emitted_by": ["screening"], "group": "challenge_eligibility", "guard": "G20", "meaning": "split, reverse split or ticker change within 3 sessions" },
+
+    { "code": "NO_TREND", "emitted_by": ["research", "screening"], "group": "signal", "meaning": "SMA20/SMA50 relationship not satisfied" },
+    { "code": "NO_BREAKOUT", "emitted_by": ["research", "screening"], "group": "signal", "meaning": "no 20-day high break and no valid bull-flag structure" },
+    { "code": "NO_VOLUME_CONFIRMATION", "emitted_by": ["research"], "group": "signal", "meaning": "volume below 1.5x the 20-day pace" },
+    { "code": "RSI_OUT_OF_RANGE", "emitted_by": ["research"], "group": "signal", "meaning": "RSI outside 55-75 (long) or 25-45 (short)" },
+    { "code": "ADX_TOO_LOW", "emitted_by": ["research"], "group": "signal", "meaning": "ADX(14) below 20 - no trend to follow" },
+    { "code": "RELATIVE_STRENGTH_FAIL", "emitted_by": ["research"], "group": "signal", "meaning": "20-day RS vs SPY outside the required band" },
+    { "code": "ORB_ALONE_REJECTED", "emitted_by": ["screening", "auditor"], "group": "signal", "meaning": "opening-range break proposed without the daily trend and strength signals - ORB is timing only" },
+    { "code": "SCORE_BELOW_CUT", "emitted_by": ["screening"], "group": "signal", "meaning": "composite score below 0.62" },
+
+    { "code": "REGIME_RED", "emitted_by": ["screening", "execution", "auditor"], "group": "regime", "meaning": "market regime gate blocks new entries" },
+    { "code": "MACRO_BLACKOUT", "emitted_by": ["screening", "auditor"], "group": "regime", "meaning": "inside a CPI/PPI/Fed blackout window" },
+
+    { "code": "EARNINGS_TOO_CLOSE", "emitted_by": ["screening", "auditor"], "group": "event_risk", "meaning": "earnings within 7 calendar days / 5 sessions" },
+    { "code": "EARNINGS_DATE_UNKNOWN", "emitted_by": ["screening"], "group": "data_quality", "meaning": "next earnings date unavailable - treated as ineligible, never as absent" },
+    { "code": "NEGATIVE_CATALYST", "emitted_by": ["research", "screening"], "group": "event_risk", "meaning": "specific dated negative news vetoes the long side regardless of chart" },
+
+    { "code": "IV_RANK_TOO_HIGH", "emitted_by": ["screening", "auditor"], "group": "volatility", "meaning": "IV rank above 80 - do not buy rich premium" },
+    { "code": "IV_ABSOLUTE_REJECT", "emitted_by": ["screening"], "group": "volatility", "meaning": "fallback absolute-IV reject used because IV-rank history is shorter than 120 observations" },
+    { "code": "EXPECTED_MOVE_ALREADY_PRICED", "emitted_by": ["screening"], "group": "volatility", "meaning": "implied move to expiry is less than 1.5x the required structural move - no edge left" },
+    { "code": "NO_IV_HISTORY", "emitted_by": ["screening"], "group": "data_quality", "meaning": "insufficient own IV history; degraded gate applied and flagged" },
+
+    { "code": "OI_TOO_LOW", "emitted_by": ["screening"], "group": "liquidity", "meaning": "option open interest below 500" },
+    { "code": "OPTION_VOLUME_TOO_LOW", "emitted_by": ["screening"], "group": "liquidity", "meaning": "option volume today below 200" },
+    { "code": "SPREAD_TOO_WIDE", "emitted_by": ["screening", "execution"], "group": "liquidity", "meaning": "quoted spread above 5% of mid" },
+    { "code": "ORDER_SIZE_UNREALISTIC", "emitted_by": ["execution", "auditor"], "group": "liquidity", "guard": "G17", "meaning": "requested size exceeds 10% of strike volume and risks a partial fill" },
+    { "code": "NO_CHAIN", "emitted_by": ["screening"], "group": "data_quality", "meaning": "option chain returned no usable rows" },
+    { "code": "NO_EXPIRY_IN_BAND", "emitted_by": ["screening"], "group": "contract", "meaning": "no expiry between 21 and 45 DTE - remember `moomoo option chain` defaults to a 30-day window and must be given explicit --start/--end" },
+    { "code": "NO_STRIKE_IN_DELTA_BAND", "emitted_by": ["screening"], "group": "contract", "meaning": "no strike with delta between 0.55 and 0.75" },
+    { "code": "PREMIUM_OUT_OF_BAND", "emitted_by": ["screening"], "group": "contract", "meaning": "mid outside $0.60-$8.00" },
+    { "code": "NO_GREEKS", "emitted_by": ["screening"], "group": "data_quality", "meaning": "delta unavailable from Moomoo and the local Black-Scholes fallback also failed" },
+
+    { "code": "FEE_DRAG_TOO_HIGH", "emitted_by": ["screening", "auditor"], "group": "cost", "meaning": "round-trip fees exceed 2% of R - usually a 1-contract trade paying the $1.99 minimum commission" },
+    { "code": "CONTRACTS_BELOW_MINIMUM", "emitted_by": ["screening"], "group": "cost", "meaning": "risk budget divides to fewer than 2 contracts" },
+
+    { "code": "SLIPPAGE_EXCEEDED", "emitted_by": ["execution"], "group": "execution", "meaning": "market moved more than 2% of the recorded mid before the fill" },
+    { "code": "EXPIRED_UNFILLED", "emitted_by": ["execution"], "group": "execution", "meaning": "parent order cancelled after its 300s lifetime with no fill" },
+    { "code": "BROKER_REJECTED", "emitted_by": ["execution"], "group": "execution", "meaning": "order submission refused; order_id absent or 0. Never retried." },
+    { "code": "STATUS_UNKNOWN", "emitted_by": ["execution", "monitor"], "group": "execution", "meaning": "submit acknowledged but fill state indeterminate - reconcile by query before any further order in this symbol" },
+
+    { "code": "NOT_INDEPENDENTLY_VERIFIABLE", "emitted_by": ["auditor"], "group": "audit", "meaning": "the proposal cited no named, triggered rule. An unverifiable reason is a no." },
+    { "code": "NUMBERS_DONT_RECONCILE", "emitted_by": ["auditor"], "group": "audit", "meaning": "the auditor's recomputation disagreed with the proposal beyond tolerance" },
+    { "code": "AUDIT_UNREACHABLE", "emitted_by": ["orchestrator", "execution"], "group": "audit", "meaning": "auditor session did not answer within 120s - fail closed, take no entry" },
+    { "code": "DUPLICATE_UNDERLYING", "emitted_by": ["screening"], "group": "audit", "meaning": "already holding or already shortlisted this underlying" },
+    { "code": "DUPLICATE_COLLAPSE", "emitted_by": ["screening"], "group": "audit", "meaning": "two expiries proposed for one underlying; kept the one nearer 30 DTE" },
+
+    { "code": "DATA_AUTH_FAILED", "emitted_by": ["orchestrator", "research"], "group": "system", "meaning": "moomoo check or moomoo auth status failed - no market data, no candidates" },
+    { "code": "DATA_RATE_LIMITED", "emitted_by": ["research", "screening"], "group": "system", "meaning": "upstream throttled; funnel tier abandoned rather than retried into the ceiling" },
+    { "code": "DATA_STALE", "emitted_by": ["research", "screening"], "group": "system", "meaning": "quote older than 60s or candidate older than 3h" },
+    { "code": "SCHEMA_INVALID", "emitted_by": ["orchestrator"], "group": "system", "meaning": "agent output failed JSON Schema validation - record dropped, never parsed on a best-effort basis" },
+    { "code": "STATE_MISMATCH", "emitted_by": ["monitor"], "group": "system", "meaning": "broker book differs from local book. Broker wins; we log the violation against ourselves." },
+    { "code": "KILL_SWITCH_ACTIVE", "emitted_by": ["orchestrator", "execution", "watchdog"], "group": "system", "meaning": "state/PAUSE present - risk-reducing actions only" },
+    { "code": "DRAWDOWN_LADDER", "emitted_by": ["monitor"], "group": "risk", "meaning": "a drawdown rung fired; see metrics.rung" },
+    { "code": "WATCHDOG_SILENT", "emitted_by": ["orchestrator"], "group": "system", "meaning": "watchdog heartbeat older than 60s - unmonitored positions exist, so entries are disabled" },
+    { "code": "CONCURRENCY_LIMIT_REACHED", "emitted_by": ["orchestrator"], "group": "system", "meaning": "a schedule tick was skipped because the previous run is still going. Skipped, never backfilled." },
+
+    { "code": "NO_TRADE", "emitted_by": ["research", "screening"], "group": "accepted", "meaning": "nothing qualified today. This is a correct decision and gets a full log line, not silence." }
+  ]
+}

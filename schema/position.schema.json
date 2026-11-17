@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drmb.local/schema/position.schema.json",
+  "title": "DRMB open position (state/positions.jsonl)",
+  "description": "The live exit plan plus marks. The watchdog reads ONLY the four *_ts / *_premium control fields and the authorized_by_auditor_ts stamp; everything else is for the Monitor and Reporting agents.",
+  "type": "object",
+  "required": ["position_id", "decision_id", "contract", "symbol", "side", "qty", "fill_price",
+               "fill_ts", "stop_premium", "target1", "target2", "authorized_by_auditor_ts",
+               "expiry", "dte", "earnings_date", "risk_R", "sector", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "position_id": { "type": "string", "pattern": "^P-[0-9]{8}-[0-9]{6}-[0-9]{2,4}$" },
+    "decision_id": { "type": "string" },
+    "contract": { "type": "string" },
+    "symbol": { "type": "string" },
+    "sector": { "type": "string", "description": "grouping key for the 6% sector heat cap - correlation, not rule compliance, is the real concentration risk here" },
+    "side": { "enum": ["long_call", "long_put"] },
+    "qty_opened": { "type": "integer", "minimum": 2, "maximum": 10 },
+    "qty": { "type": "integer", "minimum": 0 },
+    "fill_price": { "type": "number", "exclusiveMinimum": 0 },
+    "fill_ts": { "type": "string", "format": "date-time" },
+    "avg_cost_incl_fees": { "type": "number" },
+    "premium_notional": { "type": "number" },
+    "risk_R": { "type": "number", "exclusiveMinimum": 0 },
+    "stop_premium": { "type": "number", "exclusiveMinimum": 0, "description": "X0. Set once at entry from params.sizing.stop_fraction_of_premium. Widening is prohibited; only X3 raises it, and only to breakeven." },
+    "stop_state": { "enum": ["initial", "breakeven", "trailing"], "default": "initial" },
+    "target1": { "type": "number" },
+    "target2": { "type": "number" },
+    "trail_atr_multiple": { "type": "number", "default": 2 },
+    "highest_underlying_close_since_entry": { "type": ["number", "null"] },
+    "authorized_by_auditor_ts": { "type": "string", "format": "date-time", "description": "Without this stamp the watchdog treats the position as unmanaged and the orchestrator disables all new entries." },
+    "expiry": { "type": "string", "format": "date" },
+    "dte": { "type": "integer", "minimum": 0 },
+    "earnings_date": { "type": "string", "format": "date" },
+    "time_stop_ts": { "type": "string", "description": "X6: fill_ts + 4 sessions" },
+    "expiry_guard_ts": { "type": "string", "description": "X1 at 21 DTE; X10 absolute at 7 DTE" },
+    "earnings_flatten_ts": { "type": "string", "description": "X2: close of the session at least 1 session before earnings" },
+    "structural_stop_level": { "type": "number", "description": "X5 on the UNDERLYING; copied from shortlist.trigger.level so entry and invalidation cite one number" },
+    "mark": {
+      "type": "object",
+      "properties": {
+        "ts": { "type": "string" },
+        "premium_bid": { "type": "number" },
+        "premium_mid": { "type": "number" },
+        "underlying_last": { "type": "number" },
+        "iv_now": { "type": ["number", "null"] },
+        "delta_now": { "type": ["number", "null"] },
+        "pnl_abs": { "type": "number" },
+        "pnl_R": { "type": "number", "description": "The deck's R-multiple accounting: every position is measured in units of its own planned risk, never in dollars" },
+        "mfe_R": { "type": "number", "description": "maximum favourable excursion - tells us whether X3 is leaving money on the table" },
+        "mae_R": { "type": "number" },
+        "sessions_held": { "type": "number" },
+        "theta_cost_pct_equity_per_day": { "type": ["number", "null"] }
+      }
+    },
+    "state": { "enum": ["open", "de_risked_1", "de_risked_2", "closing", "closed", "unconfirmed"] },
+    "exits_taken": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["exit_id", "ts", "rule_id", "qty", "price"],
+        "properties": {
+          "exit_id": { "type": "string" },
+          "ts": { "type": "string" },
+          "rule_id": { "enum": ["X0", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10", "MANUAL"] },
+          "qty": { "type": "integer" },
+          "price": { "type": "number" },
+          "realized_R": { "type": "number" },
+          "fees": { "type": "number" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "final": {
+      "type": ["object", "null"],
+      "properties": {
+        "closed_ts": { "type": "string" },
+        "realized_R": { "type": "number" },
+        "realized_pnl": { "type": "number" },
+        "total_fees": { "type": "number" },
+        "fee_pct_of_R": { "type": "number" },
+        "win": { "type": "boolean" },
+        "counterfactual_R_if_held_to_target2": { "type": ["number", "null"], "description": "Cheap analytical depth for the per-trade report: what the X3 partial gave up" }
+      }
+    },
+    "broker_reconciled_ts": { "type": "string", "description": "Position data is authoritative from `moomoo sim position`; this field proves we checked rather than inferred" }
+  }
+}

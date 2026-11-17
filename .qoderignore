@@ -1,0 +1,55 @@
+# Qoder indexing exclusions — gitignore syntax, per the IDE FAQ ("Add file patterns or directories
+# that don't need to be indexed to .qoderignore at your project root").
+#
+# WHY THIS FILE EXISTS, in this repo's terms: the AI's file, search and terminal tools operate on the
+# workspace you open, and anything they read is copied verbatim into the conversation transcript and
+# into on-disk caches under ~/.qoder. A permission prompt gates *actions*; it does not gate *reads*.
+# So a credential that lives inside the workspace must at minimum be excluded from indexing here.
+#
+# EDITED THIS FILE? RESTART QODER IDE. Indexing reads this at startup; watching does not reapply it.
+#
+# It is deliberately a superset of nothing — it does not replace .gitignore. Both are required:
+# .gitignore stops a commit, .qoderignore stops an index. Today only .gitignore is loaded by git,
+# because this directory is not yet a git repository.
+
+# --- Credentials and anything that can spend money or post in our name ---------------------------
+# config/*.yaml and scripts/*.sh source ./.env from the workspace root (apply_schedules.sh:29,
+# pin_skills.sh:19), so .env cannot be moved outside the tree without breaking them. Exclusion plus
+# `chmod 600` is the compensating control. If .env is ever read into a chat, rotate it — deleting it
+# from the file is not remediation.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+secrets/
+*.kdbx
+
+# --- Per-run artifacts: live quotes, real account ids, order argv --------------------------------
+# These are evidence, not source. probe/out/ dumps carry account identifiers; a decisions.jsonl or a
+# published report pasted into context is a cheap way to leak the competition account id to a model.
+state/*.jsonl
+state/budget.json.tmp
+state/reports/
+probe/out/
+reports/
+dist/
+
+# --- Bulk that should never be retrieved --------------------------------------------------------
+# The IDE writes its own generated wiki and knowledge cards into the workspace. Excluding them here
+# keeps 1.8 MB of regenerated prose out of retrieval — but note that knowledge-card retrieval is not
+# the file index, so this line is not the control for the false CLI names that content carried. The
+# control for that is scripts/check_cli_citations.sh skipping .qoder plus docs/cli_surface.md being
+# the only place a command name may be claimed.
+.qoder/
+node_modules/
+*.log
+npm-debug.log*
+.DS_Store
+__MACOSX/
+*.zip
+.vscode/
+.idea/

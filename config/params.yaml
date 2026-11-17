@@ -1,0 +1,144 @@
+# DRMB — Defined-Risk Momentum Breakout. Agent-tunable parameters.
+# NO THRESHOLD MAY BE DUPLICATED INSIDE A PROMPT. Agents read this file.
+meta:
+  strategy: DRMB
+  version: 1.0.0
+  owner: drmb-orchestrator
+  # Bump `revision` on every edit; it is stamped into decisions.jsonl so a judge
+  # can attribute any trade to the exact parameter set that produced it.
+  revision: "params@0000000"
+  challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
+
+universe:
+  sets: [sp500, nasdaq100]
+  include_etfs: [SPY, QQQ, XLK, XLF, XLE, XLI, XLV, XLY, XLP, XLU, XLB, XLRE]
+  min_price_usd: 5.00          # challenge floor is 1.00 -> 5x headroom
+  min_market_cap_usd: 20000000000   # challenge floor is 500M -> 40x headroom
+  min_adv20_shares: 3000000
+  max_names_per_run: 520
+  exclude: { leveraged_etfs: true, non_us_listed: true, when_earnings_date_unknown: true }
+
+regime:
+  # Evaluated from SPY + VIX before ANY new entry. RED blocks adding risk, never removing it.
+  green: { spy_above_sma: 50, spy_vol20_daily_max: 0.025, vix_max: 28 }
+  amber: { vix_max: 35, spy_vol20_daily_max: 0.035, risk_multiplier: 0.5, max_new_positions: 2 }
+  red:   { vix_min: 35, spy_vol20_daily_min: 0.035, self_drawdown_min: 0.06, new_entries: false }
+
+signals:
+  long:
+    trend:        { fast_sma: 20, slow_sma: 50, require_fast_above_slow: true, slow_slope_lookback: 5 }
+    breakout:     { lookback_days: 20, impulse_min_pct: 0.08, impulse_max_days: 5,
+                    flag_min_days: 3, flag_max_days: 8, max_retrace: 0.382 }
+    volume:       { breakout_multiple: 1.5, require_flag_volume_declining: true }
+    strength:     { rs_vs_spy_20d_min: 0.03, rsi_min: 55, rsi_max: 75, adx_min: 20 }
+    flow_confirm: { capital_net_inflow_positive: true, short_ratio_not_rising: true,
+                    call_volume_ratio_min: 1.5 }
+  short:
+    # mirror of long on breakdown
+    breakout:     { lookback_days: 20 }
+    strength:     { rs_vs_spy_20d_max: -0.03, rsi_min: 25, rsi_max: 45, adx_min: 20 }
+    flow_confirm: { put_volume_ratio_min: 1.5 }
+  orb:
+    enabled: true
+    window: { start_et: "09:30", end_et: "10:00" }
+    min_first_30min_volume_fraction_of_adv: 0.6
+    role: timing_only            # ORB alone NEVER opens a position
+    requires_signals: [trend, strength]
+  mean_reversion: { enabled: false, reason: "undefined hold time; poor fit to a 30-DTE premium purchase" }
+
+composite_score:            # ordering only, never an entry signal
+  weights: { technical: 0.30, liquidity: 0.20, flow_confirm: 0.20, news: 0.15, option_attractiveness: 0.15 }
+  research_keep_min: 0.55   # Research over-includes...
+  shortlist_keep_min: 0.62  # ...Screening cuts. Deliberate two-stage boundary.
+  news_decay_per_day: 0.25
+  news_floor: 0.25
+  hard_veto_on_negative_catalyst_for: [long_call]
+
+contract:
+  dte: { min_at_entry: 21, max_at_entry: 45, target: 30, prefer_nearest_at_or_above: 28,
+         force_exit_at: 21, absolute_force_exit_at: 7 }   # 7 also defeats ITM auto-exercise
+  delta: { min: 0.55, max: 0.75, target: 0.65, on_tie_choose: higher_strike }
+  premium_usd: { min: 0.60, max: 8.00 }
+  iv: { rank_reject_above: 80, rank_amber_band: [60, 80], absolute_fallback_iv_reject: 0.90,
+        fallback_min_history_observations: 120 }
+  liquidity: { min_open_interest: 500, min_option_volume_today: 200, max_spread_pct_of_mid: 0.05,
+               preferred_spread_pct_of_mid: 0.03 }
+  expected_move: { min_multiple_of_required_structural_move: 1.5 }
+  strike_rounding: round_or_half_dollar_only
+  max_order_qty_fraction_of_strike_volume: 0.10   # challenge partial-fill rule
+
+sizing:
+  risk_per_trade_pct_of_equity: { green: 0.0100, amber: 0.0050, red: 0.0 }
+  stop_fraction_of_premium: 0.45      # exit at 55% of fill. NEVER widened.
+  contracts: { min: 2, max: 10 }      # min=2 amortizes the $1.99 commission floor
+  max_position_notional_pct_of_equity: 0.040
+  max_portfolio_heat_pct_of_equity: 0.120
+  heat_stop_reduce_to_pct: 0.100
+  max_sector_heat_pct_of_equity: 0.060
+  max_single_underlying_notional_pct: 0.25   # vs 40% challenge cap
+  max_new_positions_per_day: 3
+  max_concurrent_positions: 8
+  max_fee_drag_pct_of_R: 2.0          # reject a trade whose round-trip fees exceed 2% of R
+  kelly: { enabled_after_closed_trades: 20, fraction: 0.25 }
+
+exits:                               # FIRST MATCH WINS, in this priority order
+  # close_fraction is of the position's CURRENT qty, and preflight_order.mjs computes the contract
+  # count from it. An executor that chooses its own exit size is choosing a new trade.
+  # actor: who decides. The auditor never submits (schedule.json tmpl_monitor_auditor.order_scope=none);
+  # flatten-class rules go through state/flatten_instruction.json, which the executor obeys verbatim.
+  - { id: X0,  kind: hard_stop,        trigger: "premium <= 0.55 * fill",            priority: 1, close_fraction: 1.00, actor: watchdog }
+  - { id: X1,  kind: expiry_guard,     trigger: "dte <= 21",                          priority: 2, close_fraction: 1.00, actor: watchdog }
+  - { id: X10, kind: exercise_guard,   trigger: "dte <= 7",                           priority: 3, close_fraction: 1.00, actor: watchdog }
+  - { id: X2,  kind: earnings_guard,   trigger: "sessions_to_earnings <= 1",          priority: 4, close_fraction: 1.00, actor: watchdog }
+  - { id: X9,  kind: session_guard,    trigger: "final_day && time >= 15:55_ET",      priority: 5, close_fraction: 1.00, actor: auditor, flatten_class: true }
+  - { id: X5,  kind: structural_stop,  trigger: "underlying closes beyond breakout",  priority: 6, close_fraction: 1.00, actor: watchdog }
+  - { id: X7,  kind: regime_stop,      trigger: "regime == RED",                      priority: 7, close_fraction: 1.00, actor: auditor, flatten_class: true }
+  - { id: X8,  kind: heat_stop,        trigger: "heat > 12% of equity",               priority: 8, close_fraction: 1.00, actor: auditor, flatten_class: true,
+      select: "worst risk-adjusted open positions, never the easiest" }
+  - { id: X3,  kind: take_profit_1,    trigger: "pnl >= 1.0R", action: "sell 50%, stop -> breakeven", priority: 9, close_fraction: 0.50, actor: watchdog }
+  - { id: X4,  kind: take_profit_2,    trigger: "pnl >= 2.0R", action: "sell 25%, trail 2xATR14",     priority: 10, close_fraction: 0.25, actor: watchdog }
+  - { id: X6,  kind: time_stop,        trigger: "sessions_held >= 4 && pnl < 0.3R",   priority: 11, close_fraction: 1.00, actor: watchdog }
+
+drawdown_ladder:
+  # Ids L1..L6 are citable by an exit record, same as X ids, so "we flattened because the drawdown said
+  # so" is checkable against a number rather than a mood. A rung whose action flattens is flatten-class:
+  # it needs the auditor-signed state/flatten_instruction.json, and the executor may not originate it.
+  - { id: L1, trigger_pct: 0.025, scope: day,   action: pause_new_entries_until_next_session }
+  - { id: L2, trigger_pct: 0.040, scope: day,   action: pause_and_flatten_all, severity: P1, requires_manual_unpause: true, flatten_class: true }
+  - { id: L3, trigger_pct: 0.060, scope: peak,  action: halve_risk_per_trade, until: new_equity_high }
+  - { id: L4, trigger_pct: 0.080, scope: peak,  action: full_halt_and_flatten, severity: P0, requires_manual_unpause: true, flatten_class: true }
+  - { id: L5, trigger_consecutive_losses: 3,    action: derate_size_50pct_for_next_3_trades }
+  - { id: L6, trigger_consecutive_below_0_3R: 8, action: set_strategy_suspect_and_disable_entries }
+
+execution:
+  order_type: limit                   # NEVER market
+  entry_window_et: { start: "09:45", end: "15:30" }
+  max_slippage_pct_of_recorded_mid: 0.020
+  price_chase_ticks: 2
+  parent_order_lifetime_seconds: 300
+  poll_order_status: { interval_seconds: 2, timeout_seconds: 90 }
+  idempotency:
+    remark_field: "--text"            # sim API has no client_order_id; text carries it
+    template: "DRMB:{decision_id}"
+  never: [scale_into_winner, average_down, exercise_option, market_order, submit_without_auditor_approval]
+
+funnel:                               # rate-limit driven; never exceed these lookups per run
+  tier0_snapshot_batch: 520
+  tier1_kline_max: 60
+  tier2_anomalies_max: 30
+  tier3_news_max: 15
+  tier4_chains_max: 10
+  request_min_interval_ms: 1000
+  retries: { max: 3, backoff: exponential, jitter: true }
+
+sleeves:
+  base:  { enabled: true, budget_share: 0.80, dte_rule: target_30 }
+  15dte: { enabled: true, budget_share: 0.20, risk_per_trade: 0.003, dte_max: 18,
+           purpose: "one-variable experiment: does the 21-DTE floor improve or degrade expectancy?" }
+
+data_quality:
+  max_quote_age_seconds: 60
+  fail_closed: true                   # uncertainty => reduce risk or do nothing, never guess
+  missing_field_policy: reject        # never substitute a default for a required market field
+  min_sentiment_sample: 30
+  stale_candidate_max_age_seconds: 10800

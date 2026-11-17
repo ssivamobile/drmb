@@ -1,0 +1,102 @@
+{
+  "decision_id": "D-20261117-094512-01",
+  "ts": "2026-11-17T14:45:12Z",
+  "symbol": "US.NVDA",
+  "sector": "Technology",
+  "side": "long_call",
+  "contract": "US.NVDA261218C205000",
+  "strike": 205.0,
+  "expiry": "2026-12-18",
+  "dte": 31,
+  "delta": 0.73,
+  "gamma": 0.012,
+  "theta": -0.14,
+  "vega": 0.1,
+  "iv": 0.162,
+  "iv_rank": 55.0,
+  "iv_basis": "moomoo",
+  "premium_mid": 7.39,
+  "bid": 7.28,
+  "ask": 7.5,
+  "spread_pct": 0.0298,
+  "open_interest": 4120,
+  "option_volume": 1980,
+  "underlying_last": 210.0,
+  "underlying_market_cap": 2900000000000.0,
+  "underlying_adv20": 310000000,
+  "implied_move_to_expiry": 0.0472,
+  "required_structural_move": 0.0114,
+  "trigger": {
+    "type": "breakout_20d_high",
+    "level": 210.3,
+    "rule_id": "signals.long.breakout"
+  },
+  "stop_premium": 4.06,
+  "target1": 10.72,
+  "target2": 17.38,
+  "contracts": 3,
+  "premium_notional": 2217.0,
+  "risk_R": 1.0,
+  "risk_pct_equity": 0.00999,
+  "max_loss_premium_paid": 2217.0,
+  "equity_at_approval": 100000.0,
+  "est_fees_round_trip": 5.83,
+  "fee_pct_of_R": 0.58,
+  "fee_model_version": "challenge_rules@1.0.0",
+  "earnings_date": "2027-02-24",
+  "earnings_sessions_out": 48,
+  "setup_type": "breakout_20d_high",
+  "score": 0.71,
+  "score_breakdown": {
+    "technical": 0.74,
+    "liquidity": 0.8,
+    "flow_confirm": 0.66,
+    "news": 0.62,
+    "option_attractiveness": 0.7
+  },
+  "thesis": "20-day-high breakout confirmed by positive intraday flow; IV still mid-range so the move is not paid for twice.",
+  "evidence": [
+    {
+      "type": "chart",
+      "cmd": "moomoo kline US.NVDA --period 1d --count 60 --format json",
+      "ts": "2026-11-17T14:40:00Z",
+      "note": "closed above the 20d high 210.05"
+    },
+    {
+      "type": "flow",
+      "cmd": "moomoo capital US.NVDA --format json",
+      "ts": "2026-11-17T14:41:00Z"
+    },
+    {
+      "type": "news",
+      "url": "https://nvidianews.nvidia.com/",
+      "ts": "2026-11-16T21:00:00Z",
+      "note": "dated catalyst within 2 sessions"
+    }
+  ],
+  "challenge_rule_checks": {
+    "us_listed": true,
+    "price_ge_1": true,
+    "mktcap_ge_500m": true,
+    "in_session": true,
+    "orders_lt_200": true,
+    "positions_lt_100": true,
+    "exposure_lt_40pct": true,
+    "reset_card_not_used": true
+  },
+  "sleeve": "base",
+  "regime_at_approval": "GREEN",
+  "config_version": "params@1.0.0",
+  "approved_by_auditor": true,
+  "auditor": {
+    "session": "audit-2026-11-17-0840",
+    "ts": "2026-11-17T13:41:02Z",
+    "recomputed": {
+      "delta": 0.73,
+      "spread_pct": 0.0298,
+      "risk_pct_equity": 0.00999,
+      "est_fees_round_trip": 5.83
+    },
+    "reason_code": "APPROVED"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drmb.local/schema/violation.schema.json",
+  "title": "DRMB violation (state/violations.jsonl)",
+  "description": "Empty is the goal and the claim. Two classes matter most: (a) a challenge limit approached or breached, and (b) an order that should have been blocked locally but reached the broker - class (b) is a guard bug and is always P1 or higher even when the broker accepted the order, because a guard that silently fails is worse than a rejection.",
+  "type": "object",
+  "required": ["violation_id", "ts", "guard_id", "rule_source", "limit", "observed", "severity", "detected_by", "remediation"],
+  "additionalProperties": false,
+  "properties": {
+    "violation_id": { "type": "string", "pattern": "^V-[0-9]{8}-[0-9]{6}-[0-9]{2,4}$" },
+    "ts": { "type": "string", "format": "date-time" },
+    "guard_id": { "type": "string", "pattern": "^G[0-9]{2}$" },
+    "rule_source": { "enum": ["challenge_tnc", "challenge_handbook", "internal_policy"], "description": "Distinguishes a disqualification risk from a prudence breach. Judges care about the first; do not mix them into one count." },
+    "rule_text": { "type": "string" },
+    "limit": { "type": ["number", "string"] },
+    "observed": { "type": ["number", "string"] },
+    "warn_threshold": { "type": "number" },
+    "kind": {
+      "enum": ["limit_breached", "limit_approached", "guard_bypassed", "state_mismatch",
+               "session_breach", "liquidity_warning", "auto_exercise_risk", "unreconciled_order",
+               "cost_model_drift", "data_integrity"]
+    },
+    "severity": { "enum": ["P0", "P1", "P2", "P3"] },
+    "detected_by": { "enum": ["screening", "auditor", "execution", "monitor", "watchdog", "orchestrator", "reporting"] },
+    "would_have_been_rejected_locally": { "type": "boolean", "description": "true + a submission reached the broker means our guard has a hole. Highest-priority finding class in the whole system." },
+    "symbol": { "type": ["string", "null"] },
+    "contract": { "type": ["string", "null"] },
+    "decision_id": { "type": ["string", "null"] },
+    "order_id": { "type": ["string", "null"] },
+    "context": { "type": "object", "additionalProperties": true },
+    "remediation": { "type": "string", "description": "What was actually done, not what should be done. An empty remediation is itself a finding." },
+    "remediation_completed_ts": { "type": ["string", "null"] },
+    "escalated_to": { "type": "array", "items": { "type": "string" }, "description": "Slack channel / human. P0 repeats every cycle until the book is flat." },
+    "recurrence_of": { "type": ["string", "null"], "description": "prior violation_id - a repeated violation is a design failure, not an incident" }
+  }
+}

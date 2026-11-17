@@ -1,0 +1,91 @@
+# Event blackout calendar, 17-28 Nov 2026 (the trading window).
+# CONFIRM EVERY ROW marked confirmed:false against the official source before Day 1.
+# The deck names macro cycles (CPI / PPI / Fed) as idea source #1; with no macro feed available from
+# Moomoo, this small hand-authored table is the deterministic substitute. A coarse macro print is a
+# poor stock selector over 8 sessions but an excellent reason to forbid trading.
+#
+# Format note: these entries use block mappings, not flow `{ }` mappings. Inside a flow mapping a
+# plain scalar may not contain `:` and a trailing comma cannot be quoted, which silently breaks
+# both URLs and clock times. `scripts/validate_config.sh` parses every YAML file for exactly this.
+meta:
+  version: 1.0.0
+  revision: "macro@0000000"
+  timezone_of_times: America/New_York
+  policy: >
+    Inside a blackout: no NEW entries, existing positions unaffected except that the regime gate is
+    forced to AMBER for the remainder of that session. A blackout never blocks risk reduction.
+
+events:
+  - date: 2026-11-17
+    time: "08:30"
+    type: CPI
+    scope: us
+    confirmed: false
+    source: "https://www.bls.gov/schedule/news_release/cpi.htm"
+    blackout_before_min: 30
+    blackout_after_min: 60
+    note: October CPI release window
+
+  - date: 2026-11-18
+    time: "08:30"
+    type: PPI
+    scope: us
+    confirmed: false
+    source: "https://www.bls.gov/schedule/news_release/ppi.htm"
+    blackout_before_min: 30
+    blackout_after_min: 60
+
+  - date: 2026-11-19
+    time: "14:00"
+    type: FOMC_MINUTES
+    scope: us
+    confirmed: false
+    source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    blackout_before_min: 15
+    blackout_after_min: 45
+    note: approx. three weeks after an October 2026 FOMC meeting; no November meeting is scheduled
+
+  - date: 2026-11-26
+    time: all_day
+    type: MARKET_HOLIDAY
+    scope: us
+    confirmed: true
+    note: >
+      Thanksgiving 2026. US market closed. The crons use day-of-week 1-5 and will still fire, so every
+      run must begin with the `moomoo trading-days` holiday guard and exit as no_op_market_closed.
+
+  - date: 2026-11-27
+    time: "13:00"
+    type: SHORT_SESSION_CLOSE
+    scope: us
+    confirmed: false
+    confirm_via: "moomoo trading-days --market US --start 2026-11-25 --end 2026-11-28 --format json"
+    note: Day after Thanksgiving. Historically a 13:00 ET close, some years a full session.
+    action: >
+      Confirm via `moomoo trading-days --format json`. If short, override
+      params.execution.entry_window_et.end to 11:30 for this date only, and treat 27 Nov as the final
+      session for rule G22 (flatten by 12:55 ET instead of 15:55 ET).
+
+# Derived, not announced by the organizer: with Thanksgiving on Thu 26 Nov and Fri 27 Nov likely
+# reduced, the 17-28 Nov window contains roughly 7-8 usable US sessions. Consequences the design
+# accepts explicitly:
+#   1. Sharpe over 8 daily observations is not statistically meaningful. Report max drawdown and
+#      expectancy in R as the primary risk metrics, and state the caveat in the submission.
+#   2. A single 20%-of-account loss cannot be recovered in the window, so the system must be
+#      structurally incapable of one: risk_per_trade 1%, portfolio heat capped at 12%.
+sessions_in_window_estimate: 8
+
+cross_check_command: "moomoo search --type news --keyword CPI --lang en --format json"
+
+# What this calendar can and cannot do, stated plainly because it changes what you should trust:
+#   * params.execution.entry_window_et is 09:45-15:30 ET. Every 08:30 print above therefore has a
+#     blackout (08:00-09:30) that ends BEFORE the first permitted entry — the rows are documentation of
+#     the risk, not a guard against it. The only row that actually binds an entry is the 14:00 FOMC-style
+#     event. Do not add an 08:30 row and believe you have protected the book.
+#   * What the pre-market rows DO bind is the ORB and the regime read, both of which run before the
+#     window: the policy above forces regime AMBER for the rest of that session, which halves
+#     risk_per_trade. That is the real protection, and it is a sizing effect, not a veto.
+#   * A weekly jobless-claims row was removed on 2026-11-17: it was the one event whose date could not be
+#     cited to a source, and `verify_compliance.sh` refuses an unconfirmed row with no URL. An
+#     approximated timestamp that blocks entries is worse than no row, because it reads like a control.
+#     If you re-add it, add the release schedule it came from.

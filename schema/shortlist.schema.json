@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://drmb.local/schema/shortlist.schema.json",
+  "title": "DRMB shortlist record (state/shortlist.jsonl)",
+  "description": "Written by Screening, amended only by the Auditor, consumed by Execution. The safety property lives in two places: (1) approved_by_auditor is null until a separate-session auditor sets it true, and (2) Execution is given #/$defs/executor_view, which requires approved_by_auditor === true, so an unapproved record is not merely disallowed by policy - it fails schema validation before any order call is built.",
+  "type": "object",
+  "required": [
+    "decision_id", "ts", "symbol", "side", "contract", "strike", "expiry", "dte", "delta", "iv",
+    "premium_mid", "bid", "ask", "spread_pct", "open_interest", "option_volume",
+    "underlying_last", "underlying_adv20", "trigger", "stop_premium", "target1", "target2",
+    "contracts", "premium_notional", "risk_R", "risk_pct_equity", "max_loss_premium_paid",
+    "est_fees_round_trip", "fee_pct_of_R", "earnings_date", "setup_type", "score", "evidence",
+    "challenge_rule_checks", "sleeve", "approved_by_auditor"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "decision_id": { "type": "string", "pattern": "^D-[0-9]{8}-[0-9]{6}-[0-9]{2,4}$" },
+    "ts": { "type": "string", "format": "date-time" },
+    "symbol": { "type": "string", "pattern": "^US\\.[A-Z]{1,6}([.-][A-Z])?$" },
+    "sector": { "type": "string" },
+    "side": { "enum": ["long_call", "long_put"] },
+    "contract": { "type": "string", "description": "Verbatim `code` from `moomoo option chain --format json`. NEVER constructed by the agent - the symbol grammar is discovered by the Day-1 probe and owned by Moomoo." },
+    "strike": { "type": "number", "exclusiveMinimum": 0 },
+    "expiry": { "type": "string", "format": "date" },
+    "dte": { "type": "integer", "minimum": 21, "maximum": 45 },
+    "delta": { "type": "number", "minimum": 0.55, "maximum": 0.75 },
+    "gamma": { "type": ["number", "null"] },
+    "theta": { "type": ["number", "null"] },
+    "vega": { "type": ["number", "null"] },
+    "iv": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+    "iv_rank": { "type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "null until state/iv_cache.jsonl holds >=120 observations; params.contract.iv.absolute_fallback_iv_reject applies instead and the decision is logged with NO_IV_HISTORY" },
+    "iv_basis": { "enum": ["moomoo", "black_scholes_fallback"] },
+    "premium_mid": { "type": "number", "minimum": 0.60, "maximum": 8.00 },
+    "bid": { "type": "number", "minimum": 0 },
+    "ask": { "type": "number", "minimum": 0 },
+    "spread_pct": { "type": "number", "minimum": 0, "maximum": 0.05 },
+    "open_interest": { "type": "integer", "minimum": 500 },
+    "option_volume": { "type": "integer", "minimum": 200 },
+    "underlying_last": { "type": "number", "minimum": 5.00 },
+    "underlying_market_cap": { "type": "number", "minimum": 20000000000 },
+    "underlying_adv20": { "type": "integer", "minimum": 3000000 },
+    "implied_move_to_expiry": { "type": "number" },
+    "required_structural_move": { "type": "number" },
+    "trigger": {
+      "type": "object",
+      "required": ["type", "level", "rule_id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["bull_flag", "breakout_20d_high", "trend_continuation", "breakdown_20d_low", "orb_accelerant"] },
+        "level": { "type": "number", "description": "The exact price that constitutes the signal. An exit rule (X5) references this same number." },
+        "rule_id": { "type": "string", "description": "params.yaml signal key, e.g. signals.long.breakout. The auditor vetoes anything that cannot cite one." },
+        "orb_only": { "type": "boolean", "default": false, "description": "true means trend+strength were already satisfied and ORB merely moved the entry earlier" }
+      }
+    },
+    "stop_premium": { "type": "number", "exclusiveMinimum": 0, "description": "= premium_at_approval * (1 - sizing.stop_fraction_of_premium). Fixed at entry. Widening it is prohibited (challenge_rules G19 note, params exits X0)." },
+    "target1": { "type": "number", "description": "+1.0R -> sell 50%, stop to breakeven" },
+    "target2": { "type": "number", "description": "+2.0R -> sell 25%, trail 2xATR(14) on the underlying" },
+    "contracts": { "type": "integer", "minimum": 2, "maximum": 10 },
+    "premium_notional": { "type": "number", "exclusiveMinimum": 0 },
+    "risk_R": { "type": "number", "exclusiveMinimum": 0, "description": "Equals premium at risk exactly, because the instrument is a long option. This identity is why the sizing arithmetic is checkable rather than estimated." },
+    "risk_pct_equity": { "type": "number", "minimum": 0, "maximum": 0.01 },
+    "max_loss_premium_paid": { "type": "number", "exclusiveMinimum": 0, "description": "= premium_notional. The deck's 'max loss tells you how much', stated as an identity." },
+    "equity_at_approval": { "type": "number" },
+    "est_fees_round_trip": { "type": "number", "minimum": 0 },
+    "fee_pct_of_R": { "type": "number", "maximum": 2.0 },
+    "fee_model_version": { "type": "string" },
+    "earnings_date": { "type": "string", "format": "date" },
+    "earnings_sessions_out": { "type": "integer", "minimum": 5 },
+    "setup_type": { "enum": ["bull_flag", "breakout_20d_high", "trend_continuation", "breakdown_20d_low", "orb_accelerant"] },
+    "score": { "type": "number", "minimum": 0.62, "maximum": 1 },
+    "score_breakdown": {
+      "type": "object",
+      "additionalProperties": { "type": "number" },
+      "description": "technical / liquidity / flow_confirm / news / option_attractiveness contributions, so a judge can see what drove the ranking"
+    },
+    "thesis": { "type": "string", "maxLength": 400, "description": "Three-part: rule triggered, number that triggered it, independent evidence. Free-form conviction is not accepted." },
+    "evidence": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": { "enum": ["news", "anomaly", "flow", "sentiment", "chart", "digest"] },
+          "url": { "type": "string", "format": "uri" },
+          "cmd": { "type": "string" },
+          "ts": { "type": "string" },
+          "note": { "type": "string" },
+          "sample_size": { "type": "integer", "description": "mandatory for sentiment evidence; below 30 the sentiment input is discarded, not down-weighted" }
+        }
+      }
+    },
+    "challenge_rule_checks": {
+      "type": "object",
+      "required": ["us_listed", "price_ge_1", "mktcap_ge_500m", "in_session", "orders_lt_200", "positions_lt_100", "exposure_lt_40pct", "reset_card_not_used"],
+      "additionalProperties": false,
+      "properties": {
+        "us_listed": { "const": true },
+        "price_ge_1": { "const": true },
+        "mktcap_ge_500m": { "const": true },
+        "in_session": { "const": true },
+        "orders_lt_200": { "const": true },
+        "positions_lt_100": { "const": true },
+        "exposure_lt_40pct": { "const": true },
+        "reset_card_not_used": { "const": true }
+      },
+      "description": "Any false value makes the record invalid rather than merely rejected, so a bug cannot downgrade to a warning."
+    },
+    "sleeve": { "enum": ["base", "15dte"] },
+    "regime_at_approval": { "enum": ["GREEN", "AMBER"] },
+    "config_version": { "type": "string" },
+    "approved_by_auditor": { "type": ["boolean", "null"] },
+    "auditor": {
+      "type": ["object", "null"],
+      "properties": {
+        "session": { "type": "string" },
+        "ts": { "type": "string" },
+        "recomputed": { "type": "object", "additionalProperties": true, "description": "the auditor's own numbers, so a disagreement is diffable" },
+        "reason_code": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "executor_view": {
+      "title": "The ONLY shape Execution is permitted to read",
+      "$ref": "#",
+      "allOf": [{ "properties": { "approved_by_auditor": { "const": true } }, "required": ["approved_by_auditor"] }]
+    },
+    "exit_plan": {
+      "title": "Written into positions.jsonl by Execution at fill; read by the watchdog",
+      "type": "object",
+      "required": ["decision_id", "contract", "fill_price", "qty", "stop_premium", "target1", "target2", "expiry_ts", "earnings_flatten_ts", "time_stop_ts", "authorized_by_auditor_ts"],
+      "properties": {
+        "decision_id": { "type": "string" },
+        "contract": { "type": "string" },
+        "fill_price": { "type": "number" },
+        "qty": { "type": "integer" },
+        "stop_premium": { "type": "number" },
+        "target1": { "type": "number" },
+        "target2": { "type": "number" },
+        "expiry_ts": { "type": "string" },
+        "earnings_flatten_ts": { "type": "string" },
+        "time_stop_ts": { "type": "string" },
+        "authorized_by_auditor_ts": { "type": "string", "description": "The watchdog may only act on levels carrying this stamp: it executes a prior approval, it never forms a view." }
+      }
+    }
+  }
+}
