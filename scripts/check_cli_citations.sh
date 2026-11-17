@@ -19,7 +19,8 @@ node -e '
     "ipo-list","option-data","plate","research","search","shareholders","short","watchlist","valuation"];
   const FLAT_ROOTS = ["market-state","trading-days","stock-screen","option-screen","warrant-screen",
     "combo-option-quote","future-info","referencefuture-list"];
-  const OTHER_TREES = ["sim","option","auth","account"];
+  // unusual: tree read from `moomoo unusual --help`, v0.5.0, 17 Nov 2026 (docs/cli_surface.md).
+  const OTHER_TREES = ["sim","option","auth","account","unusual"];
   // Not in the extracted sources; load-bearing in the prompts. Q0e was to confirm each one, and on 17 Nov
   // 2026 it did, against the real v0.5.0 binary ("all present"). They stay listed because the checker has
   // to run without a CLI installed; the note they attract now says re-run the probe, not go find out.

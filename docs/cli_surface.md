@@ -95,6 +95,21 @@ got market=US`), so option order-book depth is not available and the liquidity g
 strike-volume rule; and `Q6` — idempotency, round trip and fee reconciliation still need the authorised
 mutating pass on a live session. A CLI upgrade re-opens every row here: re-run the probe, do not assume.
 
+`unusual` (alias `anomaly`) is a root command group, not a skill-only capability. `prompts/research_agent.md`
+said "there is no `moomoo unusual`" behind a `citation-check:ignore` marker, and the marker is why nothing
+caught it; the probe's captured root help lists `unusual  Stock unusual-move summaries`. From
+`moomoo unusual <sub> --help`, v0.5.0, 17 Nov 2026:
+
+| Subcommand (alias) | Own flags | Endpoint |
+|---|---|---|
+| `unusual technical-signals` (`technical`) | `--indicator-filters`, `--time-range` (natural days, default 7), `--language-id` | `POST /quote/{symbol}/unusual/technical` |
+| `unusual capital-flows` (`capital`) | `--analysis-dimensions`, `--time-range`, `--language-id` | `POST /quote/{symbol}/unusual/capital` |
+| `unusual derivatives-activity` (`derivatives`) | `--analysis-dimensions`, `--time-range`, `--language-id` | `POST /quote/{symbol}/unusual/derivatives` |
+
+The help's usage line shows no positional, yet the endpoint is per-symbol: how the symbol is passed and the
+response shape are **unverified**. The prompts use the three `moomoo-unusual-*` skills; nothing parses this
+command's output yet.
+
 ## Response shapes — verified by real run, v0.5.0, 17 Nov 2026
 
 A command name that resolves and a response a parser can read are two different claims, and only the first

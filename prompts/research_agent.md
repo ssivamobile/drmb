@@ -14,7 +14,7 @@ and we would have lost the log line that shows the pipeline working.
 | Quotes | `moomoo quote <symbols...> --format json` |
 | History | `moomoo kline <sym> --ktype 1 --num 250 --format json` |
 | Sector RS | `moomoo quote SPY XLK XLF XLE XLI XLV XLY XLP XLU XLB XLRE --format json` |
-| Technical anomalies | skill `moomoo-unusual-technical-signal-alerts` — a skill, not a CLI command; there is no `moomoo unusual` (citation-check:ignore) |
+| Technical anomalies | skill `moomoo-unusual-technical-signal-alerts`. The CLI also has `moomoo unusual technical-signals` (with `capital-flows` and `derivatives-activity` siblings), but how it takes a symbol and what it returns are unverified — use the skill |
 | Money flow | skill `moomoo-unusual-capital-flows` |
 | Options flow / IV / PCR | skill `moomoo-unusual-derivatives-activity` |
 | News | skill `moomoo-news-search` (public HTTP, ≤50 per request; sort by PV then by time) |
