@@ -296,6 +296,18 @@ function probeLimit(bid, ask) {
   return Number(roundTick(Math.min((bid + ask) / 2, ask)).toFixed(2));
 }
 
+// Terminal means "cannot still fill". Only two things are evidenced, both from order 3115831 on
+// 18 Nov 2026: status 5 after `sim order cancel`, and cum_qty equal to qty. Everything else — an
+// unknown integer, a missing field, a string status — counts as live and blocks the probe, because
+// the precondition exists to stop a submission landing on top of an order nobody is watching.
+export function isTerminalOrderRow(row) {
+  const status = String(pick(row, ['status', 'order_status', 'state']).value ?? '');
+  if (status === '5') return true;
+  const cum = num(pick(row, ['cum_qty', 'filled_quantity', 'filled_qty', 'traded_qty']).value);
+  const qty = num(pick(row, ['qty', 'quantity']).value);
+  return cum != null && qty != null && cum === qty;
+}
+
 const SNAPSHOT_CANDIDATES_MAX = 20;
 
 export function chainCandidates(rows, underlying, cfg) {
@@ -772,7 +784,9 @@ export class Probe {
     if (account.positions.length) fail('probe requires a flat competition option book');
     const orders = await this.call('orders before probe', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION'], { dump: '06_orders_before' });
     if (!orders.ok) fail('paper order inventory is unreadable');
-    if (brokerRows(orders.json, 'order').length) fail('probe requires an empty paper order list');
+    const rowsBefore = brokerRows(orders.json, 'order');
+    const live = rowsBefore.filter((r) => !isTerminalOrderRow(r));
+    if (live.length) fail(`probe requires no working paper order; ${live.length} of ${rowsBefore.length} row(s) are not terminal`);
     if (limitPrice > this.cfg.maxPremium) fail(`probe premium ${limitPrice} exceeds --max-premium ${this.cfg.maxPremium}; notional would be ${limitPrice * 100}`);
     const delta = num(fields.delta);
     if (delta == null || delta < this.cfg.deltaMin || delta > this.cfg.deltaMax) fail('probe delta is outside the configured band');

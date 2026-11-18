@@ -38,7 +38,7 @@ node --input-type=module - "$PROBE" <<'JS' || exit 1
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
-const { Probe, parseArgs, assertSafeArgv, chainCandidates, selectContract } = await import(pathToFileURL(process.argv[2]));
+const { Probe, parseArgs, assertSafeArgv, chainCandidates, selectContract, isTerminalOrderRow } = await import(pathToFileURL(process.argv[2]));
 const policy = JSON.parse(readFileSync(new URL("../config/schedule.json", pathToFileURL(process.argv[2])), "utf8")).paper_account;
 const account = { id: policy.account_id, equity: 100000, cash: 100000, positions: [] };
 const contract = { code: "US.SPY261218C605000", type: "call", strike: 605, expiry: "2026-12-18", dte: 30 };
@@ -184,6 +184,18 @@ test("an unreadable fill state cancels the working order instead of stranding it
   await assert.rejects(() => p.stageRoundTrip(account, contract, 12, "TEST"), /filled quantity is unrecognized/);
   assert.equal(calls.filter(a => a[2] === "cancel").length, 1, "what we submitted must be cancelled, not left working");
   assert.equal(calls.filter(a => a[2] === "sell").length, 0, "an unrecognized fill is still not a confirmed holding");
+});
+
+test("a cancelled or fully-filled order does not block the probe; anything unevidenced does", () => {
+  assert.equal(isTerminalOrderRow({ order_id: "3115831", status: 5, qty: "1", cum_qty: "0" }), true,
+    "status 5 is evidenced: the probe cancelled this very order on 18 Nov and it stayed in sim order list");
+  assert.equal(isTerminalOrderRow({ order_id: "X", status: 2, qty: "1", cum_qty: "0" }), false,
+    "a working limit order must still block");
+  assert.equal(isTerminalOrderRow({ order_id: "Y", status: 2, qty: "1", cum_qty: "1" }), true,
+    "filled to qty cannot still fill");
+  assert.equal(isTerminalOrderRow({ order_id: "Z", qty: "1" }), false, "no status and no fill is live");
+  assert.equal(isTerminalOrderRow({ order_id: "W", status: "CANCELLED_ALL", qty: "1", cum_qty: "0" }), false,
+    "a plausible-looking status we have not observed must block, not be guessed at");
 });
 
 test("confirmed fill closes exactly the held contract and verifies flat", async () => {
