@@ -133,12 +133,37 @@ is also unproved. No state writes, git sync, delegation, schedules or broker ord
 event record. The agent did perform an extra directory diagnostic after the missing checks, instead of
 stopping immediately; the restricted instruction is not a deterministic execution boundary.
 
-Do not retry the Session, substitute a CLI/HTTP transport, or run the conditionally authorized cloud
-state-write tests after this failed smoke. Repair the Forward authentication and mount delivery through
-supported console/configuration paths, then obtain authorization for another smoke run. Child access,
-state persistence, lease contention, completed-monitor timing and auditor denial interception remain
-unverified. Never print environment values or credentials.
+**Authentication cause found and repaired in the console.** The vault detail page for
+`vault_00vtpcejfjs3kw5jcd2h` showed `Credentials: 0`, so the Session had no credential to present to
+`https://mcp.moomoo.com/mcp` — which is what a 401 during MCP `initialize` looks like. Handbook §4.1
+requires credential type **MCP OAuth** (not Static Bearer) with the server URL typed as a custom URL and
+Access Token plus OAuth client credentials left empty. On 18 Nov 2026 the operator completed that flow by
+hand, including the Moomoo sign-in and consent, and the vault now lists one MCP OAuth credential marked
+Active. Only a human can do that step: the credential itself is never readable or typeable from here, and
+the console does not say which accounts it authorises. Confirm the account choice against the pinned
+SIMULATE account during the smoke, not from this paragraph.
 
+**Second smoke: mounts still absent, MCP never reached.** After both repository tokens were re-entered by
+hand, the operator authorized exactly one more setup-only run. Session `sess_00vvaowgpnh8hg6s5u76`
+(template version 8, same Identity, 0.2 credits, idle 12:47:49Z) reported check 1 FAIL: `/data/workspace`
+existed but was empty, no `drmb` or `drmb-state` directory, no `.git`, and
+`git -C /data/workspace/drmb rev-parse HEAD` exited 128. AGENTS.md was again unreadable. Because the
+fail-closed rule stops there, checks 2–5 were NOT RUN rather than failed, so the new MCP OAuth credential
+was never exercised — the absence of an HTTP 401 in that event list is a weak signal, not evidence.
+Two runs with different credentials and the same empty workspace point away from the tokens and toward the
+sandbox itself: `networking.type: "limited"` with `allowed_hosts: []` is consistent with an in-sandbox
+`git clone` to github.com being refused, and the MCP 401 does not contradict that because MCP traffic goes
+through the platform gateway rather than sandbox egress. Two causes remain indistinguishable from here:
+that policy, or API-created Sessions not inheriting template repository mounts the way console-created ones
+do (the console Repositories tab says new Sessions clone them into the sandbox workspace, which is the
+behavior the template UI describes but neither run observed).
+
+Do not retry the Session, substitute a CLI/HTTP transport, or run the conditionally authorized cloud
+state-write tests on the strength of these two failures. The authentication repair is recorded above, and
+the mount-delivery cause is still unproved: `authorization_token_configured: true` proves only that a token
+string is stored. Obtain authorization for another smoke run before any cloud state-write or schedule
+work. Child access, state persistence, lease contention, completed-monitor timing and auditor
+denial interception remain unverified. Never print environment values or credentials.
 Leave trading schedules **uncreated** until runtime acceptance and cross-session execution
 serialization pass. `cloud_state.sh lease-acquire|lease-check|lease-release` coordinates separate clones
 through a fast-forward-only `drmb-runtime-lease` branch in the state remote. Only one contender can

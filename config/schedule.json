@@ -703,7 +703,7 @@
     "open_risks": [
       {
         "risk": "The configured Forward Moomoo Vault did not authenticate in the actual smoke Session; all required broker and quote tools were unavailable.",
-        "mitigation": "sess_00vv7bc5qsmpt7jnmjvz recorded MCP initialization HTTP 401 Unauthorized. Repair the Forward credential binding through supported configuration before another authorized smoke; no alternate transport or cloud state-write acceptance after this failure.",
+        "mitigation": "sess_00vv7bc5qsmpt7jnmjvz recorded MCP initialization HTTP 401 Unauthorized, and the console showed the cause: vault_00vtpcejfjs3kw5jcd2h held 0 credentials. On 18 Nov 2026 the operator created an MCP OAuth credential for https://mcp.moomoo.com/mcp in that vault by hand; it now reads Active with Access Token and OAuth client credentials empty, as handbook 4.1 requires. The second smoke (sess_00vvaowgpnh8hg6s5u76, template v8, 0.2 credits) raised no MCP error at all, but it stopped at the mount check before any broker call, so credential validity in a running Session is STILL unproved. No alternate transport.",
         "status": "unverified"
       },
       {
@@ -718,7 +718,7 @@
       },
       {
         "risk": "Whether github_repositories on the coordinator template alone mounts into the shared sandbox for all child threads is undocumented.",
-        "mitigation": "scripts/cloud_state.sh pull fails closed if either mount path is missing; smoke Session sess_00vv7bc5qsmpt7jnmjvz observed both coordinator mount paths absent despite saved bindings, so child inheritance remains untested",
+        "mitigation": "scripts/cloud_state.sh pull fails closed if either mount path is missing. Two smoke Sessions (sess_00vv7bc5qsmpt7jnmjvz, sess_00vvaowgpnh8hg6s5u76) both found /data/workspace with no drmb or drmb-state directory after git rev-parse exited 128, and re-entering both repository tokens changed nothing, so the saved github_repositories bindings do not deliver mounts into an API-created Forward Session. The Environment read-back is networking.type limited with allowed_hosts [], and neither the update schema nor the console exposes a networking control, which is the leading untested cause. Child inheritance remains untested because the coordinator paths never existed",
         "status": "unverified"
       },
       {

@@ -150,8 +150,14 @@ Change summary: created; no Template, Schedule, Skill, File or Vault exists yet 
 
 Current status (2026-11-18): six Forward Templates use MCP, with the Forward Moomoo Vault bound and
 source/state repository bindings saved. Identity `idn_a6928f77fdaae556496a9f1d` was observed in the console.
-The one authorized setup-only smoke Session `sess_00vv7bc5qsmpt7jnmjvz` failed: both repository mounts
-were absent and Moomoo initialization returned HTTP 401 Unauthorized. Neither credential validity nor
-runtime mount delivery is proved by saved bindings. No alternate transport or retry is authorized by
-that failure. Cloud state-write tests remain conditional on a passing smoke; no Schedule exists and
+Two authorized setup-only smoke Sessions failed the same way — `sess_00vv7bc5qsmpt7jnmjvz` and
+`sess_00vvaowgpnh8hg6s5u76` — with `/data/workspace` empty and both repository mounts absent even after
+both tokens were re-entered by hand. The first also returned Moomoo initialization HTTP 401 Unauthorized;
+the console showed why — the Forward Vault held **0 credentials** — and it now holds one Active MCP OAuth
+credential for `https://mcp.moomoo.com/mcp`, created by the human operator on 18 Nov 2026 (runbook step 1d).
+The second run stopped at the mount check, so that credential has still never been exercised in a Session.
+Neither credential validity in a running Session nor runtime mount delivery is proved by saved bindings,
+and the leading untested cause is the Environment's `allowed_hosts: []` egress policy, which no QCA tool or
+console control exposes. No alternate transport or a third retry is authorized by those failures.
+Cloud state-write tests remain conditional on a passing smoke; no Schedule exists and
 `kill_switch` remains true. Vault credential changes and Skill uploads use supported console paths.
