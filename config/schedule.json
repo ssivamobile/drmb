@@ -718,12 +718,12 @@
       },
       {
         "risk": "Whether github_repositories on the coordinator template alone mounts into the shared sandbox for all child threads is undocumented.",
-        "mitigation": "scripts/cloud_state.sh pull fails closed if either mount path is missing. Two smoke Sessions (sess_00vv7bc5qsmpt7jnmjvz, sess_00vvaowgpnh8hg6s5u76) both found /data/workspace with no drmb or drmb-state directory after git rev-parse exited 128, and re-entering both repository tokens changed nothing, so the saved github_repositories bindings do not deliver mounts into an API-created Forward Session. The Environment read-back is networking.type limited with allowed_hosts [], and neither the update schema nor the console exposes a networking control, which is the leading untested cause. Child inheritance remains untested because the coordinator paths never existed",
+        "mitigation": "scripts/cloud_state.sh pull fails closed if either mount path is missing. Three setup-only smoke Sessions (sess_00vv7bc5qsmpt7jnmjvz, sess_00vvaowgpnh8hg6s5u76, sess_00vvd2wno8uf4jt1kv3h) found /data/workspace/drmb and /data/workspace/drmb-state absent and git rev-parse exit 128, while /data/workspace itself existed as an empty root-owned directory and /mnt held memory, session and skills. Re-entering both tokens changed nothing. The third Session was created from the console Sessions screen and still reports source_type api with resources [], and list_session_resources returns two github_repository rows with the correct URLs and mount_path for every one of the three, each with checkout null and no status or error field. So the mount is assigned to the Session record and never materialized in the sandbox, with no error in the event log; console-versus-API creation is ruled out, and no repo-side change can deliver it. This is a Qoder defect report and a layer question, not a schedule fix.",
         "status": "unverified"
       },
       {
         "risk": "max_concurrent_runs is per schedule; separate sandboxes can reach execution concurrently. The remote lease must serialize runs, and actual monitor latency must stay inside the heartbeat ceiling.",
-        "mitigation": "cloud_state.sh uses a fast-forward-only remote execution lease, verified by preflight for both order sides; local race tests pass, but GitHub/runtime contention and PT30S completed-monitor cadence remain unverified. Leave trading schedules uncreated until runtime acceptance.",
+        "mitigation": "cloud_state.sh uses a fast-forward-only remote execution lease, verified by preflight for both order sides; local race tests pass, but GitHub/runtime contention and PT30S completed-monitor cadence remain unverified. As of 18 Nov 2026 the state remote advertises only refs/heads/main, so no lease branch has ever existed there and the first real acquire is an untested write. Leave trading schedules uncreated until runtime acceptance.",
         "status": "unverified"
       }
     ],

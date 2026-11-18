@@ -150,14 +150,20 @@ Change summary: created; no Template, Schedule, Skill, File or Vault exists yet 
 
 Current status (2026-11-18): six Forward Templates use MCP, with the Forward Moomoo Vault bound and
 source/state repository bindings saved. Identity `idn_a6928f77fdaae556496a9f1d` was observed in the console.
-Two authorized setup-only smoke Sessions failed the same way — `sess_00vv7bc5qsmpt7jnmjvz` and
-`sess_00vvaowgpnh8hg6s5u76` — with `/data/workspace` empty and both repository mounts absent even after
-both tokens were re-entered by hand. The first also returned Moomoo initialization HTTP 401 Unauthorized;
-the console showed why — the Forward Vault held **0 credentials** — and it now holds one Active MCP OAuth
-credential for `https://mcp.moomoo.com/mcp`, created by the human operator on 18 Nov 2026 (runbook step 1d).
-The second run stopped at the mount check, so that credential has still never been exercised in a Session.
-Neither credential validity in a running Session nor runtime mount delivery is proved by saved bindings,
-and the leading untested cause is the Environment's `allowed_hosts: []` egress policy, which no QCA tool or
-console control exposes. No alternate transport or a third retry is authorized by those failures.
+Three authorized setup-only smoke Sessions failed identically — `sess_00vv7bc5qsmpt7jnmjvz`,
+`sess_00vvaowgpnh8hg6s5u76` and `sess_00vvd2wno8uf4jt1kv3h` — with both repository mounts absent and
+`/data/workspace` an empty root-owned directory, even after both tokens were re-entered by hand. The first
+also returned Moomoo initialization HTTP 401 Unauthorized; the console showed why — the Forward Vault held
+**0 credentials** — and it now holds one Active MCP OAuth credential for `https://mcp.moomoo.com/mcp`,
+created by the human operator on 18 Nov 2026 (runbook step 1d). The other two stopped at the mount check, so
+that credential has still never been exercised in a Session.
+The third Session was created from the console Sessions screen to test whether API-created Sessions simply
+fail to inherit template mounts. That hypothesis is **falsified**: it reports `source_type: api` like the
+other two, `get_forward_session` returns `resources: []` for all three, and `list_session_resources` returns
+two `github_repository` rows with the correct URLs and mount paths for all three, each `checkout: null` and
+with no status or error field. The platform assigns the mount to the Session record, the sandbox never
+receives it, and no error appears in the event log. Treat that as a Qoder defect report and a
+Forward-versus-Managed layer question, not a repository fix; `verify_compliance.sh` must not be relaxed to
+accommodate it, and no fourth retry or cloud state-write is authorized by these failures.
 Cloud state-write tests remain conditional on a passing smoke; no Schedule exists and
 `kill_switch` remains true. Vault credential changes and Skill uploads use supported console paths.

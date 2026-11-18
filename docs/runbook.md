@@ -82,6 +82,18 @@ Q2c pins the account without submitting. Q6 reads back the remark if available, 
 deduplication with duplicate orders. Keep the premium ceiling unchanged and verify the account in the UI.
 Record the actual broker verdicts separately from fixture findings.
 
+**What the 18 Nov read-only pass settled about the defaults.** At `US.SPY` 732.44 no 21-45 DTE call in the
+0.55-0.75 delta band is priced at or under the `2.00` `--max-premium` ceiling, so `Q3e` fails on the default
+underlying while every other stage passes. `--underlying US.XLU` (43.42, present in
+`config/universe.yaml#etfs.sector`) passes the whole read-only chain with **no ceiling changed**, and the
+contract it read off the chain was `US.XLU261218C42000`. Pick the cheap eligible underlying for the bounded
+round trip; raising `--max-premium` until Q3e goes green would lift the notional at risk inside a test whose
+authorization is defined by that ceiling, which is the same mistake as editing an assertion to match
+behaviour. `Q4b`'s hint to "start `state/iv_cache.jsonl` today" is not a Day-1 prerequisite:
+`schema/shortlist.schema.json` already makes `iv_rank` null below 120 observations and routes those
+decisions through the absolute-IV gate with `NO_IV_HISTORY`, so the cache fills over time and must never be
+back-filled from memory.
+
 **1d. Resolve application prerequisites and fill the placeholders** in `config/schedule.json` and
 `state/budget.json`. Forward needs an existing business Identity; its exposed tools cannot create that
 Identity, upload file bytes, import Skills, or provision Vault credentials. Prepare those in the app,
@@ -153,15 +165,41 @@ was never exercised — the absence of an HTTP 401 in that event list is a weak 
 Two runs with different credentials and the same empty workspace point away from the tokens and toward the
 sandbox itself: `networking.type: "limited"` with `allowed_hosts: []` is consistent with an in-sandbox
 `git clone` to github.com being refused, and the MCP 401 does not contradict that because MCP traffic goes
-through the platform gateway rather than sandbox egress. Two causes remain indistinguishable from here:
-that policy, or API-created Sessions not inheriting template repository mounts the way console-created ones
-do (the console Repositories tab says new Sessions clone them into the sandbox workspace, which is the
-behavior the template UI describes but neither run observed).
+through the platform gateway rather than sandbox egress.
+
+**Third smoke, created in the console UI: same result, and the cause narrowed.** The operator authorized
+performing the console action in the browser, so a session was created from the Forward Sessions screen
+(`sess_00vvd2wno8uf4jt1kv3h`, template v8, 0.2 credits, 13:13:24Z-13:13:47Z) with the same
+`DRMB_SETUP_READ_ONLY` first message. It observed exactly the same thing: both directories absent, `git
+rev-parse` exit 128, `/data/workspace` an empty root-owned directory, `/mnt` holding only
+`memory`/`session`/`skills`, and it stopped at check 1 as designed.
+Two facts came out of that run, and they contradict each other in a way we cannot resolve from this repo:
+
+* `list_session_resources` returns, for **all three** Sessions including this one, two `github_repository`
+  rows (`sesr_59a27b0cf5b729bf95e25be1` → `/data/workspace/drmb`, `sesr_aa943b9c4fe6df215913e190` →
+  `/data/workspace/drmb-state`) with the right URLs and `created_at` equal to the session creation time, and
+  `checkout: null` on every one of them. `get_session_resource` exposes no status or error field.
+* `get_forward_session` returns `resources: []` for the same session, and `source_type` reads `api` even
+  though the console created it — so "API-created Sessions do not inherit template mounts" is
+  **falsified**: the console is the same API, the three records are indistinguishable, and there is no
+  second creation path left to test.
+
+The official Cloud Agents documentation puts repository cloning in the **Managed** layer
+(`POST /api/v1/cloud/sessions` with a `github_repository` entry in `resources[]`, token supplied at
+creation, and `networking` is not a field the Environment reference documents at all). Its Environment
+`setup_script` example runs `git clone https://github.com/...`, which is also the strongest available
+evidence that sandbox-to-github.com connectivity is expected to work — so the egress policy is no longer
+the leading explanation either. What remains is a platform-side gap: the Forward layer records and displays
+the mounts, the sandbox never receives them, and no error is surfaced anywhere in the session events. That
+is a defect report for Qoder, not a repository fix, and `verify_compliance.sh` must not be relaxed to
+accommodate it.
 
 Do not retry the Session, substitute a CLI/HTTP transport, or run the conditionally authorized cloud
-state-write tests on the strength of these two failures. The authentication repair is recorded above, and
+state-write tests on the strength of these three failures. The authentication repair is recorded above, and
 the mount-delivery cause is still unproved: `authorization_token_configured: true` proves only that a token
-string is stored. Obtain authorization for another smoke run before any cloud state-write or schedule
+string is stored, and a session-resource row with `checkout: null` proves only that the platform intended a
+mount. Obtain
+authorization for another smoke run before any cloud state-write or schedule
 work. Child access, state persistence, lease contention, completed-monitor timing and auditor
 denial interception remain unverified. Never print environment values or credentials.
 Leave trading schedules **uncreated** until runtime acceptance and cross-session execution
