@@ -10,6 +10,7 @@ const params = yaml('params');
 const rules = yaml('challenge_rules');
 const pin = JSON.parse(readFileSync(`${root}/config/schedule.json`, 'utf8')).paper_account;
 const policy = params.capability_probe.stock_lifecycle;
+export const monitorGapLimitMs = params.execution.heartbeat_max_age_seconds * 1000;
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const requireThat = (condition, reason) => { if (!condition) throw Error(reason); };
 const fresh = (ts, now, seconds) => finite(ts) && ts <= now && now - ts <= seconds * 1000;
@@ -109,7 +110,7 @@ export function observeStockLifecycle(state, event) {
     s.monitor_gap_ms = event.at - previousTick;
     const reason = event.bid <= s.risk.stop ? 'STOCK_STOP'
       : event.at >= s.exit_by ? 'TIME_OR_SESSION_EXIT'
-      : s.monitor_gap_ms > params.execution.heartbeat_max_age_seconds * 1000 ? 'MONITOR_GAP'
+      : s.monitor_gap_ms > monitorGapLimitMs ? 'MONITOR_GAP'
       : event.bid >= s.risk.target ? 'STOCK_TARGET' : null;
     if (reason) { s.phase = 'exit_required'; s.exit_reason = reason; s.next_action = 'gated_close'; }
   } else if (event.type === 'exit_submitted') {

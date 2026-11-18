@@ -107,7 +107,7 @@ test("research computes completed-bar ADV20 and resumes without repeating symbol
   assert.deepEqual(selectHistoryQueue(['US.C','US.A','US.B'],{'US.A':{}},2),['US.B','US.C']);
 });
 
-const { stockRisk, evaluateStockEntry, observeStockLifecycle } = await import(new URL('./stock_lifecycle.mjs', pathToFileURL(process.argv[2])));
+const { stockRisk, evaluateStockEntry, observeStockLifecycle, monitorGapLimitMs } = await import(new URL('./stock_lifecycle.mjs', pathToFileURL(process.argv[2])));
 const stockAt = Date.parse('2026-11-18T15:00:00Z');
 const stockPlan = { account_id: account.id, symbol: 'US.TEST', instrument_type: 'STOCK', shares: 20,
   stop: 95, target: 116, reference_mid: 99.995, market_cap: 50000000000, adv20: 5000000,
@@ -163,7 +163,7 @@ test('stock replay covers fill, risk recalculation, target, close and fee reconc
 });
 
 test('stock stop, time exit and monitor gap are separate explicit decisions', () => {
-  for (const [elapsed,bid,reason] of [[30000,94,'STOCK_STOP'],[300000,100,'TIME_OR_SESSION_EXIT'],[61000,100,'MONITOR_GAP']]) {
+  for (const [elapsed,bid,reason] of [[30000,94,'STOCK_STOP'],[300000,100,'TIME_OR_SESSION_EXIT'],[monitorGapLimitMs+1000,100,'MONITOR_GAP']]) {
     const s = observeStockLifecycle(stockEntered(),stockEvent('mark',{at:stockAt+elapsed,book_at:stockAt+elapsed,bid,ask:bid+0.01}));
     assert.equal(s.phase,'exit_required'); assert.equal(s.exit_reason,reason);
   }

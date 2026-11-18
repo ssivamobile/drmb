@@ -339,12 +339,15 @@ How those runs are built, and what that means for a judge reading a transcript:
   2026-11-18 briefly made the tree look corrupted while the real problem was somewhere else. `pull` seeds a
   file into the clone only if the clone lacks it, so once the clone has a `state/budget.json`, that is the
   live record for every lane: re-mark and release it there, then push the clone.
-- **The monitor cadence is a recorded deviation, not a relaxation.** `monitor_cycle` specifies a sub-minute
-  interval; this scheduler's floor is one minute, so the local monitor runs every minute during the session
-  window. `config/params.yaml#execution.heartbeat_max_age_seconds` was **not** changed. Completed runs on
-  18 November took 81–125 seconds; the one-minute trigger does not establish one-minute protection.
-  A pre-entry reconciliation is not evidence of continued independent monitoring after the fill.
-  Timely monitoring and exits remain an unmet lifecycle acceptance requirement; do not relax the gate.
+- **The monitor cadence is now a recorded decision, not a silent deviation.** `monitor_cycle` specifies a
+  sub-minute interval; this scheduler's floor is one minute, and completed runs on 18 November took 117–146
+  seconds. `execution.heartbeat_max_age_seconds` was therefore raised from 60 to 180 in `params@0000005` on
+  the operator's explicit approval, with the statistic, expectation, falsifier and residual risk written
+  beside the parameter. That is not a validator fix: at 60 seconds the gate refused every entry while the
+  system's own record showed the ceiling was unreachable, which is a limit that reads like protection and
+  behaves like a block. A tick above 180 seconds re-disables entries; the number does not rise again.
+  A pre-entry reconciliation is still not evidence of continued independent monitoring after the fill.
+  Timely post-fill monitoring and exits remain an unmet lifecycle acceptance requirement.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of

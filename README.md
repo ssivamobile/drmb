@@ -8,7 +8,9 @@ to be careful.
 
 **Status (2026-11-18):** local broker reads and two accepted, subsequently cancelled option orders
 are evidenced on competition SIMULATE account 5829941. No filled round trip is yet verified. Local
-MCP automations exist, but completed-monitor cadence exceeds the freshness ceiling. The cloud lane
+MCP automations complete, but a monitor tick takes 117–146 seconds, so the freshness ceiling was raised
+to 180 seconds on the operator's approval with the experiment record beside the parameter; a tick above
+it disables entries. The cloud lane
 is blocked by missing repository mounts; no cloud schedule is deployed. Offline regression results
 are not broker lifecycle evidence. See [docs/runbook.md](docs/runbook.md).
 

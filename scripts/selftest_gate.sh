@@ -370,7 +370,10 @@ echo "== entry liveness cannot be assumed =="
 OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
 expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat missing"
 OPEN_LIVE="$LIVE"
-node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-61000).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW"
+# Derived from the parameter: a hardcoded age turns this into a passing test of nothing the moment the
+# ceiling moves, which is exactly what happened when it went from 60s to 180s in params@0000005.
+HEARTBEAT_STALE_MS=$(ruby -ryaml -e 'puts ((YAML.load_file("config/params.yaml").dig("execution","heartbeat_max_age_seconds") + 1) * 1000)')
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-Number(process.argv[3])).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW" "$HEARTBEAT_STALE_MS"
 expect_open refuse "entry with a stale completed monitor tick" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat age"
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts="invalid"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
 expect_open refuse "entry with malformed heartbeat timestamp" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat timestamp"

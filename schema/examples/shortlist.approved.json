@@ -86,7 +86,7 @@
   },
   "sleeve": "base",
   "regime_at_approval": "GREEN",
-  "config_version": "params@0000004 rules@0000003 universe@0000004 macro@0000001",
+  "config_version": "params@0000005 rules@0000003 universe@0000004 macro@0000001",
   "approved_by_auditor": true,
   "auditor": {
     "session": "audit-2026-11-17-0840",

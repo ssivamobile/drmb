@@ -13,7 +13,10 @@ meta:
   # 0000002: no trading value changed. Added execution.mcp, the code table for the MCP order transport the
   # cloud executor uses (docs/mcp_surface.md §5). The gate emits those arguments; prompts never restate them.
   # Operational cadence now couples to the heartbeat ceiling; no trading threshold changed.
-  revision: "params@0000004"
+  # 0000005: execution.heartbeat_max_age_seconds 60 -> 180, approved by the operator on 2026-11-18 after the
+  # experiment record beside that parameter was reviewed. It is the first revision here that widens a live
+  # risk limit, so it is written down as an experiment rather than a fix.
+  revision: "params@0000005"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -141,7 +144,18 @@ execution:
   # Both of these lived only in prose — the audit timeout additionally in a schedule's initial_events, so
   # the same number had two homes and no owner. A threshold with two homes is a threshold that drifts.
   audit_timeout_seconds: 120          # no auditor answer within this => AUDIT_UNREACHABLE, take no entry
-  heartbeat_max_age_seconds: 60       # stale watchdog => unmonitored positions => no new entries
+  heartbeat_max_age_seconds: 180      # stale watchdog => unmonitored positions => no new entries
+  # Experiment params@0000005, operator-approved 2026-11-18. One variable, recorded because it widens a
+  # live risk limit and a later reader must be able to contradict it:
+  #   decision:  raise the completed-monitor ceiling from 60s to 180s
+  #   why:       five consecutive completed local monitor ticks took 146, 120, 124, 117 and 144 seconds
+  #              (state/decisions.jsonl, 18 Nov). At 60s every tick recorded WATCHDOG_SILENT, so the entry
+  #              gate could never observe a fresh tick: the limit protected nothing and blocked all entries.
+  #   expected:  entries become possible while every completed tick still lands inside the ceiling; exits
+  #              were never gated by this number and no other threshold moves.
+  #   falsifier: any completed tick above 180s, or an unmonitored gap in which a stop was breached without
+  #              an exit, means the number is too high: re-disable entries and revert, do not raise it again.
+  #   risk:      a position can go up to three minutes without a stop/target evaluation between ticks.
   monitor_tick_interval_seconds: 30
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it
