@@ -391,6 +391,30 @@ unexamined queue and record developing setups with a recheck condition, never as
 A local cache is not a cloud dependency; absent cache data must be obtained through the allowed MCP
 reads within the configured per-run budget. Missing evidence remains a named gap.
 
+## The stock capability path
+
+The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit
+buy, fill confirmation, confirmed holding, flatten, fee reconciliation — on something whose price needs
+no option chain. It is not a strategy entry: it sets no stop and no target, and it never reaches
+`scripts/preflight_order.mjs`, which is options-only by design.
+
+- `probe/stock_lifecycle.mjs` is the offline replay: share-based risk, stock fees, net R:R, stop / time /
+  monitor-gap / target exits. It returns `executable: false` and must stay that way.
+- `probe/moomoo_sim_stock_probe.mjs` is the CLI capability test. On 2026-11-18 its read-only stages
+  proved `--market US` reaches the pinned account (same funds and positions as `US_OPTION`) and that a
+  two-sided, fresh book and `max-qty` are readable. The mutating stages cannot run with that token:
+  `moomoo auth status` reports `trade: false` (quote scope only), so the CLI never places the round trip.
+- `probe/stock_mcp_plan.mjs` is the MCP planner, because `sim_trade_input_order` is in scope while the
+  CLI token is not. Given a saved `quote_order_book` payload it prints the exact order arguments — limit
+  only, RTH only, best bid/ask across venues, freshness from `data_quality.max_quote_age_seconds`, size
+  and notional from `capability_probe.stock_lifecycle`, the G21 cash floor from `challenge_rules.yaml` —
+  or refuses with the name of the control it enforced. The caller submits the printed object verbatim;
+  nothing assembles order arguments by hand.
+
+The 2026-11-19 09:36 ET one-shot runs that planner for a single 1-share US.SPY round trip, before the
+first entry cycle at 10:00. Caps: `max_shares` 2 and `max_notional_usd` 1000, so one SPY share fits and
+two do not. A refusal is the test result; it is never overridden.
+
 ## Flattening, on purpose
 
 Two paths, and they are not the same:

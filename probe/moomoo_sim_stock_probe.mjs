@@ -47,6 +47,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PARAMS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
+const RULES = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', join(ROOT, 'config', 'challenge_rules.yaml')], { encoding: 'utf8' }));
+const CASH_FLOOR_USD = RULES.limits?.find((r) => r.id === 'G21')?.internal_cash_floor_usd;
+if (!Number.isFinite(CASH_FLOOR_USD)) throw new Error('challenge_rules G21 internal_cash_floor_usd missing');
 const PIN = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
 const POLICY = PARAMS.capability_probe.stock_lifecycle;
 if (PIN?.account_kind !== 'SIMULATE' || !/^\d+$/.test(PIN.account_id ?? '')) throw new Error('paper account pin missing or invalid');
@@ -148,7 +151,10 @@ export function assertSafeArgv(args, { mutating }) {
     if (!discovery && !args.includes('--help') && flagValue('--account') !== PIN.account_id) {
       throw new ProhibitedCommand(`account restricted to ${PIN.account_id}; missing --account or foreign account`);
     }
-    if (op !== 'account' && !args.includes('--help') && flagValue('--market') !== STOCK_MARKET) {
+    // The only permitted US_OPTION call is the read-only position cross-check that proves both market
+    // labels reach the same account. Mutations are never exempted, so no order can leave market US.
+    const optionCrossCheck = !mutating && op === 'position' && flagValue('--market') === 'US_OPTION';
+    if (op !== 'account' && !args.includes('--help') && !optionCrossCheck && flagValue('--market') !== STOCK_MARKET) {
       throw new ProhibitedCommand(`market restricted to ${STOCK_MARKET}; missing --market or another market`);
     }
   }
@@ -193,6 +199,24 @@ export function rows(payload, depth = 0) {
     if (found.length) return found;
   }
   return [];
+}
+
+/**
+ * Best bid/ask across every venue level the CLI returns. `order-book --num 1` answers one level per
+ * exchange (observed: NASDAQ and ARCA for US.AAPL), so requiring a single book refused a live quote.
+ * The timestamp is the oldest venue level: freshness is judged by the stalest part of the merged book.
+ */
+export function bestBook(payload) {
+  const row = rows(payload).find((r) => Array.isArray(r?.books) && r.books.length);
+  if (!row) return null;
+  const levels = row.books.filter((l) => Array.isArray(l.bid_list) && l.bid_list.length && Array.isArray(l.ask_list) && l.ask_list.length);
+  if (!levels.length) return null;
+  const bids = levels.flatMap((l) => l.bid_list.map((x) => num(x.price))).filter((n) => Number.isFinite(n) && n > 0);
+  const asks = levels.flatMap((l) => l.ask_list.map((x) => num(x.price))).filter((n) => Number.isFinite(n) && n > 0);
+  if (!bids.length || !asks.length) return null;
+  const times = levels.map((l) => num(l.exchange_data_time_ms)).filter((n) => Number.isFinite(n) && n > 0);
+  return { symbol: String(pick(row, ['code', 'symbol']).value ?? ''), bid: Math.max(...bids), ask: Math.min(...asks),
+    bookAt: times.length ? Math.min(...times) : null, venues: levels.length };
 }
 
 async function moomoo(args, { mutating = false, timeoutMs = 30_000 } = {}) {
@@ -274,22 +298,17 @@ class Probe {
   async stageQuote() {
     log('\n[2] QUOTE AND DEPTH');
     const snap = await this.call('snapshot', ['snapshot', this.cfg.symbol]);
-    const book = await this.call('order-book', ['order-book', this.cfg.symbol, '--num', '1']);
+    const bookRes = await this.call('order-book', ['order-book', this.cfg.symbol, '--num', '1']);
     const ms = await this.call('market-state', ['market-state', this.cfg.symbol]);
     const row = rows(snap.json).find((r) => String(pick(r, ['code', 'symbol']).value ?? '') === this.cfg.symbol);
-    const depth = Array.isArray(rows(book.json)) ? rows(book.json).find((r) => String(pick(r, ['code', 'symbol']).value ?? '') === this.cfg.symbol) : null;
-    const books = depth?.books;
-    const level = Array.isArray(books) && books.length === 1 ? books[0] : null;
-    const bidOk = level && Array.isArray(level.bid_list) && level.bid_list.length > 0;
-    const askOk = level && Array.isArray(level.ask_list) && level.ask_list.length > 0;
-    if (!row || !bidOk || !askOk) {
-      this.note('S2a', 'Two-sided depth readable', 'FAIL', { snapshot: !!row, book: !!level }, 'STOP: no price is quoted from an incomplete book');
+    const book = bestBook(bookRes.json);
+    if (!row || !book) {
+      this.note('S2a', 'Two-sided depth readable', 'FAIL', { snapshot: !!row, book: !!book }, 'STOP: no price is quoted from an incomplete book');
       return null;
     }
-    const bid = Math.max(...level.bid_list.map((l) => num(l.price)));
-    const ask = Math.min(...level.ask_list.map((l) => num(l.price)));
+    const bid = book.bid, ask = book.ask;
     const fields = { symbol: this.cfg.symbol, bid, ask, last: num(pick(row, ['last_price', 'last']).value),
-      bookAt: num(level.exchange_data_time_ms) ?? num(pick(level, ['exchange_data_time_ms']).value), quoteAt: num(pick(row, ['update_time']).value) };
+      bookAt: book.bookAt, quoteAt: num(pick(row, ['update_time']).value), venues: book.venues };
     const fresh = (ts) => typeof ts === 'number' && Date.now() - ts <= PARAMS.data_quality.max_quote_age_seconds * 1000;
     const usable = bid > 0 && ask > bid && fields.last >= bid && fields.last < ask && fresh(fields.bookAt);
     this.note('S2a', 'Two-sided depth readable and inside the freshness ceiling', usable ? 'PASS' : 'FAIL',
@@ -337,8 +356,8 @@ class Probe {
     const maxBuy = await this.stageMaxQty(price);
     if (maxBuy !== null && maxBuy < qty) throw new SafetyAbort(`broker allows ${maxBuy} < ${qty} shares at this price`);
     if (accountFunds) {
-      const cash = num(pick(accountFunds, ['cash', 'available_cash', 'cash_balance', 'funds']).value);
-      if (cash !== null && cash - notional < 5000) throw new SafetyAbort(`CASH_FLOOR: ${cash} - ${notional} < 5000`);
+      const cash = num(pick(accountFunds, ['cash', 'available_cash', 'cash_balance', 'balance', 'funds']).value);
+      if (cash !== null && cash - notional < CASH_FLOOR_USD) throw new SafetyAbort(`CASH_FLOOR: ${cash} - ${notional} < ${CASH_FLOOR_USD}`);
     }
     const code = `STOCK-${String(Math.floor(Math.random() * 9000) + 1000)}`;
     log(`\n  submit: BUY ${qty} ${this.cfg.symbol} @ limit ${price} (notional ${notional.toFixed(2)}), flatten at the bid after ${this.cfg.holdSeconds}s`);
@@ -378,13 +397,13 @@ class Probe {
     for (let t = 0; t < this.cfg.holdSeconds; t += 5) {
       await sleep(5000);
       const q = await this.call('hold mark', ['order-book', this.cfg.symbol, '--num', '1']);
-      const lvl = rows(q.json)[0]?.books?.[0];
-      if (lvl?.bid_list?.length) log(`    mark t+${t + 5}s bid=${Math.max(...lvl.bid_list.map((l) => num(l.price)))}`);
+      const mark = bestBook(q.json);
+      if (mark) log(`    mark t+${t + 5}s bid=${mark.bid}`);
     }
 
     const exitQuote = await this.call('exit book', ['order-book', this.cfg.symbol, '--num', '1']);
-    const exitLevel = rows(exitQuote.json)[0]?.books?.[0];
-    const exitFields = exitLevel?.bid_list?.length ? { bid: Math.max(...exitLevel.bid_list.map((l) => num(l.price))), ask: Math.min(...(exitLevel.ask_list ?? []).map((l) => num(l.price))) } : null;
+    const exitBook = bestBook(exitQuote.json);
+    const exitFields = exitBook ? { bid: exitBook.bid, ask: exitBook.ask } : null;
     const closePrice = stockLimit(exitFields, 'sell');
     const close = await this.call('sell', ['sim', 'order', 'sell', this.cfg.symbol, String(qty), '--account', PIN.account_id,
       '--market', STOCK_MARKET, '--type', 'limit', '--price', String(closePrice), '--session', 'RTH', '--text', `${code}-C`], { mutating: true });

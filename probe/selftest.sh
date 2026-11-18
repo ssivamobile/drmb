@@ -37,8 +37,8 @@ printf '=== safety and broker-envelope regressions ===\n'
 node --input-type=module - "$PROBE" <<'JS' || exit 1
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { pathToFileURL, fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
+import { pathToFileURL, fileURLToPath } from "node:url";
 const { Probe, parseArgs, assertSafeArgv, chainCandidates, selectContract, isTerminalOrderRow } = await import(pathToFileURL(process.argv[2]));
 const policy = JSON.parse(readFileSync(new URL("../config/schedule.json", pathToFileURL(process.argv[2])), "utf8")).paper_account;
 const account = { id: policy.account_id, equity: 100000, cash: 100000, positions: [] };
@@ -186,14 +186,21 @@ const stockProbe = await import(new URL('./moomoo_sim_stock_probe.mjs', pathToFi
 const stockCaps = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
   'puts JSON.generate(YAML.load_file(ARGV[0])["capability_probe"]["stock_lifecycle"])',
   fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
+const stockFreshS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
+  'puts JSON.generate(YAML.load_file(ARGV[0])["data_quality"]["max_quote_age_seconds"])',
+  fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
+const stockMcp = await import(new URL('./stock_mcp_plan.mjs', pathToFileURL(process.argv[2])));
 
 test('stock probe refuses a foreign account, market, market order and any reset wording', () => {
   const shop = stockProbe;
   assert.doesNotThrow(()=>shop.assertSafeArgv(['sim','position','--account',account.id,'--market','US'],{mutating:false}));
   assert.doesNotThrow(()=>shop.assertSafeArgv(['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','limit','--price','650','--session','RTH','--text','DRMBSTOCK:1-O'],{mutating:true}));
+  // The option-market label is permitted only for the read-only position cross-check that proves both
+  // labels reach the pinned account; a mutation carrying it must still be refused.
+  assert.doesNotThrow(()=>shop.assertSafeArgv(['sim','position','--account',account.id,'--market','US_OPTION'],{mutating:false}));
+  assert.throws(()=>shop.assertSafeArgv(['sim','order','buy','US.SPY','1','--account',account.id,'--market','US_OPTION','--type','limit','--price','650','--session','RTH','--text','x'],{mutating:true}),/restricted|market/);
   for (const args of [
     ['sim','position','--account','546005','--market','US'],
-    ['sim','position','--account',account.id,'--market','US_OPTION'],
     ['sim','position','--account',account.id],
     ['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','market','--price','650','--session','RTH','--text','x'],
     ['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','limit','--price','650','--session','RTH'],
@@ -212,6 +219,49 @@ test('stock probe prices from the book and enforces both capability caps', () =>
   assert.deepEqual(shop.assertCapable(2,500),{shares:2,price:500,notional:1000});
   assert.throws(()=>shop.assertCapable(stockCaps.max_shares+1,1),/CAP_SHARES/);
   assert.throws(()=>shop.assertCapable(2,stockCaps.max_notional_usd),/CAP_NOTIONAL/);  assert.throws(()=>shop.assertCapable(0,100),/INVALID_SHARES/);
+});
+
+test('stock probe merges venue levels and never quotes from a one-sided book', () => {
+  const shop = stockProbe;
+  const merged = shop.bestBook([{ code: 'US.AAPL', books: [
+    { bid_list: [{ price: 351.69 }], ask_list: [{ price: 351.72 }], exchange_data_time_ms: 1000 },
+    { bid_list: [{ price: 351.67 }], ask_list: [{ price: 351.70 }], exchange_data_time_ms: 900 }] }]);
+  assert.deepEqual(merged, { symbol: 'US.AAPL', bid: 351.69, ask: 351.70, bookAt: 900, venues: 2 });
+  assert.equal(shop.bestBook([]), null, 'an empty payload is not a book');
+  assert.equal(shop.bestBook([{ code: 'US.AAPL', books: [{ bid_list: [], ask_list: [{ price: 1 }] }] }]), null, 'a one-sided level is not a book');
+  assert.equal(shop.bestBook([{ code: 'US.AAPL', books: [{ bid_list: [{ price: 1 }], ask_list: [{ price: 2 }] }] }]).bookAt, null, 'no venue timestamp must read as stale, not fresh');
+});
+
+test('stock MCP planner emits a bounded limit order and refuses everything else', () => {
+  const plan = stockMcp;
+  const pin = JSON.parse(readFileSync(fileURLToPath(new URL('../config/schedule.json', pathToFileURL(process.argv[2]))), 'utf8')).paper_account;
+  const now = Date.parse('2026-11-19T15:00:00Z');
+  const book = { symbol: 'US.SPY', bid: 600.00, ask: 600.02, book_at_ms: now - 5000, venues: 2 };
+  const buy = { account_id: pin.account_id, market: pin.market_id, symbol: 'US.SPY', side: 'buy', shares: 1, cash: 100000, text: 'STOCK-1234-O' };
+  assert.deepEqual(plan.planStockOrder(buy, book, now).args,
+    { acc_id: pin.account_id, market: 100, symbol: 'US.SPY', order_type: 1, order_side: 1, qty: '1', price: '600.02', order_trade_time_type: 1, text: 'STOCK-1234-O' });
+  const sell = plan.planStockOrder({ ...buy, side: 'sell', held: 1, sellable: 1, text: 'STOCK-1234-C' }, book, now);
+  assert.equal(sell.args.order_side, 2); assert.equal(sell.args.price, '600.00');
+  const cases = [
+    [{ ...buy, account_id: '546005' }, book, now, /NOT_SIMULATE_ACCOUNT/],
+    [{ ...buy, market: 1 }, book, now, /WRONG_MARKET_ID/],
+    [{ ...buy, symbol: 'AAPL' }, book, now, /NOT_STOCK/],
+    [{ ...buy, shares: stockCaps.max_shares + 1 }, book, now, /CAP_SHARES/],
+    [{ ...buy, shares: 2 }, book, now, /CAP_NOTIONAL/],
+    [buy, { ...book, book_at_ms: now - (stockFreshS + 1) * 1000 }, now, /STALE_BOOK/],
+    [buy, { ...book, book_at_ms: now + 5000 }, now, /STALE_BOOK/],
+    [buy, { ...book, bid: 601 }, now, /INVALID_BOOK/],
+    [buy, { ...book, symbol: 'US.QQQ' }, now, /QUOTE_SYMBOL_MISMATCH/],
+    [{ ...buy, side: 'sell' }, book, now, /HOLDING_MISMATCH/],
+    [{ ...buy, side: 'sell', held: 1, sellable: 0 }, book, now, /NOT_SELLABLE/],
+    [{ ...buy, text: 'refill funds' }, book, now, /G24/],
+    [{ ...buy, text: '' }, book, now, /TEXT_REQUIRED/],
+    [{ ...buy, cash: 5002 }, book, now, /CASH_FLOOR/],
+  ];
+  for (const [req, bk, at, re] of cases) assert.throws(() => plan.planStockOrder(req, bk, at), re);
+  assert.equal(plan.bestBook([{ code: 'US.SPY', books: [
+    { bid_list: [{ price: '600.00' }], ask_list: [{ price: '600.02' }], exchange_data_time_ms: now - 5000 },
+    { bid_list: [{ price: '599.99' }], ask_list: [{ price: '600.01' }], exchange_data_time_ms: now - 4000 }] }]).ask, 600.01);
 });
 
 test('stock probe argument parser holds the pin and the hold ceiling', () => {
