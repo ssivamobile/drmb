@@ -91,13 +91,13 @@ EXISTING=$(curl -sS -H "Authorization: Bearer $QODER_PAT" "$API/schedules" | scr
 printf '%s' "$EXISTING" | node -e '
   let raw=""; process.stdin.on("data",d=>raw+=d).on("end",()=>{
     const fs = require("node:fs");
-    let j; try { j = JSON.parse(raw); } catch { console.log("        (could not parse the listing; treating as empty)"); fs.writeFileSync("/tmp/drmb_existing_names.json","[]"); return; }
-    const list = j.schedules ?? j.data ?? j.items;
-    if (!Array.isArray(list)) {
-      // A listing that parses but is not a schedule list is an unknown, and "unknown" reads as "empty" in
-      // the name check below — which would let every POST through. Refuse instead of guessing.
+    let j; try { j = JSON.parse(raw); } catch {
+      console.error("        FAIL: unreadable schedule listing — refusing to apply blind");
+      process.exit(1);
+    }
+    const list = j?.schedules ?? j?.data ?? j?.items;
+    if (!Array.isArray(list) || list.some(s => !s || typeof s.name !== "string" || !s.name.trim())) {
       console.error("        FAIL: the listing did not contain a recognized schedule list — refusing to apply blind");
-      fs.writeFileSync("/tmp/drmb_existing_names.json","[]");
       process.exit(1);
     }
     console.log(`        ${list.length} schedule(s) already on this environment`);
@@ -191,10 +191,19 @@ while [ "$i" -lt "$n" ]; do
   # on top of a stale 15:45 one) is exactly the failure the header names; refusing is the idempotency.
   if node -e '
     const fs = require("node:fs");
-    let names = [];
+    let names;
     try { names = JSON.parse(fs.readFileSync("/tmp/drmb_existing_names.json","utf8")); } catch {}
+    if (!Array.isArray(names) || names.some(n => typeof n !== "string" || !n.trim())) {
+      console.error("        FAIL: unreadable duplicate-name inventory — refusing to apply blind");
+      process.exit(2);
+    }
     process.exit(names.includes(process.argv[1]) ? 1 : 0);
   ' "$NAME"; then :; else
+    rc=$?
+    if [ "$rc" != 1 ]; then
+      echo "  FAIL $KEY: duplicate-name inventory could not be verified — refusing to apply blind."
+      exit 1
+    fi
     echo "  FAIL $KEY: a schedule named \"$NAME\" already exists on this environment."
     echo "        Re-POSTing it would duplicate it. Remove the old one in the Qoder console (or keep it, if"
     echo "        that is the one you want) and re-run. There is no silent update path."

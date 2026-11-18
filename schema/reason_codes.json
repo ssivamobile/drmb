@@ -74,7 +74,9 @@
     { "code": "STATE_MISMATCH", "emitted_by": ["monitor"], "group": "system", "meaning": "broker book differs from local book. Broker wins; we log the violation against ourselves." },
     { "code": "KILL_SWITCH_ACTIVE", "emitted_by": ["orchestrator", "execution", "watchdog"], "group": "system", "meaning": "state/PAUSE present - risk-reducing actions only" },
     { "code": "DRAWDOWN_LADDER", "emitted_by": ["monitor"], "group": "risk", "meaning": "a drawdown rung fired; see metrics.rung" },
-    { "code": "WATCHDOG_SILENT", "emitted_by": ["orchestrator"], "group": "system", "meaning": "watchdog heartbeat older than 60s - unmonitored positions exist, so entries are disabled" },
+    { "code": "WATCHDOG_SILENT", "emitted_by": ["orchestrator", "execution", "monitor"], "group": "system", "meaning": "completed-monitor heartbeat missing, invalid, mismatched or beyond the configured freshness ceiling; entries are disabled, exits remain available" },
+    { "code": "EXECUTION_BUSY", "emitted_by": ["orchestrator"], "group": "system", "meaning": "remote execution lease already occupied; skip the cycle, never expire or steal it" },
+    { "code": "EXECUTION_LEASE", "emitted_by": ["orchestrator", "execution"], "group": "system", "meaning": "remote run/token ownership could not be verified; no submit or duplicate close is authorized" },
     { "code": "CONCURRENCY_LIMIT_REACHED", "emitted_by": ["orchestrator"], "group": "system", "meaning": "a schedule tick was skipped because the previous run is still going. Skipped, never backfilled." },
 
     { "code": "NO_TRADE", "emitted_by": ["research", "screening"], "group": "accepted", "meaning": "nothing qualified today. This is a correct decision and gets a full log line, not silence." }

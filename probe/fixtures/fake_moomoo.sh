@@ -37,7 +37,7 @@ if printf '%s' "$FULL" | grep -q -- '--help'; then
       [ "${FIXTURE_HELP_BROKEN:-0}" = "1" ] && EXTRA="plate-list news-search"
       WITHOUT="${FIXTURE_HELP_WITHOUT:-}"
       for c in account auth broker capital check company corporate-actions economic-calendar financials \
-               ipo-list kline market-state option option-data plate quote research search shareholders \
+               ipo-list kline market-state option option-data order-book plate quote research search shareholders \
                short sim snapshot stock-screen trading-days valuation version watchlist $EXTRA; do
         case " $WITHOUT " in *" $c "*) continue ;; esac
         printf '  %-22s %s\n' "$c" "see moomoo $c --help"
@@ -70,6 +70,10 @@ if printf '%s' "$FULL" | grep -q -- '--help'; then
       printf '%s\n' '      --start string            Start expiration date yyyy-MM-dd, inclusive'
       printf '%s\n' '      --end string              End expiration date yyyy-MM-dd, inclusive'
       printf '%s\n' '      --filter-standard string  ALL / STANDARD / NON_STANDARD (default "ALL")'
+      exit 0 ;;
+    "order-book "*)
+      printf '%s\n' 'Usage: moomoo order-book <symbol> [flags]'
+      printf '%s\n' '      --num int   Maximum depth permitted by market-data permissions'
       exit 0 ;;
     "market-state "*|"quote --help "*|"snapshot --help "*|"kline --help "*|"basicinfo --help "*)
       # This block used to advertise `--code-list`, and the real CLI (v0.5.0, 17 Nov) has no such flag: the
@@ -177,7 +181,13 @@ if [ "${1:-}" = "quote" ] || [ "${1:-}" = "snapshot" ] || [ "${1:-}" = "basicinf
 fi
 
 if [ "${1:-}" = "option-data" ]; then out '{"data":{"iv":0.212,"historical_volatility":0.198,"exercise_prob":0.41}}'; fi
-if [ "${1:-}" = "broker" ]; then out '{"data":{"bid":[{"price":11.85,"volume":40}],"ask":[{"price":12.20,"volume":25}]}}'; fi
+if [ "${1:-}" = "order-book" ]; then
+  out "[{\"code\":\"${2:-}\",\"books\":[{\"exchange\":\"US\",\"ask_flag\":1,\"ask_list\":[{\"price\":12.20,\"volume\":49}],\"bid_flag\":1,\"bid_list\":[{\"price\":11.85,\"volume\":4}]}]}]"
+fi
+if [ "${1:-}" = "broker" ]; then
+  printf '%s\n' '[UNSUPPORTED] broker holdings only supports HK market, got market=US' >&2
+  exit 1
+fi
 
 # --- plate endpoints. SHAPES are transcripts of the real CLI (v0.5.0, 17 Nov 2026, recorded in
 # docs/cli_surface.md "Response shapes"): the list answer is `plate_list` with `plate_name`, and the

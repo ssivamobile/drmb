@@ -81,6 +81,25 @@ node -e '
   fs.writeFileSync(process.argv[7], JSON.stringify(loser) + "\n" + JSON.stringify(winner) + "\n");
 ' "$PID" "$DID" "$CONTRACT" 'P-20261117-094500-02' 'US.NVDA261218C210000' "$NOW" "$TMP/positions.jsonl"
 
+# Keep replayed entries tied to a monitor tick at the same pinned instant.
+live_at() { # live_at <now-iso>
+  node -e '
+    const fs = require("node:fs");
+    const now = Date.parse(process.argv[1]);
+    const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+    fs.writeFileSync(process.argv[2], JSON.stringify({ ts: iso(now - 30000), run_id: "run-M", source: "monitor_tick", account_id: "5829941", health: "ok", positions_checked: 2 }));
+  ' "$1" "$TMP/heartbeat.json"
+}
+live_at "$NOW"
+LIVE="--heartbeat $TMP/heartbeat.json --run-id run-A"
+export DRMB_HEARTBEAT="$TMP/heartbeat.json"
+export DRMB_RUNTIME_STATE="$TMP/runtime-state"
+export DRMB_RUN_ID=run-A
+git -c init.defaultBranch=main init --bare "$TMP/runtime-remote.git" >/dev/null 2>&1
+git clone "$TMP/runtime-remote.git" "$DRMB_RUNTIME_STATE" >/dev/null 2>&1
+LEASE_RESULT=$(DRMB_SRC="$PWD" DRMB_STATE="$DRMB_RUNTIME_STATE" bash scripts/cloud_state.sh lease-acquire "$DRMB_RUN_ID")
+export DRMB_LEASE_TOKEN=$(node -e 'console.log(JSON.parse(process.argv[1]).token)' "$LEASE_RESULT")
+
 good_close() { # <rule-id> <contracts> [requested_by]
   node -e '
     const fs = require("node:fs");
@@ -313,7 +332,7 @@ run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; ec
   local ma="${3:-$MAXAGE}"
   [ "$ma" = "-" ] && ma=""
   node scripts/preflight_order.mjs --record "$1" --budget "${2:-$TMP/budget.json}" --mode open \
-    --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" $ma > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
+    --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" $ma ${OPEN_LIVE-$LIVE} > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
 }
 
 # These three cases used to assert only the verdict. That is the bug AGENTS.md names: "it refused" is
@@ -347,6 +366,52 @@ CASES=$((CASES+1))
 BAD=$(mcp_shape "$TMP/out.json" 1 3 'DRMB:D-20261117-094512-01')
 if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, buy, limit, intraday, decision correlation\n' "MCP arguments of an authorized entry"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized entry" "$BAD"; fi
+echo "== entry liveness cannot be assumed =="
+OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
+expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat missing"
+OPEN_LIVE="$LIVE"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-61000).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW"
+expect_open refuse "entry with a stale completed monitor tick" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat age"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts="invalid"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "entry with malformed heartbeat timestamp" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat timestamp"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])+1000).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW"
+expect_open refuse "a future heartbeat cannot authorize entry" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat timestamp"
+live_at "$NOW"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.source="timer"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "timer-only heartbeat is not monitoring evidence" "$TMP/open.good.json" "WATCHDOG_SILENT: not a completed monitor tick"
+live_at "$NOW"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.positions_checked=1; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "heartbeat must cover the current position count" "$TMP/open.good.json" "WATCHDOG_SILENT: position count"
+live_at "$NOW"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.account_id="546005"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "heartbeat from another paper account" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat belongs to another account"
+live_at "$NOW"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.extra=true; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "unknown heartbeat fields are rejected" "$TMP/open.good.json" "not permitted by the schema"
+live_at "$NOW"
+node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.health="failed"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
+expect_open refuse "failed monitoring cannot authorize entries" "$TMP/open.good.json" "must be exactly"
+node -e 'require("node:fs").writeFileSync(process.argv[1],"{")' "$TMP/heartbeat.json"
+expect_open refuse "unparseable heartbeat JSON fails closed" "$TMP/open.good.json" "WATCHDOG_SILENT: unreadable heartbeat JSON"
+live_at "$NOW"
+good_close X0 4
+expect authorize "missing heartbeat never blocks a verified exit" - "--heartbeat $TMP/missing-heartbeat.json"
+expect_open authorize "fresh completed monitor tick permits entry" "$TMP/open.good.json" -
+unset OPEN_LIVE
+echo "== remote execution lease applies to both order sides =="
+TOKEN=$DRMB_LEASE_TOKEN
+unset DRMB_LEASE_TOKEN
+expect_open refuse "entry without an execution lease token" "$TMP/open.good.json" "EXECUTION_LEASE"
+good_close X0 4
+expect refuse "close without a lease could double-sell holdings" "EXECUTION_LEASE"
+export DRMB_LEASE_TOKEN="$TOKEN"
+export DRMB_LEASE_TOKEN=$(printf '%040d' 0)
+expect_open refuse "entry using a stale or fabricated token" "$TMP/open.good.json" "EXECUTION_LEASE"
+expect refuse "exit using a stale or fabricated token" "EXECUTION_LEASE"
+export DRMB_LEASE_TOKEN="$TOKEN"
+expect refuse "other execution session cannot close on this lease" "EXECUTION_LEASE" "--run-id run-B"
+expect_open authorize "remote lease holder can open with a fresh monitor tick" "$TMP/open.good.json" -
+expect authorize "remote lease holder can close" -
 expect_open refuse "an entry cannot redirect to another paper account" "$TMP/open.good.json" "G00: account restricted to" "$TMP/budget.other.json"
 expect_open refuse "rejected shortlist record" schema/examples/shortlist.rejected.json 'SCHEMA (open): $record.delta'
 
@@ -391,6 +456,7 @@ mk_budget() { # mk_budget <out> <date> <as_of>
     b.date = process.argv[3]; b.as_of = process.argv[4];
     fs.writeFileSync(process.argv[2], JSON.stringify(b, null, 2));
   ' "$TMP/budget.json" "$1" "$2" "$3"
+  live_at "$3"
 }
 
 mk_budget "$TMP/budget.et.json" "$ET_EVE_DATE" "$ET_EVE"

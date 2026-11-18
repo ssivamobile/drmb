@@ -68,6 +68,57 @@ else ok "pull fails closed when a mount is missing"; fi
 if grep -nE 'push[^\n]*(--force|-f( |$)|\+HEAD|\+refs)' scripts/cloud_state.sh | grep -q .; then no "cloud_state.sh contains a force push"
 else ok "cloud_state.sh never force-pushes"; fi
 
+if node --input-type=module - "$ROOT" "$T" <<'NODE'
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+const [root, temp] = process.argv.slice(2);
+const git = (...args) => execFileSync('git', args, { stdio: 'pipe' }).toString().trim();
+const remote = `${temp}/lease-remote.git`;
+git('init', '--bare', remote);
+for (const name of ['lease-a', 'lease-b', 'lease-c']) git('clone', remote, `${temp}/${name}`);
+const command = (repo, op, ...args) => new Promise(resolve => {
+  const child = spawn('bash', [`${root}/scripts/cloud_state.sh`, op, ...args], {
+    env: { ...process.env, DRMB_SRC: root, DRMB_STATE: `${temp}/${repo}` },
+  });
+  let stdout = '', stderr = '';
+  child.stdout.on('data', data => stdout += data);
+  child.stderr.on('data', data => stderr += data);
+  child.on('close', code => resolve({ code, stdout, stderr }));
+});
+const contenders = await Promise.all([
+  command('lease-a', 'lease-acquire', 'run-A'),
+  command('lease-b', 'lease-acquire', 'run-B'),
+]);
+assert.equal(contenders.filter(r => r.code === 0).length, 1, 'exactly one separate clone must acquire');
+const idx = contenders.findIndex(r => r.code === 0);
+const holder = idx === 0 ? 'run-A' : 'run-B';
+const repo = idx === 0 ? 'lease-a' : 'lease-b';
+const token = JSON.parse(contenders[idx].stdout).token;
+assert.match(token, /^[a-f0-9]{40,64}$/);
+assert.equal((await command(repo, 'lease-check', holder, token)).code, 0, 'holder must verify the remote lease');
+const other = await command('lease-c', 'lease-acquire', 'run-C');
+assert.notEqual(other.code, 0, 'an occupied lease cannot be stolen or expired');
+assert.match(other.stderr, /EXECUTION_BUSY/);
+const wrong = await command('lease-c', 'lease-check', 'run-C', token);
+assert.notEqual(wrong.code, 0);
+assert.match(wrong.stderr, /EXECUTION_LEASE/);
+assert.notEqual((await command(repo, 'lease-check', holder, '0'.repeat(40))).code, 0);
+assert.notEqual((await command('lease-c', 'lease-release', 'run-C', token)).code, 0, 'another run cannot release');
+assert.equal((await command(repo, 'lease-release', holder, token)).code, 0, 'holder releases after reconciliation');
+assert.notEqual((await command(repo, 'lease-check', holder, token)).code, 0, 'released token cannot authorize');
+const next = await command('lease-c', 'lease-acquire', 'run-C');
+assert.equal(next.code, 0, 'fresh session can acquire after release');
+const nextToken = JSON.parse(next.stdout).token;
+assert.notEqual(nextToken, token);
+assert.notEqual((await command(repo, 'lease-release', holder, token)).code, 0, 'old owner cannot clear successor');
+assert.equal((await command('lease-c', 'lease-check', 'run-C', nextToken)).code, 0);
+git('--git-dir', `${temp}/lease-c/.git`, 'remote', 'set-url', 'origin', `${temp}/not-a-remote.git`);
+assert.notEqual((await command('lease-c', 'lease-check', 'run-C', nextToken)).code, 0, 'remote outage fails closed');
+console.log('  verified lease race, owner/token checks, crash exclusion, release and remote outage');
+NODE
+then ok "cross-clone execution lease serializes holders without force-pushing"
+else no "cross-clone execution lease failed"; fi
+
 echo
 printf 'selftest_cloud_state: %s PASS / %s FAIL\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

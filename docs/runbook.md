@@ -100,9 +100,71 @@ repo; `scripts/cloud_state.sh pull|push` links and commits it (`bash scripts/sel
 
 The six Forward Templates were created on 18 Nov 2026 and their ids are recorded in
 `config/schedule.json → templates.*.template_id`. Each Moomoo `mcp_toolset` is `always_deny` by default
-with per-tool allows; the auditor's three order tools are disabled. As of that date the templates have
-no Vault, `github_repositories` or Identity bound, and the environment does not yet allow MCP servers or
-github.com. Read the templates back with `get_forward_template` before trusting this paragraph.
+with per-tool allows; the auditor's three order tools are disabled. Forward Vault
+`vault_00vtpcejfjs3kw5jcd2h` (Moomoo MCP OAuth) is bound to all six; the Managed vault
+`vault_00vtjm40ux729941xkx3` is not visible to Forward and must not be substituted. The coordinator
+mounts `drmb` (read) and `drmb-state` (read/write) through `github_repositories` and has the Schedule
+managed capability on (`managed_tool_config.enabled_tools: ["schedule"]`). The 18 Nov 2026 Environment
+read-back reports limited networking, `allow_mcp_servers: false`, `allow_package_managers: false` and
+`allowed_hosts: []`. The exposed update schema has no networking fields; do not copy the read config
+into an update. The signed-in Environment editor was also inspected: it offers packages, setup/startup
+scripts and OSS mounts, but no networking controls. Nothing was saved. Setup failure does not stop a
+session according to that UI, so the script alone is not runtime isolation. These settings are acceptance
+concerns, not evidence of a failed connection: MCP and github.com reachability still require a session.
+Read the templates and Environment back before trusting this paragraph.
+
+**Identity from the actual console.** On 18 Nov 2026, the signed-in Forward Identities page showed
+"QCA Console Admin", `idn_a6928f77fdaae556496a9f1d`. That observed id is now in the local schedule
+configuration; it was not inferred or created by this project. Session
+`sess_00vv7bc5qsmpt7jnmjvz` was created under that Identity on 18 Nov 2026; creation succeeded, but
+runtime acceptance failed. No exposed QCA tool creates an Identity. Slack authorization alone is not
+an Identity: fixed/pairing channel bindings must resolve to one.
+
+**Read-only smoke test failed.** After the user's explicit authorization on 18 Nov 2026, the
+`DRMB_SETUP_READ_ONLY` coordinator system mode was saved and read back with existing grants, Vault,
+repository bindings and child roster unchanged. Template version 6 started the one authorized Session
+`sess_00vv7bc5qsmpt7jnmjvz`, which finished idle at 12:09:32Z and consumed 0.36 credits.
+
+Actual tool results showed both configured repository paths absent and AGENTS.md unreadable. The
+Session error reported Moomoo MCP initialization HTTP 401 Unauthorized with discovery retries exhausted;
+all four broker/calendar/state checks remained UNKNOWN. This proves an authentication failure, not its
+credential cause or a networking-policy cause. The reason the configured repositories were not mounted
+is also unproved. No state writes, git sync, delegation, schedules or broker order calls appeared in the
+event record. The agent did perform an extra directory diagnostic after the missing checks, instead of
+stopping immediately; the restricted instruction is not a deterministic execution boundary.
+
+Do not retry the Session, substitute a CLI/HTTP transport, or run the conditionally authorized cloud
+state-write tests after this failed smoke. Repair the Forward authentication and mount delivery through
+supported console/configuration paths, then obtain authorization for another smoke run. Child access,
+state persistence, lease contention, completed-monitor timing and auditor denial interception remain
+unverified. Never print environment values or credentials.
+
+Leave trading schedules **uncreated** until runtime acceptance and cross-session execution
+serialization pass. `cloud_state.sh lease-acquire|lease-check|lease-release` coordinates separate clones
+through a fast-forward-only `drmb-runtime-lease` branch in the state remote. Only one contender can
+acquire; both order sides verify the holder/token in preflight. A lease is never expired or stolen:
+an unknown broker result or failed state push retains it until human reconciliation. Acquisition must
+precede state sync and broker reads, and release follows terminal reconciliation plus a successful push.
+Local race/release/outage regressions pass; GitHub and actual cloud contention remain unverified.
+
+The independent auditor publishes `state/heartbeat.json` only after a completed monitor tick, with
+`schema/heartbeat.schema.json` enforced by the entry gate. A timer, stale tick or mismatched position
+count cannot authorize entries; verified exits do not need heartbeat freshness. The monitor schedule
+requests the cadence from `execution.monitor_tick_interval_seconds`, coupled by the config validator.
+Whether Forward accepts that interval and completes ticks inside the unchanged heartbeat ceiling is
+still a runtime acceptance requirement. Do not claim continuous watchdog protection from a heartbeat.
+
+`max_concurrent_runs: 1` remains per schedule, not a global lock; JSONL union merges do not serialize
+orders. Creating an active schedule and pausing afterward leaves a race. The current create tool has
+no initial paused field; verify manual-trigger provisioning semantics before using inactive staging.
+Activation and `kill_switch` release still require an explicit human decision.
+
+**Operating from Qoder Mobile.** Use Mobile to remote-control this Desktop task for approvals,
+follow-ups and reviewing results; keep Desktop awake, powered and online. Mobile's repo-based cloud
+tasks are a distinct runner; direct access to existing Forward Templates/Schedules is unverified.
+The console setup may still require a visible Desktop browser. Slack is an optional delivery surface,
+not a prerequisite; channel delivery, identity binding and mobile approvals need actual acceptance
+tests before claiming phone-only operation.
 
 **1e. Universe and sector map from the broker, not from memory:**
 
@@ -176,7 +238,7 @@ system must fail closed with `AUDIT_UNREACHABLE` rather than trade.
 | 08:10 | screening | `state/shortlist.jsonl`, `approved_by_auditor: null` |
 | 08:40 | auditor | approvals/vetoes + `state/rejections.jsonl` |
 | 09:45–15:30 | execution | preflight → `sim order` → `state/orders.jsonl`, `fills.jsonl`, `positions.jsonl` |
-| every 5 min | monitor | marks, exits, `state/PAUSE`, `state/flatten_instruction.json`, violations |
+| configured monitor cadence + before entries | monitor | marks, exits, completed-tick heartbeat, `state/PAUSE`, `state/flatten_instruction.json`, violations |
 | 16:15 | reporting | `reports/daily/`, `reports/metrics.json` |
 | 21:35 | reporting | weekly digest, after the organizer's 22:00 Fri cut |
 | 22:05 | orchestrator | self-review, `params.yaml` revision bump |

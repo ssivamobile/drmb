@@ -17,6 +17,7 @@ state/budget.json.tmp
 state/reports/
 state/PAUSE
 state/regime.json
+state/heartbeat.json
 # ...but the schema-valid seed the first run reads MUST be tracked, or nothing can boot.
 !state/budget.json
 

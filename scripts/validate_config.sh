@@ -147,6 +147,22 @@ for key in $CITED_KEYS; do
   fi
 done
 
+echo "== monitoring cadence agrees with the heartbeat ceiling =="
+if ruby -ryaml -rjson -e '
+  p = YAML.load_file("config/params.yaml")
+  s = JSON.parse(File.read("config/schedule.json"))
+  interval = p.dig("execution", "monitor_tick_interval_seconds")
+  ceiling = p.dig("execution", "heartbeat_max_age_seconds")
+  unless interval.is_a?(Integer) && interval > 0 && ceiling.is_a?(Numeric) && interval < ceiling
+    abort "  FAIL completed-monitor cadence must be positive and below the heartbeat ceiling"
+  end
+  trigger = s.fetch("schedules").find { |row| row["key"] == "monitor_cycle" }.fetch("body").fetch("trigger_policy")
+  unless trigger["type"] == "interval" && trigger["expression"] == "PT#{interval}S"
+    abort "  FAIL monitor schedule cadence does not match params.execution.monitor_tick_interval_seconds"
+  end
+  puts "  ok   monitor cadence couples to params; actual cloud completion latency remains unverified"
+'; then :; else FAIL=1; fi
+
 echo "== provenance: the example stamp equals the real revisions =="
 # schema/examples/* and every decisions.jsonl line carry params@ rules@ universe@ macro@. If those tokens
 # are free text, the README's "a judge can attribute any trade to the exact parameter set" is a claim about
@@ -376,6 +392,54 @@ for (const r of s.cloud_runtime?.open_risks ?? []) if (r.status === "verified" &
 if (bad.length) { console.log(bad.map((b) => "  FAIL " + b).join("\n")); process.exit(1); }
 console.log(`  ok   ${ts.length} templates: deny-by-default MCP grants, one placer (tmpl_execution), auditor without Bash, every schedule via the coordinator`);
 '; then :; else FAIL=1; fi
+
+echo "== schedule inventory parsing fails closed =="
+if node <<'NODE'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const script = fs.readFileSync('scripts/apply_schedules.sh', 'utf8');
+const match = script.match(/printf '%s' "\$EXISTING" \| node -e '([\s\S]*?)' \|\|/);
+assert.ok(match, 'schedule inventory parser must be present');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'drmb-schedule-parser-'));
+const output = path.join(temp, 'names.json');
+const code = match[1].replaceAll('/tmp/drmb_existing_names.json', output);
+try {
+  for (const raw of ['', '{', '<html>unavailable</html>', '{}', '{"data":{}}', '{"items":[{}]}', '{"items":[{"name":""}]}']) {
+    const result = spawnSync(process.execPath, ['-e', code], { input: raw, encoding: 'utf8' });
+    assert.notEqual(result.status, 0, `unknown inventory must abort: ${raw}`);
+    assert.match(result.stderr, /FAIL:.*refusing to apply blind/);
+    assert.equal(fs.existsSync(output), false, 'invalid inventory must not produce an empty names file');
+  }
+  for (const [raw, names] of [
+    ['{"schedules":[]}', []],
+    ['{"data":[{"id":"sched_fixture","name":"DRMB Monitor"}]}', ['DRMB Monitor']],
+    ['{"items":[{"schedule_id":"sched_fixture","name":"DRMB Reporter"}]}', ['DRMB Reporter']],
+  ]) {
+    const result = spawnSync(process.execPath, ['-e', code], { input: raw, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, 'utf8')), names);
+  }
+  const duplicateMatch = script.match(/if node -e '([\s\S]*?)' "\$NAME"/);
+  assert.ok(duplicateMatch, 'duplicate-name guard must be present');
+  const duplicateCode = duplicateMatch[1].replaceAll('/tmp/drmb_existing_names.json', output);
+  for (const raw of ['', '{', '{}', '[""]', '[2]', 'null']) {
+    fs.writeFileSync(output, raw);
+    const result = spawnSync(process.execPath, ['-e', duplicateCode, 'DRMB Monitor'], { encoding: 'utf8' });
+    assert.equal(result.status, 2, 'unreadable duplicate-name inventory must abort');
+    assert.match(result.stderr, /FAIL:.*refusing to apply blind/);
+  }
+  for (const [names, status] of [[[], 0], [['DRMB Monitor'], 1], [['DRMB Reporter'], 0]]) {
+    fs.writeFileSync(output, JSON.stringify(names));
+    const result = spawnSync(process.execPath, ['-e', duplicateCode, 'DRMB Monitor'], { encoding: 'utf8' });
+    assert.equal(result.status, status, result.stderr);
+  }
+  console.log('  ok   malformed/unknown inventories abort; valid empty/populated inventories retain duplicate names');
+} finally { fs.rmSync(temp, { recursive: true, force: true }); }
+NODE
+then :; else FAIL=1; fi
 
 echo "== every shell script in the repo parses =="
 # An apostrophe inside a `node -e ...` block written with single quotes closes the string, and the damage

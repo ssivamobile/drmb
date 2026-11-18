@@ -139,7 +139,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *  swallowed it. Anything that could place a live order is absent by construction.
  */
 const READ_ONLY_COMMANDS = new Set(['version', 'check', 'search', 'market-state', 'trading-days',
-  'quote', 'snapshot', 'basicinfo', 'kline', 'capital', 'option-data', 'broker', 'company',
+  'quote', 'snapshot', 'basicinfo', 'kline', 'capital', 'option-data', 'order-book', 'broker', 'company',
   'corporate-actions', 'economic-calendar', 'financials', 'plate', 'research', 'shareholders',
   'short', 'valuation', 'watchlist', 'option', 'stock-screen', 'option-screen']);
 const MANAGED_COMMANDS = new Set(['sim', 'auth', '--help']);
@@ -404,6 +404,7 @@ export class Probe {
       { cmd: 'sim account funds', flags: ['--account'] },
       { cmd: 'option chain',   flags: ['--start', '--end'] },
       { cmd: 'market-state',   flags: [] },
+      { cmd: 'order-book',     flags: ['--num'] },
       { cmd: 'trading-days',   flags: ['--market', '--start', '--end'] },
       { cmd: 'plate',          flags: ['--view', '--market', '--plate-class', '--plate-code'] },
     ];
@@ -600,7 +601,7 @@ export class Probe {
     const q = await this.call('quote(contract)', ['quote', contract.code], { dump: '04_quote' });
     const s = await this.call('snapshot(contract)', ['snapshot', contract.code], { dump: '04_snapshot' });
     const od = await this.call('option-data', ['option-data', contract.code], { dump: '04_option_data' });
-    const ob = await this.call('broker (order book)', ['broker', contract.code], { dump: '04_broker' });
+    const ob = await this.call('option order book', ['order-book', contract.code], { dump: '04_order_book' });
 
     const all = [q.json, s.json, od.json].filter(Boolean);
     const keys = new Set(all.flatMap((o) => [...collectKeys(o)]));
@@ -623,8 +624,18 @@ export class Probe {
       iv.value === undefined ? 'derive with tools/bs.mjs; record iv_basis=black_scholes_fallback' : 'gate `contract.iv` enforceable; start state/iv_cache.jsonl today so IV rank becomes available');
     this.note('Q4c', 'Bid/ask present (spread gate)', bid != null && ask != null && ask >= bid ? 'PASS' : 'FAIL', { bid, ask, spread_pct_of_mid: bid != null && ask != null ? (((ask - bid) / ((ask + bid) / 2)) * 100).toFixed(2) + '%' : null });
     this.note('Q4d', 'OI + today volume present (liquidity gates)', oi != null && vol != null ? 'PASS' : 'FAIL', { open_interest: oi, volume: vol });
-    this.note('Q4e', 'Order book depth for options', ob.ok ? 'PASS' : 'FAIL', (ob.stdout || '').slice(0, 200),
-      ob.ok ? 'useful for the partial-fill guard G17' : 'rely on 10% of strike volume only');
+    const depthRow = Array.isArray(ob.json) ? ob.json.find(row => row?.code === contract.code) : null;
+    const books = Array.isArray(depthRow?.books) ? depthRow.books : [];
+    const populatedBooks = books.filter(book => ['ask_list', 'bid_list'].every(side =>
+      Array.isArray(book?.[side]) && book[side].length > 0
+      && book[side].every(level => num(level?.price) > 0 && num(level?.volume) > 0)));
+    const depthAvailable = ob.ok && populatedBooks.length > 0;
+    this.note('Q4e', 'Order book depth for options', depthAvailable ? 'PASS' : 'FAIL', {
+      code: contract.code, books: books.length, populated_books: populatedBooks.length,
+      reason: !ob.ok ? 'order-book request failed' : depthAvailable ? 'populated two-sided book observed'
+        : 'no populated two-sided book for the requested contract',
+    }, depthAvailable ? 'depth observed; re-read before applying the partial-fill guard G17'
+      : 'depth unavailable; retain the configured strike-volume sizing guard');
     this.note('Q4f', 'Full observed field list for one contract', 'INFO', { greekish_fields: greekish, all_field_count: keys.size });
     return { bid, ask, oi, vol, delta: delta.value, iv: iv.value };
   }

@@ -287,6 +287,49 @@ if (MODE === 'open') {
 const params = readYaml(resolve(ROOT, 'config/params.yaml'));
 const rules = readYaml(resolve(ROOT, 'config/challenge_rules.yaml'));
 
+// Both sides need serialization: two concurrent closes could sell more than the long holdings.
+const runId = flags['run-id'] ?? process.env.DRMB_RUN_ID;
+const leaseToken = flags['lease-token'] ?? process.env.DRMB_LEASE_TOKEN;
+if (!runId || !leaseToken) blockers.push('EXECUTION_LEASE: run id and remote lease token are required');
+else {
+  const runtimeState = flags['runtime-state'] ?? process.env.DRMB_RUNTIME_STATE ?? '/data/workspace/drmb-state';
+  const lease = spawnSync('bash', [resolve(ROOT, 'scripts/cloud_state.sh'), 'lease-check', runId, leaseToken], {
+    encoding: 'utf8', env: { ...process.env, DRMB_SRC: ROOT, DRMB_STATE: resolve(ROOT, runtimeState) },
+  });
+  if (lease.status !== 0) blockers.push('EXECUTION_LEASE: remote ownership could not be verified — stop and reconcile');
+  else {
+    let verified;
+    try { verified = JSON.parse(lease.stdout); } catch {}
+    if (verified?.holder !== runId || verified?.token !== leaseToken || verified?.account_id !== paperAccount.account_id) {
+      blockers.push('EXECUTION_LEASE: remote ownership result is invalid');
+    }
+  }
+}
+
+// Heartbeat freshness constrains entries only; losing the monitor must never prevent a verified exit.
+if (MODE === 'open') {
+  const heartbeatPath = resolve(ROOT, flags.heartbeat ?? process.env.DRMB_HEARTBEAT ?? 'state/heartbeat.json');
+  if (!existsSync(heartbeatPath)) blockers.push('WATCHDOG_SILENT: heartbeat missing — no completed monitor tick');
+  else {
+    let heartbeat;
+    try { heartbeat = readJson(heartbeatPath); }
+    catch { blockers.push('WATCHDOG_SILENT: unreadable heartbeat JSON'); }
+    if (heartbeat !== undefined) {
+      const heartbeatSchema = readJson(resolve(ROOT, 'schema/heartbeat.schema.json'));
+      if (heartbeat?.source !== 'monitor_tick') blockers.push('WATCHDOG_SILENT: not a completed monitor tick');
+      const invalid = validate(heartbeat, heartbeatSchema);
+      if (invalid.length) blockers.push(`WATCHDOG_SILENT: invalid monitor tick — ${invalid.join('; ')}`);
+      else {
+        const age = (nowClk.getTime() - Date.parse(heartbeat.ts)) / 1000;
+        if (!Number.isFinite(age) || age < 0) blockers.push('WATCHDOG_SILENT: heartbeat timestamp is invalid or in the future');
+        else if (age > params.execution.heartbeat_max_age_seconds) blockers.push(`WATCHDOG_SILENT: heartbeat age ${age}s exceeds params.execution.heartbeat_max_age_seconds`);
+        if (heartbeat.account_id !== paperAccount.account_id) blockers.push('WATCHDOG_SILENT: heartbeat belongs to another account');
+        if (heartbeat.positions_checked !== budget.positions_open) blockers.push('WATCHDOG_SILENT: position count differs from the completed monitor tick');
+      }
+    }
+  }
+}
+
 if (MODE === 'open') {
   // Regime gate. RED means risk_per_trade is 0 by construction, so a positive size is a contradiction.
   const regime = String(budget.regime ?? 'AMBER').toUpperCase();
@@ -525,9 +568,9 @@ process.stdout.write(`${JSON.stringify({
   command,
   mcp,
   checked: MODE === 'open'
-    ? ['G00 account kind/id', 'kill_switch + state/PAUSE', 'budget freshness', 'order + position caps',
+    ? ['G00 account kind/id', 'remote execution lease', 'completed monitor tick freshness', 'kill_switch + state/PAUSE', 'budget freshness', 'order + position caps',
        'regime, heat, notional, sector, blackout, entry window', 'auditor approval', 'price vs book']
-    : ['G00 account kind/id', 'budget freshness', 'exit_rule_id exists in params',
+    : ['G00 account kind/id', 'remote execution lease', 'budget freshness', 'exit_rule_id exists in params',
        'position live in the ledger, contract agrees, qty covers the size',
        'size == the rule close_fraction', 'marks within max_quote_age_seconds',
        'flatten-class rules carry an auditor signature that is not the executor\'s', 'price vs current book'],

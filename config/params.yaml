@@ -12,7 +12,8 @@ meta:
   # file an agent reads moved, not because a threshold moved.
   # 0000002: no trading value changed. Added execution.mcp, the code table for the MCP order transport the
   # cloud executor uses (docs/mcp_surface.md §5). The gate emits those arguments; prompts never restate them.
-  revision: "params@0000002"
+  # Operational cadence now couples to the heartbeat ceiling; no trading threshold changed.
+  revision: "params@0000003"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -141,6 +142,7 @@ execution:
   # the same number had two homes and no owner. A threshold with two homes is a threshold that drifts.
   audit_timeout_seconds: 120          # no auditor answer within this => AUDIT_UNREACHABLE, take no entry
   heartbeat_max_age_seconds: 60       # stale watchdog => unmonitored positions => no new entries
+  monitor_tick_interval_seconds: 30
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it
     template: "DRMB:{decision_id}"

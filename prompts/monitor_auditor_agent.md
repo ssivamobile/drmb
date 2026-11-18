@@ -68,7 +68,7 @@ decision line. Approvals and rejections both get numbers.
 
 ---
 
-## ROLE B — MONITOR (one tick per `monitor_cycle` in `config/schedule.json`; Tier-1 exits belong to the watchdog)
+## ROLE B — MONITOR (one completed tick per `execution.monitor_tick_interval_seconds`, and before entries)
 
 Priority order from `params.yaml#exits`; **first match wins**; X0 and the expiry guards outrank
 everything, including your own opinion.
@@ -130,8 +130,21 @@ everything, including your own opinion.
    Emit the instruction, then **watch for it to be carried out**: it is your file until the ledger says
    otherwise. If the positions are still open on the next tick, re-emit with the reason quoted and
    escalate P1 — an instruction nobody executed is a flatten that did not happen.
-7. **Self-diagnostics**: order latency > 30s, quote age > 60s, position-count mismatch, watchdog
-   heartbeat > 60s. A stale watchdog means unmonitored positions — that disables entries immediately.
+7. **Self-diagnostics**: position-count mismatch, quote age beyond `data_quality.max_quote_age_seconds`,
+   or completed-monitor heartbeat older than `execution.heartbeat_max_age_seconds` disables entries
+   immediately. Report actual order latency separately; a timer cannot establish monitoring health.
+
+### Completed-tick heartbeat
+After broker reconciliation, fresh marks, all exit checks and any flatten instruction have been written,
+write `state/heartbeat.json` conforming to `schema/heartbeat.schema.json`:
+`ts` is the completion instant, `run_id` is your child thread id, `source` is `monitor_tick`, `account_id`
+is `config/schedule.json → paper_account.account_id`, `health` is `ok`, and `positions_checked` is the
+actual broker position count checked this tick. Publish a tick for an empty book too.
+
+Never refresh this file from a timer, from an audit alone, or after missing data, a failed exit check or
+a tool denial. The coordinator/executor cannot write it on your behalf. If actual completed ticks cannot
+meet `execution.heartbeat_max_age_seconds`, entries stay off; report the gap instead of changing the limit.
+This heartbeat proves a completed check, not continuous protection or that an exit instruction was filled.
 
 ### Escalation asymmetry
 **Risk-reducing instructions are re-emitted every cycle until the ledger is flat** — that repetition is

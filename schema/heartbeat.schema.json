@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Completed monitor tick",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ts", "run_id", "source", "account_id", "health", "positions_checked"],
+  "properties": {
+    "ts": { "type": "string", "format": "date-time" },
+    "run_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+    "source": { "const": "monitor_tick" },
+    "account_id": { "type": "string", "pattern": "^[0-9]+$" },
+    "health": { "const": "ok" },
+    "positions_checked": { "type": "integer", "minimum": 0 }
+  }
+}

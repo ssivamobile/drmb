@@ -81,6 +81,14 @@ was one of the shapes that sentence allowed),
 `stock-screen`, `option-screen`, `warrant-screen`, `combo-option-quote`, `future-info`,
 `referencefuture-list`.
 
+`order-book <symbol>` is verified by installed v0.5.0 help and a read-only run on 18 Nov 2026:
+`moomoo order-book US.F261218C11000 --format json` returned a top-level array of symbol rows,
+with `code` and `books[]`; each book has `exchange`, `ask_list` and `bid_list`, whose levels carry
+`price` and `volume`. The observed option had ask 0.70 × 49 and bid 0.67 × 4. `--num` caps depth
+allowed by market-data permissions; its default returns the permitted maximum. These are overnight
+observations, not authorization or fresh prices for an entry. Empty or one-sided books do not prove
+usable two-sided depth.
+
 ## Settled on Day 1 by real run — was Unverified
 
 `version`, `check`, `auth`, `account`, `quote`, `snapshot`, `kline`, `basicinfo`. Q0d/Q0e/Q0f ran against
@@ -90,10 +98,12 @@ roots (Q0f is the negative control, and it held). The earlier text called these 
 which was a statement about the partial source extraction; the binary has now answered.
 
 Two things this does **not** settle, recorded so nobody reads more into a green Q0e than it holds:
-`Q4e` — `broker` has no US coverage at all (`[UNSUPPORTED] broker holdings only supports HK market,
-got market=US`), so option order-book depth is not available and the liquidity gate stays on the 10%-of-
-strike-volume rule; and `Q6` — idempotency, round trip and fee reconciliation still need the authorised
-mutating pass on a live session. A CLI upgrade re-opens every row here: re-run the probe, do not assume.
+The original `Q4e` used `broker`, which is HK broker holdings, not order-book depth. Its US rejection
+proved only that the wrong endpoint was called. On 18 Nov 2026, `order-book` returned populated option
+depth (see above); the probe now requires matching-symbol, two-sided populated levels before PASS.
+`Q6` — remark round trip and fee reconciliation still need the authorised mutating pass in a regular
+paper session; broker deduplication is never assumed or tested by duplicate orders. A CLI upgrade
+re-opens every row here: re-run the probe, do not assume.
 
 `unusual` (alias `anomaly`) is a root command group, not a skill-only capability. `prompts/research_agent.md`
 said "there is no `moomoo unusual`" behind a `citation-check:ignore` marker, and the marker is why nothing

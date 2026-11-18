@@ -148,6 +148,10 @@ Config as returned: type cloud; networking limited (allow_mcp_servers=false, all
 Change summary: created; no Template, Schedule, Skill, File or Vault exists yet in either layer.
 -->
 
-Not yet created, and why: Templates wait on the transport decision (the prompts drive the `moomoo` CLI,
-which the cloud runtime does not have); Schedules need a Forward `identity_id`, which no tool exposes; the
-Moomoo Vault and Skill uploads are console-only.
+Current status (2026-11-18): six Forward Templates use MCP, with the Forward Moomoo Vault bound and
+source/state repository bindings saved. Identity `idn_a6928f77fdaae556496a9f1d` was observed in the console.
+The one authorized setup-only smoke Session `sess_00vv7bc5qsmpt7jnmjvz` failed: both repository mounts
+were absent and Moomoo initialization returned HTTP 401 Unauthorized. Neither credential validity nor
+runtime mount delivery is proved by saved bindings. No alternate transport or retry is authorized by
+that failure. Cloud state-write tests remain conditional on a passing smoke; no Schedule exists and
+`kill_switch` remains true. Vault credential changes and Skill uploads use supported console paths.

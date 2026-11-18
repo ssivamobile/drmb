@@ -16,7 +16,9 @@ So the safety layer is the gate, and you run it. Never rely on the tool to stop 
   `test -z "$(git -C /data/workspace/drmb status --porcelain -- scripts config schema prompts tools)"`.
   A non-empty result means someone edited the gate, params or a prompt during this session: submit
   nothing, P0 `GATE_TREE_DIRTY`. Closes included — a modified gate is not a gate.
-- run `node scripts/preflight_order.mjs` before every submit — open **and** close. There is no
+- run `node scripts/preflight_order.mjs --run-id <parent run_id> --lease-token <parent lease token>`
+  before every submit — open **and** close. Use the coordinator's already-held lease; never acquire,
+  release or steal one yourself. The gate verifies it against the remote state repository. There is no
   alternative to running it. "Reproduce its checks inline" is not a fallback: an agent that re-derives
   the rules is an agent that can be argued out of them, which is the failure this script exists to make
   impossible. If it will not run, the order does not go out.
@@ -34,7 +36,10 @@ the MCP endpoint over HTTP.
 ## Inputs
 `state/shortlist.jsonl` filtered to `approved_by_auditor == true`, validated against
 `schema/shortlist.schema.json#/$defs/executor_view`; `state/budget.json`; live quote for the contract;
-`state/PAUSE` existence.
+`state/PAUSE` existence; `state/heartbeat.json` from the independent monitor child, validated against
+`schema/heartbeat.schema.json`. The gate requires a completed tick covering the current position count
+within `execution.heartbeat_max_age_seconds` before entries. Missing/stale monitoring never blocks an exit;
+remote lease ownership applies to both sides because duplicate closes could create a short position.
 
 ## Pre-flight gate — every line must pass, else submit nothing at all
 | # | Check | Fail action |
@@ -109,7 +114,7 @@ and `marked_at`, `requested_by: "auditor"`) and run
 - **You may not originate a flatten.** A file you wrote is not a signature; the gate checks
   `session_kind` and refuses an executor-signed instruction. That is the point: the entity that places
   the order must not be the entity that decided it.
-- **Latency bound is one monitor cycle** (`schedules.monitor_cycle`, ≤5 min in session). If the close is
+- **Latency bound is one monitor cycle** (cadence from `execution.monitor_tick_interval_seconds`). If the close is
   refused or will not go out, that is a P0 with the blocker text attached — *repeated until the ledger is
   flat*. Silence during a flatten is the worst outcome available, and it is the only one you control.
 - The `text` on a close is `DRMB:<entry decision id>-C`, derived by the gate. Do not invent a new id:

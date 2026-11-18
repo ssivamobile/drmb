@@ -64,8 +64,72 @@ push() {
   die "push failed after 3 attempts; raise P1 — local commit kept, next run reconciles from the broker" 2
 }
 
+lease() {
+  node - "$SRC" "$ST" "$@" <<'NODE'
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const [src, state, operation, holder, token] = process.argv.slice(2);
+const ref = 'refs/heads/drmb-runtime-lease';
+const fail = (message) => { console.error(message); process.exit(1); };
+if (!/^[A-Za-z0-9_-]{1,128}$/.test(holder || '')) fail('EXECUTION_LEASE: a unique run id is required');
+const pin = JSON.parse(fs.readFileSync(`${src}/config/schedule.json`, 'utf8')).paper_account;
+if (pin?.account_kind !== 'SIMULATE' || !/^\d+$/.test(pin.account_id)) fail('EXECUTION_LEASE: invalid paper-account pin');
+const git = (args, input) => execFileSync('git', ['-C', state, ...args], {
+  input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
+  env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'drmb-agent',
+    GIT_AUTHOR_EMAIL: 'drmb-agent@users.noreply.github.com', GIT_COMMITTER_NAME: 'drmb-agent',
+    GIT_COMMITTER_EMAIL: 'drmb-agent@users.noreply.github.com' },
+}).trim();
+function readLease() {
+  try { git(['ls-remote', '--exit-code', '--heads', 'origin', ref]); }
+  catch (e) {
+    if (e.status === 2) return null;
+    fail('EXECUTION_LEASE: remote unavailable');
+  }
+  try {
+    git(['fetch', '--quiet', '--no-tags', 'origin', ref]);
+    const oid = git(['rev-parse', 'FETCH_HEAD']);
+    const data = JSON.parse(git(['show', `${oid}:lease.json`]));
+    const keys = ['version', 'holder', 'account_id', 'changed_at', 'nonce'];
+    if (Object.keys(data).length !== keys.length || keys.some(k => !(k in data)) || data.version !== 1
+        || data.account_id !== pin.account_id || !Number.isFinite(Date.parse(data.changed_at))
+        || typeof data.nonce !== 'string' || !data.nonce
+        || (data.holder !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(data.holder))) {
+      fail('EXECUTION_LEASE: invalid remote lease');
+    }
+    return { oid, data };
+  } catch { fail('EXECUTION_LEASE: remote lease unreadable'); }
+}
+const current = readLease();
+if (operation === 'lease-acquire') {
+  if (current && current.data.holder !== null) fail('EXECUTION_BUSY: another run holds the lease; never expire or steal it');
+} else if (!current || current.data.holder !== holder || current.oid !== token) {
+  fail('EXECUTION_LEASE: holder or token does not match the remote lease');
+}
+if (operation === 'lease-check') {
+  console.log(JSON.stringify({ holder, token: current.oid, account_id: pin.account_id }));
+  process.exit(0);
+}
+const data = { version: 1, holder: operation === 'lease-acquire' ? holder : null,
+  account_id: pin.account_id, changed_at: new Date().toISOString(), nonce: randomUUID() };
+try {
+  const blob = git(['hash-object', '-w', '--stdin'], JSON.stringify(data));
+  const tree = git(['mktree'], `100644 blob ${blob}\tlease.json\n`);
+  const parent = current ? ['-p', current.oid] : [];
+  const oid = git(['commit-tree', tree, ...parent, '-m', operation]);
+  // Competing transitions share a parent; only one can fast-forward the remote ref.
+  git(['push', '--quiet', 'origin', `${oid}:${ref}`]);
+  const observed = readLease();
+  if (observed?.oid !== oid) fail('EXECUTION_LEASE: transition result uncertain; stop and reconcile');
+  console.log(JSON.stringify({ holder: data.holder, token: oid, account_id: pin.account_id }));
+} catch { fail('EXECUTION_LEASE: transition failed or uncertain; do not retry blindly'); }
+NODE
+}
+
 case "${1:-}" in
   pull) pull ;;
   push) shift; push "$@" ;;
-  *) die "usage: cloud_state.sh pull | push \"<msg>\"" ;;
+  lease-acquire|lease-check|lease-release) lease "$@" ;;
+  *) die "usage: cloud_state.sh pull | push \"<msg>\" | lease-acquire <run_id> | lease-check <run_id> <token> | lease-release <run_id> <token>" ;;
 esac

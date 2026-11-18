@@ -85,6 +85,48 @@ test("pre-market is not an authorized regular trading session", async () => {
   assert.equal((await p.stageSession()).open, false);
 });
 
+test("option depth uses the verified read-only endpoint and populated books", async () => {
+  const p = probe(), calls = [];
+  const depth = [{ code: contract.code, books: [{
+    ask_list: [{ price: 12.20, volume: 49 }], bid_list: [{ price: 11.85, volume: 4 }],
+  }] }];
+  p.call = async (label, args) => { calls.push(args); return reply(args[0] === "order-book" ? depth : {}); };
+  await p.stageFields(contract);
+  assert.ok(calls.some(args => args[0] === "order-book" && args[1] === contract.code));
+  assert.equal(calls.some(args => args[0] === "broker"), false, "broker is holdings, not option depth");
+  assert.equal(p.findings.find(f => f.id === "Q4e").verdict, "PASS");
+  assert.doesNotThrow(() => assertSafeArgv(["order-book", contract.code], { mutating: false }));
+  assert.throws(() => assertSafeArgv(["order-book", contract.code], { mutating: true }), /mutating calls must/);
+});
+
+test("empty, malformed, one-sided or wrong-contract depth never passes", async () => {
+  const side = [{ price: 12, volume: 4 }];
+  for (const depth of [
+    {}, [], [{ code: contract.code, books: [] }],
+    [{ code: contract.code, books: [{ ask_list: [], bid_list: side }] }],
+    [{ code: "US.OTHER", books: [{ ask_list: side, bid_list: side }] }],
+    [{ code: contract.code, books: [{ ask_list: [{ price: 12, volume: 0 }], bid_list: side }] }],
+    [{ code: contract.code, books: [{ ask_list: [{ price: null, volume: 4 }], bid_list: side }] }],
+    { data: { bid: side, ask: side } },
+  ]) {
+    const p = probe();
+    p.call = async () => reply(depth);
+    await p.stageFields(contract);
+    const finding = p.findings.find(f => f.id === "Q4e");
+    assert.equal(finding.verdict, "FAIL");
+    assert.match(finding.evidence.reason, /populated two-sided book/);
+  }
+});
+
+test("depth transport failure cannot pass even with populated data", async () => {
+  const p = probe(), side = [{ price: 12, volume: 4 }];
+  p.call = async () => reply([{ code: contract.code, books: [{ ask_list: side, bid_list: side }] }], false);
+  await p.stageFields(contract);
+  const finding = p.findings.find(f => f.id === "Q4e");
+  assert.equal(finding.verdict, "FAIL");
+  assert.match(finding.evidence.reason, /request failed/);
+});
+
 test("duplicate behavior is never tested by placing duplicate buys", async () => {
   const p = probe(), calls = [];
   p.call = async (label, args, opts = {}) => {

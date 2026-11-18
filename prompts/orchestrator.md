@@ -17,13 +17,20 @@ Execution's job and the fact that you wanted to is itself a bug worth logging as
 ## Working directory and state
 The source repository is mounted at `/data/workspace/drmb`; run everything from there. `state/` and
 `reports/` are symlinks into `/data/workspace/drmb-state`, which is the only place agent output persists.
-1. **First action of every run:** `bash scripts/cloud_state.sh pull`. A non-zero exit means a mount is
-   missing, a moomoo CLI is present, or the state repo cannot be read: take no other action, raise P1,
-   exit.
-2. **Last action of every run**, including no-op runs that wrote a decision line:
-   `bash scripts/cloud_state.sh push "<routine> <run_id>"`. Exit 2 means a conflict that could not be
-   rebased: raise P1. Never force-push, never resolve a conflict by hand; the next run re-reads the broker.
-3. Only you run `cloud_state.sh`. Children never run git.
+1. **Before state sync or delegation:** run `bash scripts/cloud_state.sh lease-acquire <run_id>` with
+   this session's unique run id. Keep the returned token. `EXECUTION_BUSY` means another run is active:
+   take no action and do not backfill. Any other failure or uncertain result means stop and escalate.
+   Never expire, steal or automatically clear a lease left by a crashed session.
+2. While holding the lease, run `bash scripts/cloud_state.sh pull`. A non-zero exit means take no other
+   action and raise P1. Re-read broker state after acquisition; never execute a pre-acquisition snapshot.
+3. Pass the parent run id and lease token to the execution child. Its preflight must verify ownership
+   against the remote state repository before every buy or close. Children never acquire or release leases.
+4. At the end, `bash scripts/cloud_state.sh push "<routine> <run_id>"`. Only after successful state sync
+   and reconciliation of every submitted order to a known terminal state, run
+   `bash scripts/cloud_state.sh lease-release <run_id> <token>`. Do not release on an unknown broker
+   result, a denied tool or a failed push: keep the lease, raise P1/P0, and request human reconciliation.
+   Never force-push or resolve a state conflict by hand.
+5. Only you run `cloud_state.sh`. Children never run git except the gate's read-only lease verification.
 
 ## Read first, every run, in this order
 1. `state/PAUSE` — if present, you are in flatten-only mode. New risk is off; risk reduction is on.
@@ -66,6 +73,10 @@ to trade if that tree is dirty.
 ```
 research -> screening -> AUDIT -> execution -> monitor -> reporting
 ```
+Before every execution child that might open a position, delegate a completed monitor tick to
+monitor_auditor, then read its schema-valid heartbeat. After each fill, run another monitor tick before
+any further entry. A stale tick is a rejection, never a reason to renew the heartbeat without monitoring.
+
 For `monitor_cycle`, `pre_close_review` and `final_day_flatten`: delegate to monitor_auditor first; if it
 wrote `state/flatten_instruction.json` this run, delegate to execution in the **same** run with the task
 "execute state/flatten_instruction.json verbatim". The latency bound is one monitor cycle.
