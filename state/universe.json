@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-11-17T13:57:33Z",
+  "fetched_at": "2026-11-17T14:17:20Z",
   "source": "moomoo plate --view list + --view stocks + snapshot (READ)",
   "walk": {
     "plates_available": 145,
@@ -21,10 +21,10 @@
   "unverified_dropped": {
     "count": 4,
     "symbols": [
-      "US.HTZWW (no market_cap)",
       "US.GRABW (no market_cap)",
-      "US.ONFOW (no market_cap)",
-      "US.OXBRW (no market_cap)"
+      "US.OXBRW (no market_cap)",
+      "US.HTZWW (no market_cap)",
+      "US.ONFOW (no market_cap)"
     ]
   },
   "count": 520,
@@ -33,104 +33,96 @@
       "symbol": "US.AAPL",
       "sector": "Consumer Electronics",
       "plate_id": "US.LIST2075",
-      "price": 352.78,
-      "market_cap": 5126663165960,
+      "price": 352.4646,
+      "market_cap": 5122079715757.2,
       "adv20": null
     },
     {
       "symbol": "US.MSFT",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 517.99,
-      "market_cap": 3846694515990.48,
+      "price": 515.03,
+      "market_cap": 3824712980116.56,
       "adv20": null
     },
     {
       "symbol": "US.NVDA",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 156.14,
-      "market_cap": 3762974000000,
+      "price": 157.16,
+      "market_cap": 3787556000000,
       "adv20": null
     },
     {
       "symbol": "US.GOOGL",
       "sector": "Internet Content & Information",
       "plate_id": "US.LIST2004",
-      "price": 283.72,
-      "market_cap": 3488053680000,
+      "price": 282.22,
+      "market_cap": 3469612680000,
       "adv20": null
     },
     {
       "symbol": "US.GOOG",
       "sector": "Internet Content & Information",
       "plate_id": "US.LIST2004",
-      "price": 281.26,
-      "market_cap": 3457810440000,
+      "price": 279.72,
+      "market_cap": 3438877680000,
       "adv20": null
     },
     {
       "symbol": "US.AMZN",
       "sector": "Internet Retail",
       "plate_id": "US.LIST2431",
-      "price": 257.75,
-      "market_cap": 2787086398371.5,
+      "price": 258.2151,
+      "market_cap": 2792115588997.62,
       "adv20": null
     },
     {
       "symbol": "US.TSM",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 373.45,
-      "market_cap": 1936861080000,
+      "price": 372.8,
+      "market_cap": 1933489920000,
       "adv20": null
     },
     {
       "symbol": "US.SPCX",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 137.36,
-      "market_cap": 1865494911068.24,
-      "adv20": null
-    },
-    {
-      "symbol": "US.META",
-      "sector": "Internet Content & Information",
-      "plate_id": "US.LIST2004",
-      "price": 626.41,
-      "market_cap": 1601255083291.73,
+      "price": 140.245,
+      "market_cap": 1904676279868.705,
       "adv20": null
     },
     {
       "symbol": "US.AVGO",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 333.4,
-      "market_cap": 1591528196991,
+      "price": 336.9,
+      "market_cap": 1608235901518.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.META",
+      "sector": "Internet Content & Information",
+      "plate_id": "US.LIST2004",
+      "price": 621.445,
+      "market_cap": 1588563345470.585,
       "adv20": null
     },
     {
       "symbol": "US.TSLA",
       "sector": "Auto Manufacturers",
       "plate_id": "US.LIST2468",
-      "price": 379.74,
-      "market_cap": 1501020302414.04,
+      "price": 380.285,
+      "market_cap": 1503174555494.61,
       "adv20": null
     },
     {
       "symbol": "US.LLY",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 1431.67,
-      "market_cap": 1346836438531.77,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BRK.B",
-      "sector": "Insurance - Diversified",
-      "plate_id": "US.LIST2429",
-      "price": 592.85,
-      "market_cap": 1259521441302.9,
+      "price": 1422.53,
+      "market_cap": 1338238028948.43,
       "adv20": null
     },
     {
@@ -142,2771 +134,2779 @@
       "adv20": null
     },
     {
+      "symbol": "US.BRK.B",
+      "sector": "Insurance - Diversified",
+      "plate_id": "US.LIST2429",
+      "price": 589.65,
+      "market_cap": 1252722978602.1,
+      "adv20": null
+    },
+    {
       "symbol": "US.WMT",
       "sector": "Discount Stores",
       "plate_id": "US.LIST2240",
-      "price": 128.41,
-      "market_cap": 1018772354806.81,
+      "price": 128.465,
+      "market_cap": 1019208710850.065,
       "adv20": null
     },
     {
       "symbol": "US.JPM",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 338.21,
-      "market_cap": 898153692038.89,
+      "price": 333.24,
+      "market_cap": 884955312779.16,
       "adv20": null
     },
     {
       "symbol": "US.SKHY",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 122.18,
-      "market_cap": 861580767263.2,
+      "price": 122.805,
+      "market_cap": 865988100538.2,
       "adv20": null
     },
     {
       "symbol": "US.AMD",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 504.28,
-      "market_cap": 827063198934.28,
+      "price": 508.41,
+      "market_cap": 833836759280.91,
       "adv20": null
     },
     {
       "symbol": "US.MU",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 719.02,
-      "market_cap": 812056263432.02,
+      "price": 714.825,
+      "market_cap": 807318459163.575,
       "adv20": null
     },
     {
       "symbol": "US.V",
       "sector": "Credit Services",
       "plate_id": "US.LIST2261",
-      "price": 426.46,
-      "market_cap": 790821984076.24,
+      "price": 423.705,
+      "market_cap": 785713147219.02,
       "adv20": null
     },
     {
       "symbol": "US.XOM",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 166.87,
-      "market_cap": 680699849230.28,
+      "price": 168.09,
+      "market_cap": 685676500611.96,
       "adv20": null
     },
     {
       "symbol": "US.JNJ",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 282.55,
-      "market_cap": 680185515658.3,
+      "price": 278.285,
+      "market_cap": 669918337373.81,
       "adv20": null
     },
     {
       "symbol": "US.MA",
       "sector": "Credit Services",
       "plate_id": "US.LIST2261",
-      "price": 661.71,
-      "market_cap": 576465946394.94,
+      "price": 656.26,
+      "market_cap": 571718036573.64,
       "adv20": null
     },
     {
       "symbol": "US.ASML",
       "sector": "Semiconductor Equipment & Materials",
       "plate_id": "US.LIST2016",
-      "price": 1406.785,
-      "market_cap": 540346118500,
+      "price": 1404,
+      "market_cap": 539276400000,
       "adv20": null
     },
     {
       "symbol": "US.ABBV",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 294.55,
-      "market_cap": 520651382932.3,
+      "price": 292.385,
+      "market_cap": 516824493629.81,
       "adv20": null
     },
     {
       "symbol": "US.COST",
       "sector": "Discount Stores",
       "plate_id": "US.LIST2240",
-      "price": 1113.74,
-      "market_cap": 493530881155.26,
-      "adv20": null
-    },
-    {
-      "symbol": "US.KO",
-      "sector": "Beverages - Non-Alcoholic",
-      "plate_id": "US.LIST2459",
-      "price": 99.48,
-      "market_cap": 427953244285.8,
+      "price": 1118.405,
+      "market_cap": 495598079568.345,
       "adv20": null
     },
     {
       "symbol": "US.CVX",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 217.14,
-      "market_cap": 426771664898.04,
+      "price": 218.23,
+      "market_cap": 428913974535.78,
+      "adv20": null
+    },
+    {
+      "symbol": "US.KO",
+      "sector": "Beverages - Non-Alcoholic",
+      "plate_id": "US.LIST2459",
+      "price": 98.905,
+      "market_cap": 425479650443.175,
       "adv20": null
     },
     {
       "symbol": "US.PG",
       "sector": "Household & Personal Products",
       "plate_id": "US.LIST2003",
-      "price": 173.02,
-      "market_cap": 401022839401.86,
+      "price": 171.755,
+      "market_cap": 398090843725.965,
       "adv20": null
     },
     {
       "symbol": "US.PLTR",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 160.39,
-      "market_cap": 386459299854.86,
+      "price": 162.2633,
+      "market_cap": 390973011472.904,
       "adv20": null
     },
     {
       "symbol": "US.CSCO",
       "sector": "Communication Equipment",
       "plate_id": "US.LIST2098",
-      "price": 94.52,
-      "market_cap": 372123358862.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.UNH",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 412.02,
-      "market_cap": 369179236184.22,
+      "price": 96.2375,
+      "market_cap": 378885122181.275,
       "adv20": null
     },
     {
       "symbol": "US.ORCL",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 119.09,
-      "market_cap": 360096720240,
+      "price": 120.65,
+      "market_cap": 364813748400,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UNH",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 395.29,
+      "market_cap": 354188777902.19,
       "adv20": null
     },
     {
       "symbol": "US.MRK",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 144.46,
-      "market_cap": 356129392088.48,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HD",
-      "sector": "Home Improvement Retail",
-      "plate_id": "US.LIST2460",
-      "price": 347.51,
-      "market_cap": 346707121931.26,
+      "price": 143.45,
+      "market_cap": 353639493943.6,
       "adv20": null
     },
     {
       "symbol": "US.BAC",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 50.08,
-      "market_cap": 345562467020.48,
+      "price": 49.695,
+      "market_cap": 342905886553.17,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HD",
+      "sector": "Home Improvement Retail",
+      "plate_id": "US.LIST2460",
+      "price": 337.87,
+      "market_cap": 337089393936.62,
       "adv20": null
     },
     {
       "symbol": "US.GE",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 325.18,
-      "market_cap": 336025377670.78,
+      "price": 326.06,
+      "market_cap": 336934727361.26,
       "adv20": null
     },
     {
       "symbol": "US.PM",
       "sector": "Tobacco",
       "plate_id": "US.LIST2264",
-      "price": 196.04,
-      "market_cap": 305558849509.16,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NVS",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 160.2,
-      "market_cap": 302557496234.4,
+      "price": 195.93,
+      "market_cap": 305387397389.97,
       "adv20": null
     },
     {
       "symbol": "US.HSBC",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 88.15,
-      "market_cap": 302212442572.7,
+      "price": 87.72,
+      "market_cap": 300738235535.76,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NVS",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 158.7,
+      "market_cap": 299724560876.4,
       "adv20": null
     },
     {
       "symbol": "US.INTC",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 55.47,
-      "market_cap": 294823050000,
+      "price": 54.64,
+      "market_cap": 290411600000,
       "adv20": null
     },
     {
       "symbol": "US.MS",
       "sector": "Capital Markets",
       "plate_id": "US.LIST2260",
-      "price": 185.57,
-      "market_cap": 290054050028.05,
+      "price": 184.67,
+      "market_cap": 288647310549.55,
       "adv20": null
     },
     {
       "symbol": "US.AZN",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 184.02,
-      "market_cap": 285399873313.8,
+      "price": 181.735,
+      "market_cap": 281856026392.15,
       "adv20": null
     },
     {
       "symbol": "US.AMAT",
       "sector": "Semiconductor Equipment & Materials",
       "plate_id": "US.LIST2016",
-      "price": 350.25,
-      "market_cap": 277957504410.75,
-      "adv20": null
-    },
-    {
-      "symbol": "US.RY",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 199.61,
-      "market_cap": 276346032178.39,
+      "price": 352.715,
+      "market_cap": 279913722107.745,
       "adv20": null
     },
     {
       "symbol": "US.SHEL",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 97.71,
-      "market_cap": 276093552320.82,
+      "price": 98.17,
+      "market_cap": 277393347982.14,
       "adv20": null
     },
     {
-      "symbol": "US.SAP",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 233.83,
-      "market_cap": 269886586000,
+      "symbol": "US.RY",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 196.51,
+      "market_cap": 272054299801.49,
       "adv20": null
     },
     {
       "symbol": "US.TXN",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 294.21,
-      "market_cap": 268840364670.36,
+      "price": 296.18,
+      "market_cap": 270640492192.88,
       "adv20": null
     },
     {
       "symbol": "US.LRCX",
       "sector": "Semiconductor Equipment & Materials",
       "plate_id": "US.LIST2016",
-      "price": 210.83,
-      "market_cap": 263362721930,
+      "price": 212.31,
+      "market_cap": 265211495010,
       "adv20": null
     },
     {
       "symbol": "US.RTX",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 194.89,
-      "market_cap": 262992468399.72,
+      "price": 195.07,
+      "market_cap": 263235367698.36,
       "adv20": null
     },
     {
       "symbol": "US.CAT",
       "sector": "Farm & Heavy Construction Machinery",
       "plate_id": "US.LIST2471",
-      "price": 570.49,
-      "market_cap": 261052900325.26,
+      "price": 574.2,
+      "market_cap": 262750574710.8,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SAP",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 227.22,
+      "market_cap": 262257324000,
       "adv20": null
     },
     {
       "symbol": "US.PANW",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 316.09,
-      "market_cap": 258805524842.79,
-      "adv20": null
-    },
-    {
-      "symbol": "US.GS",
-      "sector": "Capital Markets",
-      "plate_id": "US.LIST2260",
-      "price": 891.54,
-      "market_cap": 257150968127.82,
+      "price": 313.445,
+      "market_cap": 256639873878.795,
       "adv20": null
     },
     {
       "symbol": "US.TMO",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 691.33,
-      "market_cap": 256148735024.44,
+      "price": 692,
+      "market_cap": 256396980656,
+      "adv20": null
+    },
+    {
+      "symbol": "US.GS",
+      "sector": "Capital Markets",
+      "plate_id": "US.LIST2260",
+      "price": 884.38,
+      "market_cap": 255085776513.54,
       "adv20": null
     },
     {
       "symbol": "US.WFC",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 84.84,
-      "market_cap": 254676980894.28,
+      "price": 84.09,
+      "market_cap": 252425593156.53,
       "adv20": null
     },
     {
       "symbol": "US.TM",
       "sector": "Auto Manufacturers",
       "plate_id": "US.LIST2468",
-      "price": 213.85,
-      "market_cap": 250975394392.45,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AMGN",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 462.32,
-      "market_cap": 250074200056.8,
+      "price": 213,
+      "market_cap": 249977830281,
       "adv20": null
     },
     {
       "symbol": "US.NFLX",
       "sector": "Entertainment",
       "plate_id": "US.LIST2491",
-      "price": 60.75,
-      "market_cap": 249459298607.25,
+      "price": 60.7,
+      "market_cap": 249253982312.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AMGN",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 458.834,
+      "market_cap": 248188582602.66,
       "adv20": null
     },
     {
       "symbol": "US.LIN",
       "sector": "Specialty Chemicals",
       "plate_id": "US.LIST2068",
-      "price": 523.46,
-      "market_cap": 240311994955.34,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MUFG",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 21.2,
-      "market_cap": 238681145329.2,
+      "price": 521.89,
+      "market_cap": 239591233422.31,
       "adv20": null
     },
     {
       "symbol": "US.ANET",
       "sector": "Computer Hardware",
       "plate_id": "US.LIST2492",
-      "price": 187.02,
-      "market_cap": 236281504691.7,
+      "price": 188.625,
+      "market_cap": 238309265439.375,
       "adv20": null
     },
     {
-      "symbol": "US.IBM",
-      "sector": "Information Technology Services",
-      "plate_id": "US.LIST2252",
-      "price": 242.51,
-      "market_cap": 229201246420.55,
+      "symbol": "US.MUFG",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 20.63,
+      "market_cap": 232263774912.33,
       "adv20": null
     },
     {
       "symbol": "US.CRWD",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 223.21,
-      "market_cap": 228552496082.82,
+      "price": 225.08,
+      "market_cap": 230467254237.36,
+      "adv20": null
+    },
+    {
+      "symbol": "US.IBM",
+      "sector": "Information Technology Services",
+      "plate_id": "US.LIST2252",
+      "price": 239.52,
+      "market_cap": 226375335213.6,
       "adv20": null
     },
     {
       "symbol": "US.BABA",
       "sector": "Internet Retail",
       "plate_id": "US.LIST2431",
-      "price": 90.62,
-      "market_cap": 225439446372.18,
+      "price": 88,
+      "market_cap": 218921554632,
       "adv20": null
     },
     {
       "symbol": "US.AXP",
       "sector": "Credit Services",
       "plate_id": "US.LIST2261",
-      "price": 319.05,
-      "market_cap": 213939621342.9,
-      "adv20": null
-    },
-    {
-      "symbol": "US.GILD",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 167.58,
-      "market_cap": 207855944934.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DIS",
-      "sector": "Entertainment",
-      "plate_id": "US.LIST2491",
-      "price": 118.7,
-      "market_cap": 204957735267.4,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DELL",
-      "sector": "Computer Hardware",
-      "plate_id": "US.LIST2492",
-      "price": 320.55,
-      "market_cap": 203809777012.5,
+      "price": 316.97,
+      "market_cap": 212544873145.46,
       "adv20": null
     },
     {
       "symbol": "US.GEV",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 763.57,
-      "market_cap": 202099467285.62,
+      "price": 785.9,
+      "market_cap": 208009706169.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.GILD",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 167.09,
+      "market_cap": 207248179013.26,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DIS",
+      "sector": "Entertainment",
+      "plate_id": "US.LIST2491",
+      "price": 119.34,
+      "market_cap": 206062814884.68,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DELL",
+      "sector": "Computer Hardware",
+      "plate_id": "US.LIST2492",
+      "price": 323.21,
+      "market_cap": 205501038927.5,
       "adv20": null
     },
     {
       "symbol": "US.C",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 121.32,
-      "market_cap": 200809412245.08,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PEP",
-      "sector": "Beverages - Non-Alcoholic",
-      "plate_id": "US.LIST2459",
-      "price": 146.43,
-      "market_cap": 199546178101.56,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TD",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 121.76,
-      "market_cap": 198836116557.76,
+      "price": 120.51,
+      "market_cap": 199468696584.69,
       "adv20": null
     },
     {
       "symbol": "US.TTE",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 89.94,
-      "market_cap": 197246510642.64,
+      "price": 90.41,
+      "market_cap": 198277262921.96,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TD",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 119.74,
+      "market_cap": 195537422771.24,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PEP",
+      "sector": "Beverages - Non-Alcoholic",
+      "plate_id": "US.LIST2459",
+      "price": 143.265,
+      "market_cap": 195233102545.38,
       "adv20": null
     },
     {
       "symbol": "US.MCD",
       "sector": "Restaurants",
       "plate_id": "US.LIST2225",
-      "price": 274.67,
-      "market_cap": 193857895634.48,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VZ",
-      "sector": "Telecom Services",
-      "plate_id": "US.LIST2088",
-      "price": 46.34,
-      "market_cap": 192060686890.24,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BHP",
-      "sector": "Other Industrial Metals & Mining",
-      "plate_id": "US.LIST2501",
-      "price": 75.55,
-      "market_cap": 192008579870.55,
+      "price": 273.3,
+      "market_cap": 192890970535.2,
       "adv20": null
     },
     {
       "symbol": "US.SHOP",
       "sector": "Software - Application",
       "plate_id": "US.LIST2470",
-      "price": 147.81,
-      "market_cap": 190160818741.53,
+      "price": 148.99,
+      "market_cap": 191678914716.87,
       "adv20": null
     },
     {
-      "symbol": "US.KLAC",
-      "sector": "Semiconductor Equipment & Materials",
-      "plate_id": "US.LIST2016",
-      "price": 143.96,
-      "market_cap": 187574472142.6,
+      "symbol": "US.VZ",
+      "sector": "Telecom Services",
+      "plate_id": "US.LIST2088",
+      "price": 46.185,
+      "market_cap": 191418274148.16,
       "adv20": null
     },
     {
       "symbol": "US.ARM",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 175.05,
-      "market_cap": 187303500000,
+      "price": 178.69,
+      "market_cap": 191198300000,
       "adv20": null
     },
     {
-      "symbol": "US.APH",
-      "sector": "Electronic Components",
-      "plate_id": "US.LIST2072",
-      "price": 75.43,
-      "market_cap": 186256371410.84,
+      "symbol": "US.BHP",
+      "sector": "Other Industrial Metals & Mining",
+      "plate_id": "US.LIST2501",
+      "price": 74.56,
+      "market_cap": 189492517738.56,
       "adv20": null
     },
     {
-      "symbol": "US.ABT",
-      "sector": "Medical Devices",
-      "plate_id": "US.LIST2280",
-      "price": 107.45,
-      "market_cap": 186097125027.45,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NVO",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 41.6,
-      "market_cap": 185744000000,
+      "symbol": "US.KLAC",
+      "sector": "Semiconductor Equipment & Materials",
+      "plate_id": "US.LIST2016",
+      "price": 144.53,
+      "market_cap": 188317160730.55,
       "adv20": null
     },
     {
       "symbol": "US.ADI",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 383.17,
-      "market_cap": 185670949224.05,
+      "price": 386.26,
+      "market_cap": 187168256510.9,
+      "adv20": null
+    },
+    {
+      "symbol": "US.APH",
+      "sector": "Electronic Components",
+      "plate_id": "US.LIST2072",
+      "price": 75.325,
+      "market_cap": 185997098986.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ABT",
+      "sector": "Medical Devices",
+      "plate_id": "US.LIST2280",
+      "price": 107.195,
+      "market_cap": 185655479919.195,
       "adv20": null
     },
     {
       "symbol": "US.BLK",
       "sector": "Asset Management",
       "plate_id": "US.LIST2249",
-      "price": 1197.97,
-      "market_cap": 184994625655.37,
+      "price": 1192.525,
+      "market_cap": 184153790128.025,
       "adv20": null
     },
     {
-      "symbol": "US.UNP",
-      "sector": "Railroads",
-      "plate_id": "US.LIST2102",
-      "price": 303.71,
-      "market_cap": 180479793843.36,
-      "adv20": null
-    },
-    {
-      "symbol": "US.QCOM",
-      "sector": "Semiconductors",
-      "plate_id": "US.LIST2015",
-      "price": 168.52,
-      "market_cap": 180316400000,
+      "symbol": "US.NVO",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 40.61,
+      "market_cap": 181323650000,
       "adv20": null
     },
     {
       "symbol": "US.TMUS",
       "sector": "Telecom Services",
       "plate_id": "US.LIST2088",
-      "price": 170.01,
-      "market_cap": 180086929795.71,
+      "price": 170.7,
+      "market_cap": 180817827869.7,
+      "adv20": null
+    },
+    {
+      "symbol": "US.QCOM",
+      "sector": "Semiconductors",
+      "plate_id": "US.LIST2015",
+      "price": 168.16,
+      "market_cap": 179931200000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UNP",
+      "sector": "Railroads",
+      "plate_id": "US.LIST2102",
+      "price": 301.765,
+      "market_cap": 179323976784.24,
       "adv20": null
     },
     {
       "symbol": "US.WELL",
       "sector": "REIT - Healthcare Facilities",
       "plate_id": "US.LIST2503",
-      "price": 244.65,
-      "market_cap": 179477652982.95,
+      "price": 243.66,
+      "market_cap": 178751379218.58,
       "adv20": null
     },
     {
       "symbol": "US.NEE",
       "sector": "Utilities - Regulated Electric",
       "plate_id": "US.LIST2472",
-      "price": 85.34,
-      "market_cap": 178984098221.66,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CRM",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 214.83,
-      "market_cap": 176805090000,
+      "price": 84.675,
+      "market_cap": 177589389699.075,
       "adv20": null
     },
     {
       "symbol": "US.DE",
       "sector": "Farm & Heavy Construction Machinery",
       "plate_id": "US.LIST2471",
-      "price": 653.99,
-      "market_cap": 176332323193.88,
+      "price": 656.47,
+      "market_cap": 177000994215.64,
       "adv20": null
     },
     {
       "symbol": "US.SAN",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 11.98,
-      "market_cap": 172582534657.98,
+      "price": 11.955,
+      "market_cap": 172222387465.455,
       "adv20": null
     },
     {
-      "symbol": "US.BUD",
-      "sector": "Beverages - Brewers",
-      "plate_id": "US.LIST2427",
-      "price": 84.36,
-      "market_cap": 166369144435.44,
+      "symbol": "US.CRM",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 208.6224,
+      "market_cap": 171696235200,
       "adv20": null
     },
     {
       "symbol": "US.COP",
       "sector": "Oil & Gas E&P",
       "plate_id": "US.LIST2058",
-      "price": 140.52,
-      "market_cap": 166141722209.64,
+      "price": 142.32,
+      "market_cap": 168269925312.24,
+      "adv20": null
+    },
+    {
+      "symbol": "US.BUD",
+      "sector": "Beverages - Brewers",
+      "plate_id": "US.LIST2427",
+      "price": 83.48,
+      "market_cap": 164633667347.92,
       "adv20": null
     },
     {
       "symbol": "US.PFE",
       "sector": "Drug Manufacturers - General",
       "plate_id": "US.LIST2428",
-      "price": 28.86,
-      "market_cap": 164497778734.38,
+      "price": 28.46,
+      "market_cap": 162217837241.18,
       "adv20": null
     },
     {
       "symbol": "US.DHR",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 229.91,
-      "market_cap": 161748769676.65,
+      "price": 230.28,
+      "market_cap": 162009076078.2,
       "adv20": null
     },
     {
       "symbol": "US.SCHW",
       "sector": "Capital Markets",
       "plate_id": "US.LIST2260",
-      "price": 92.94,
-      "market_cap": 160415156102.7,
+      "price": 92.68,
+      "market_cap": 159966394099.4,
       "adv20": null
     },
     {
       "symbol": "US.SONY",
       "sector": "Consumer Electronics",
       "plate_id": "US.LIST2075",
-      "price": 27.04,
-      "market_cap": 157595984698.88,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SMFG",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 24.18,
-      "market_cap": 153067779941.7,
+      "price": 26.865,
+      "market_cap": 156576040271.28,
       "adv20": null
     },
     {
       "symbol": "US.ISRG",
       "sector": "Medical Instruments & Supplies",
       "plate_id": "US.LIST2014",
-      "price": 437.75,
-      "market_cap": 151743287554.5,
+      "price": 438.89,
+      "market_cap": 152138461393.02,
       "adv20": null
     },
     {
       "symbol": "US.T",
       "sector": "Telecom Services",
       "plate_id": "US.LIST2088",
-      "price": 22.36,
-      "market_cap": 150627545961.88,
+      "price": 22.28,
+      "market_cap": 150088628087.24,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SMFG",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 23.54,
+      "market_cap": 149016358140.1,
       "adv20": null
     },
     {
       "symbol": "US.ACN",
       "sector": "Information Technology Services",
       "plate_id": "US.LIST2252",
-      "price": 247.7,
-      "market_cap": 147629200000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.UBS",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 47.61,
-      "market_cap": 145769543713.89,
+      "price": 246.6932,
+      "market_cap": 147029147200,
       "adv20": null
     },
     {
       "symbol": "US.CB",
       "sector": "Insurance - Property & Casualty",
       "plate_id": "US.LIST2484",
-      "price": 381.28,
-      "market_cap": 145679165764.16,
+      "price": 378.3825,
+      "market_cap": 144572091218.415,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UBS",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 47.11,
+      "market_cap": 144238672639.39,
       "adv20": null
     },
     {
       "symbol": "US.TJX",
       "sector": "Apparel Retail",
       "plate_id": "US.LIST2494",
-      "price": 131.09,
-      "market_cap": 144195599656.49,
-      "adv20": null
-    },
-    {
-      "symbol": "US.UL",
-      "sector": "Household & Personal Products",
-      "plate_id": "US.LIST2003",
-      "price": 66.81,
-      "market_cap": 143866446530.79,
+      "price": 130.6775,
+      "market_cap": 143741860356.327,
       "adv20": null
     },
     {
       "symbol": "US.UBER",
       "sector": "Software - Application",
       "plate_id": "US.LIST2470",
-      "price": 69.99,
-      "market_cap": 142912445919.3,
+      "price": 69.6506,
+      "market_cap": 142219425714.342,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UL",
+      "sector": "Household & Personal Products",
+      "plate_id": "US.LIST2003",
+      "price": 66.03,
+      "market_cap": 142186820302.77,
       "adv20": null
     },
     {
       "symbol": "US.BBVA",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 25.69,
-      "market_cap": 140541267140.33,
-      "adv20": null
-    },
-    {
-      "symbol": "US.APP",
-      "sector": "Advertising Agencies",
-      "plate_id": "US.LIST2030",
-      "price": 415.22,
-      "market_cap": 137571520840,
+      "price": 25.73,
+      "market_cap": 140760093558.61,
       "adv20": null
     },
     {
       "symbol": "US.PGR",
       "sector": "Insurance - Property & Casualty",
       "plate_id": "US.LIST2484",
-      "price": 237.33,
-      "market_cap": 137500024992.75,
+      "price": 235.955,
+      "market_cap": 136703402002.125,
       "adv20": null
     },
     {
-      "symbol": "US.SPGI",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 471.59,
-      "market_cap": 136713941000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VRTX",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 537.79,
-      "market_cap": 136350025700.46,
+      "symbol": "US.APP",
+      "sector": "Advertising Agencies",
+      "plate_id": "US.LIST2030",
+      "price": 411.84,
+      "market_cap": 136451652480,
       "adv20": null
     },
     {
       "symbol": "US.LMT",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 585.21,
-      "market_cap": 135186225374.4,
+      "price": 585.5002,
+      "market_cap": 135253262920.927,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SPGI",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 465.375,
+      "market_cap": 134912212500,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VRTX",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 532.03,
+      "market_cap": 134889648698.22,
       "adv20": null
     },
     {
       "symbol": "US.HDB",
       "sector": "Banks - Regional",
       "plate_id": "US.LIST2456",
-      "price": 26.29,
-      "market_cap": 134897217781.04,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BTI",
-      "sector": "Tobacco",
-      "plate_id": "US.LIST2264",
-      "price": 62.11,
-      "market_cap": 133376239554.52,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MDT",
-      "sector": "Medical Devices",
-      "plate_id": "US.LIST2280",
-      "price": 102.88,
-      "market_cap": 131597706123.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SCCO",
-      "sector": "Copper",
-      "plate_id": "US.LIST2510",
-      "price": 153.87,
-      "market_cap": 131296240840.35,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MO",
-      "sector": "Tobacco",
-      "plate_id": "US.LIST2264",
-      "price": 78.9,
-      "market_cap": 131245172593.5,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BA",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 165.22,
-      "market_cap": 130928579086.8,
+      "price": 26.26,
+      "market_cap": 134743284097.76,
       "adv20": null
     },
     {
       "symbol": "US.ETN",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 336.88,
-      "market_cap": 130877880000,
+      "price": 341.2425,
+      "market_cap": 132572711250,
       "adv20": null
     },
     {
-      "symbol": "US.RIO",
-      "sector": "Other Industrial Metals & Mining",
-      "plate_id": "US.LIST2501",
-      "price": 80.05,
-      "market_cap": 130201111186.45,
+      "symbol": "US.SCCO",
+      "sector": "Copper",
+      "plate_id": "US.LIST2510",
+      "price": 155.2096,
+      "market_cap": 132439312551.728,
       "adv20": null
     },
     {
-      "symbol": "US.BMY",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 62.93,
-      "market_cap": 128634321344.83,
+      "symbol": "US.BTI",
+      "sector": "Tobacco",
+      "plate_id": "US.LIST2264",
+      "price": 61.38,
+      "market_cap": 131808623150.16,
       "adv20": null
     },
     {
-      "symbol": "US.MCK",
-      "sector": "Medical Distribution",
-      "plate_id": "US.LIST2220",
-      "price": 1105.04,
-      "market_cap": 127584231986.56,
+      "symbol": "US.BA",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 166.315,
+      "market_cap": 131796311771.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MDT",
+      "sector": "Medical Devices",
+      "plate_id": "US.LIST2280",
+      "price": 103.01,
+      "market_cap": 131763994048.9,
       "adv20": null
     },
     {
       "symbol": "US.MRVL",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 145.36,
-      "market_cap": 127466184000,
+      "price": 148.735,
+      "market_cap": 130425721500,
       "adv20": null
     },
     {
-      "symbol": "US.LOW",
-      "sector": "Home Improvement Retail",
-      "plate_id": "US.LIST2460",
-      "price": 224.93,
-      "market_cap": 126197880493.67,
+      "symbol": "US.MO",
+      "sector": "Tobacco",
+      "plate_id": "US.LIST2264",
+      "price": 78.215,
+      "market_cap": 130105718306.725,
       "adv20": null
     },
     {
-      "symbol": "US.SPOT",
-      "sector": "Internet Content & Information",
-      "plate_id": "US.LIST2004",
-      "price": 611.73,
-      "market_cap": 125726085975.42,
+      "symbol": "US.RIO",
+      "sector": "Other Industrial Metals & Mining",
+      "plate_id": "US.LIST2501",
+      "price": 79.87,
+      "market_cap": 129908341667.23,
       "adv20": null
     },
     {
-      "symbol": "US.SBUX",
-      "sector": "Restaurants",
-      "plate_id": "US.LIST2225",
-      "price": 108.72,
-      "market_cap": 123951672000,
+      "symbol": "US.MCK",
+      "sector": "Medical Distribution",
+      "plate_id": "US.LIST2220",
+      "price": 1096.7,
+      "market_cap": 126621323408.8,
       "adv20": null
     },
     {
-      "symbol": "US.MFG",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 10.25,
-      "market_cap": 123747547260,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ADP",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 313.43,
-      "market_cap": 123729448771.76,
+      "symbol": "US.BMY",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 61.845,
+      "market_cap": 126416488218.195,
       "adv20": null
     },
     {
       "symbol": "US.IBN",
       "sector": "Banks - Regional",
       "plate_id": "US.LIST2456",
-      "price": 34.42,
-      "market_cap": 123638768670.48,
+      "price": 34.88,
+      "market_cap": 125291117118.72,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SPOT",
+      "sector": "Internet Content & Information",
+      "plate_id": "US.LIST2004",
+      "price": 608.605,
+      "market_cap": 125083818931.67,
+      "adv20": null
+    },
+    {
+      "symbol": "US.LOW",
+      "sector": "Home Improvement Retail",
+      "plate_id": "US.LIST2460",
+      "price": 221.32,
+      "market_cap": 124172475485.08,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SBUX",
+      "sector": "Restaurants",
+      "plate_id": "US.LIST2225",
+      "price": 108.77,
+      "market_cap": 124008677000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ADP",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 310.7,
+      "market_cap": 122651755522.4,
       "adv20": null
     },
     {
       "symbol": "US.PLD",
       "sector": "REIT - Industrial",
       "plate_id": "US.LIST2466",
-      "price": 127.6,
-      "market_cap": 121285458800,
+      "price": 126.075,
+      "market_cap": 119835926475,
       "adv20": null
     },
     {
-      "symbol": "US.BMO",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 169.74,
-      "market_cap": 118888716909.06,
+      "symbol": "US.MFG",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 9.88,
+      "market_cap": 119280562627.2,
       "adv20": null
     },
     {
       "symbol": "US.SYK",
       "sector": "Medical Devices",
       "plate_id": "US.LIST2280",
-      "price": 310.72,
-      "market_cap": 118288308762.88,
+      "price": 310.65,
+      "market_cap": 118261660392.6,
       "adv20": null
     },
     {
       "symbol": "US.PH",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 934.8,
-      "market_cap": 117875283966,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BKNG",
-      "sector": "Travel Services",
-      "plate_id": "US.LIST2498",
-      "price": 157.53,
-      "market_cap": 117155259015.21,
-      "adv20": null
-    },
-    {
-      "symbol": "US.COF",
-      "sector": "Credit Services",
-      "plate_id": "US.LIST2261",
-      "price": 193.22,
-      "market_cap": 116228235822.66,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SNY",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 48.39,
-      "market_cap": 116194680714.18,
+      "price": 936.93,
+      "market_cap": 118143870139.35,
       "adv20": null
     },
     {
       "symbol": "US.BP",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 44.92,
-      "market_cap": 115698292646.44,
+      "price": 45.39,
+      "market_cap": 116908849136.73,
       "adv20": null
     },
     {
-      "symbol": "US.SNDK",
-      "sector": "Computer Hardware",
-      "plate_id": "US.LIST2492",
-      "price": 809.11,
-      "market_cap": 115127748115.15,
+      "symbol": "US.BMO",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 166.79,
+      "market_cap": 116822487883.01,
       "adv20": null
     },
     {
-      "symbol": "US.NEM",
-      "sector": "Gold",
-      "plate_id": "US.LIST2110",
-      "price": 110.31,
-      "market_cap": 114633400237.35,
+      "symbol": "US.BKNG",
+      "sector": "Travel Services",
+      "plate_id": "US.LIST2498",
+      "price": 156.56,
+      "market_cap": 116433868795.92,
       "adv20": null
     },
     {
       "symbol": "US.STX",
       "sector": "Computer Hardware",
       "plate_id": "US.LIST2492",
-      "price": 499,
-      "market_cap": 114550993391,
+      "price": 505.45,
+      "market_cap": 116031662544.05,
+      "adv20": null
+    },
+    {
+      "symbol": "US.COF",
+      "sector": "Credit Services",
+      "plate_id": "US.LIST2261",
+      "price": 192.43,
+      "market_cap": 115753024631.79,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NEM",
+      "sector": "Gold",
+      "plate_id": "US.LIST2110",
+      "price": 111.32,
+      "market_cap": 115682985354.2,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SNY",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 47.595,
+      "market_cap": 114285716647.89,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SNDK",
+      "sector": "Computer Hardware",
+      "plate_id": "US.LIST2492",
+      "price": 802.5,
+      "market_cap": 114187215412.5,
       "adv20": null
     },
     {
       "symbol": "US.CME",
       "sector": "Financial Data & Stock Exchanges",
       "plate_id": "US.LIST2490",
-      "price": 319.37,
-      "market_cap": 114313344533.08,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CVS",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 88.59,
-      "market_cap": 113348618314.92,
+      "price": 317.54,
+      "market_cap": 113658325525.36,
       "adv20": null
     },
     {
       "symbol": "US.PBR",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 17.3,
-      "market_cap": 111487538374,
+      "price": 17.561,
+      "market_cap": 113169517999.18,
       "adv20": null
     },
     {
       "symbol": "US.PDD",
       "sector": "Internet Retail",
       "plate_id": "US.LIST2431",
-      "price": 78.11,
-      "market_cap": 111181497646.82,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BNS",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 90.63,
-      "market_cap": 110279179439.1,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SO",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 94.64,
-      "market_cap": 110185663784.56,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MAR",
-      "sector": "Lodging",
-      "plate_id": "US.LIST2263",
-      "price": 425.7,
-      "market_cap": 109619621802.9,
+      "price": 78.115,
+      "market_cap": 111188614629.13,
       "adv20": null
     },
     {
       "symbol": "US.MPC",
       "sector": "Oil & Gas Refining & Marketing",
       "plate_id": "US.LIST2060",
-      "price": 402.19,
-      "market_cap": 109509210193.2,
+      "price": 405.18,
+      "market_cap": 110323334210.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MAR",
+      "sector": "Lodging",
+      "plate_id": "US.LIST2263",
+      "price": 426.515,
+      "market_cap": 109829487886.455,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SO",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 93.99,
+      "market_cap": 109428894115.71,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CVS",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 85.5249,
+      "market_cap": 109426901981.281,
       "adv20": null
     },
     {
       "symbol": "US.ABNB",
       "sector": "Travel Services",
       "plate_id": "US.LIST2498",
-      "price": 186.19,
-      "market_cap": 109394481659.43,
+      "price": 185.32,
+      "market_cap": 108883319948.04,
+      "adv20": null
+    },
+    {
+      "symbol": "US.BNS",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 89.39,
+      "market_cap": 108770339292.3,
       "adv20": null
     },
     {
       "symbol": "US.HCA",
       "sector": "Medical Care Facilities",
       "plate_id": "US.LIST2486",
-      "price": 511.78,
-      "market_cap": 106907003650,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ENB",
-      "sector": "Oil & Gas Midstream",
-      "plate_id": "US.LIST2226",
-      "price": 47.29,
-      "market_cap": 105404117681.52,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NET",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 293.59,
-      "market_cap": 105220382145.45,
+      "price": 508.91,
+      "market_cap": 106307482175,
       "adv20": null
     },
     {
       "symbol": "US.WDC",
       "sector": "Computer Hardware",
       "plate_id": "US.LIST2492",
-      "price": 280.93,
-      "market_cap": 105158635960.17,
+      "price": 282.9,
+      "market_cap": 105896052800.1,
       "adv20": null
     },
     {
-      "symbol": "US.CM",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 113.75,
-      "market_cap": 103831076667.5,
+      "symbol": "US.NET",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 294.7745,
+      "market_cap": 105644897771.497,
       "adv20": null
     },
     {
-      "symbol": "US.EQIX",
-      "sector": "REIT - Specialty",
-      "plate_id": "US.LIST2482",
-      "price": 1043.06,
-      "market_cap": 103250754973.08,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NOW",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 99.37,
-      "market_cap": 103137812290,
+      "symbol": "US.ENB",
+      "sector": "Oil & Gas Midstream",
+      "plate_id": "US.LIST2226",
+      "price": 47.35,
+      "market_cap": 105537850966.8,
       "adv20": null
     },
     {
       "symbol": "US.VLO",
       "sector": "Oil & Gas Refining & Marketing",
       "plate_id": "US.LIST2060",
-      "price": 369.73,
-      "market_cap": 103111929212,
+      "price": 370.36,
+      "market_cap": 103287626384,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EQIX",
+      "sector": "REIT - Specialty",
+      "plate_id": "US.LIST2482",
+      "price": 1039.8184,
+      "market_cap": 102929874441.451,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CM",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 112.26,
+      "market_cap": 102471003663.24,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NOW",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 98.34,
+      "market_cap": 102068757780,
       "adv20": null
     },
     {
       "symbol": "US.BNY",
       "sector": "Banks - Diversified",
       "plate_id": "US.LIST2481",
-      "price": 151.69,
-      "market_cap": 102071971948.1,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DUK",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 130.59,
-      "market_cap": 101822106505.23,
+      "price": 151.085,
+      "market_cap": 101664868361.65,
       "adv20": null
     },
     {
       "symbol": "US.PSX",
       "sector": "Oil & Gas Refining & Marketing",
       "plate_id": "US.LIST2060",
-      "price": 260.62,
-      "market_cap": 101660658984.44,
+      "price": 259.5,
+      "market_cap": 101223777939,
       "adv20": null
     },
     {
-      "symbol": "US.GSK",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 50.41,
-      "market_cap": 101045312082.31,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MRSH",
-      "sector": "Insurance Brokers",
-      "plate_id": "US.LIST2230",
-      "price": 209.88,
-      "market_cap": 99800946950.76,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ICE",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 178.29,
-      "market_cap": 99638866275.48,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SNOW",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 280.54,
-      "market_cap": 98974512000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.REGN",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 952.4,
-      "market_cap": 98523740911.6,
+      "symbol": "US.DUK",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 129.72,
+      "market_cap": 101143760286.84,
       "adv20": null
     },
     {
       "symbol": "US.CNQ",
       "sector": "Oil & Gas E&P",
       "plate_id": "US.LIST2058",
-      "price": 48.17,
-      "market_cap": 98032212100,
+      "price": 48.825,
+      "market_cap": 99365222250,
       "adv20": null
     },
     {
       "symbol": "US.PBR.A",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 15.18,
-      "market_cap": 97825481648.4,
+      "price": 15.41,
+      "market_cap": 99307685915.8,
       "adv20": null
     },
     {
-      "symbol": "US.CEG",
-      "sector": "Utilities - Independent Power Producers",
-      "plate_id": "US.LIST2462",
-      "price": 277.82,
-      "market_cap": 97683874581.28,
+      "symbol": "US.GSK",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 49.53,
+      "market_cap": 99281378842.23,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MRSH",
+      "sector": "Insurance Brokers",
+      "plate_id": "US.LIST2230",
+      "price": 208.59,
+      "market_cap": 99187533468.93,
       "adv20": null
     },
     {
       "symbol": "US.EQNR",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 41.05,
-      "market_cap": 97282147594.6,
+      "price": 41.74,
+      "market_cap": 98917340818.48,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SNOW",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 279.3825,
+      "market_cap": 98566146000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.REGN",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 952.47,
+      "market_cap": 98530982261.73,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ICE",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 176.19,
+      "market_cap": 98465263610.28,
       "adv20": null
     },
     {
       "symbol": "US.GD",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 359.69,
-      "market_cap": 97196765890.21,
+      "price": 359.23,
+      "market_cap": 97072462984.07,
       "adv20": null
     },
     {
       "symbol": "US.WM",
       "sector": "Waste Management",
       "plate_id": "US.LIST2219",
-      "price": 244.33,
-      "market_cap": 97154139026.28,
+      "price": 243.66,
+      "market_cap": 96887723632.56,
       "adv20": null
     },
     {
-      "symbol": "US.ELV",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 446.28,
-      "market_cap": 96421423035.48,
+      "symbol": "US.CEG",
+      "sector": "Utilities - Independent Power Producers",
+      "plate_id": "US.LIST2462",
+      "price": 275.015,
+      "market_cap": 96697612727.56,
       "adv20": null
     },
     {
       "symbol": "US.CSX",
       "sector": "Railroads",
       "plate_id": "US.LIST2102",
-      "price": 52.03,
-      "market_cap": 95912008866.3,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ADBE",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 246,
-      "market_cap": 95743200000,
+      "price": 51.9,
+      "market_cap": 95672367099,
       "adv20": null
     },
     {
       "symbol": "US.UPS",
       "sector": "Integrated Freight & Logistics",
       "plate_id": "US.LIST2500",
-      "price": 111.82,
-      "market_cap": 95211305177.04,
+      "price": 111.12,
+      "market_cap": 94615276616.64,
       "adv20": null
     },
     {
-      "symbol": "US.USB",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 60.43,
-      "market_cap": 94162559294.75,
+      "symbol": "US.ELV",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 436.515,
+      "market_cap": 94311637259.865,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ADBE",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 241.99,
+      "market_cap": 94182508000,
       "adv20": null
     },
     {
       "symbol": "US.MMM",
       "sector": "Conglomerates",
       "plate_id": "US.LIST2216",
-      "price": 181.68,
-      "market_cap": 93879429004.32,
+      "price": 180.505,
+      "market_cap": 93272271754.87,
       "adv20": null
     },
     {
-      "symbol": "US.ING",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 32.6,
-      "market_cap": 92704620000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BX",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 117.01,
-      "market_cap": 92518781875.39,
-      "adv20": null
-    },
-    {
-      "symbol": "US.INTU",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 345.56,
-      "market_cap": 92346072160,
+      "symbol": "US.USB",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 59.84,
+      "market_cap": 93243216088,
       "adv20": null
     },
     {
       "symbol": "US.GLW",
       "sector": "Electronic Components",
       "plate_id": "US.LIST2072",
-      "price": 106.17,
-      "market_cap": 91454955424.02,
+      "price": 107.945,
+      "market_cap": 92983942387.17,
       "adv20": null
     },
     {
-      "symbol": "US.PNC",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 229.61,
-      "market_cap": 91104198646.49,
+      "symbol": "US.BX",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 117.02,
+      "market_cap": 92526688787.78,
       "adv20": null
     },
     {
-      "symbol": "US.CMCSA",
-      "sector": "Telecom Services",
-      "plate_id": "US.LIST2088",
-      "price": 25.6,
-      "market_cap": 90905762176,
+      "symbol": "US.ING",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 32.5,
+      "market_cap": 92420250000,
       "adv20": null
     },
     {
       "symbol": "US.FTNT",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 123.27,
-      "market_cap": 90567669773.07,
+      "price": 124.67,
+      "market_cap": 91596263410.47,
       "adv20": null
     },
     {
-      "symbol": "US.BN",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 40.39,
-      "market_cap": 90164675105.89,
+      "symbol": "US.CMCSA",
+      "sector": "Telecom Services",
+      "plate_id": "US.LIST2088",
+      "price": 25.4552,
+      "market_cap": 90391576458.692,
       "adv20": null
     },
     {
-      "symbol": "US.MNST",
-      "sector": "Beverages - Non-Alcoholic",
-      "plate_id": "US.LIST2459",
-      "price": 45.8,
-      "market_cap": 89654046027.6,
+      "symbol": "US.INTU",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 338,
+      "market_cap": 90325768000,
       "adv20": null
     },
     {
-      "symbol": "US.TT",
-      "sector": "Building Products & Equipment",
-      "plate_id": "US.LIST2483",
-      "price": 407.99,
-      "market_cap": 89307108542.63,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CTAS",
-      "sector": "Specialty Business Services",
-      "plate_id": "US.LIST2474",
-      "price": 224.16,
-      "market_cap": 89008352846.88,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AMT",
-      "sector": "REIT - Specialty",
-      "plate_id": "US.LIST2482",
-      "price": 190.74,
-      "market_cap": 88877219555.52,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MSI",
-      "sector": "Communication Equipment",
-      "plate_id": "US.LIST2098",
-      "price": 534.17,
-      "market_cap": 88316430729.8,
+      "symbol": "US.PNC",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 227.5,
+      "market_cap": 90266997047.5,
       "adv20": null
     },
     {
       "symbol": "US.PWR",
       "sector": "Engineering & Construction",
       "plate_id": "US.LIST2033",
-      "price": 585.9,
-      "market_cap": 88281739255.5,
+      "price": 594.78,
+      "market_cap": 89619752303.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.BN",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 40.025,
+      "market_cap": 89349866826.275,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MNST",
+      "sector": "Beverages - Non-Alcoholic",
+      "plate_id": "US.LIST2459",
+      "price": 45.56,
+      "market_cap": 89184243166.32,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CTAS",
+      "sector": "Specialty Business Services",
+      "plate_id": "US.LIST2474",
+      "price": 224.2,
+      "market_cap": 89024235850.6,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TT",
+      "sector": "Building Products & Equipment",
+      "plate_id": "US.LIST2483",
+      "price": 406.59,
+      "market_cap": 89000655070.83,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AMT",
+      "sector": "REIT - Specialty",
+      "plate_id": "US.LIST2482",
+      "price": 189.95,
+      "market_cap": 88509111117.6,
       "adv20": null
     },
     {
       "symbol": "US.EMR",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 160.65,
-      "market_cap": 88132590000,
+      "price": 161.0775,
+      "market_cap": 88367116500,
       "adv20": null
     },
     {
-      "symbol": "US.MCO",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 506.28,
-      "market_cap": 87294864234.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MRNA",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 215.27,
-      "market_cap": 87102757288.25,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ECL",
-      "sector": "Specialty Chemicals",
-      "plate_id": "US.LIST2068",
-      "price": 308.41,
-      "market_cap": 86499069571.85,
+      "symbol": "US.MSI",
+      "sector": "Communication Equipment",
+      "plate_id": "US.LIST2098",
+      "price": 531.7675,
+      "market_cap": 87919215938.95,
       "adv20": null
     },
     {
       "symbol": "US.AEM",
       "sector": "Gold",
       "plate_id": "US.LIST2110",
-      "price": 170.81,
-      "market_cap": 86352394419.61,
+      "price": 171.885,
+      "market_cap": 86895856886.685,
       "adv20": null
     },
     {
-      "symbol": "US.MDLZ",
-      "sector": "Confectioners",
-      "plate_id": "US.LIST2473",
-      "price": 67.54,
-      "market_cap": 85494724117.66,
+      "symbol": "US.ECL",
+      "sector": "Specialty Chemicals",
+      "plate_id": "US.LIST2068",
+      "price": 306.665,
+      "market_cap": 86009653287.025,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MCO",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 498.13,
+      "market_cap": 85889607966.66,
       "adv20": null
     },
     {
       "symbol": "US.KKR",
       "sector": "Asset Management",
       "plate_id": "US.LIST2249",
-      "price": 95.47,
-      "market_cap": 85172561310.98,
+      "price": 95.9799,
+      "market_cap": 85627463259.366,
       "adv20": null
     },
     {
-      "symbol": "US.RCL",
-      "sector": "Travel Services",
-      "plate_id": "US.LIST2498",
-      "price": 317.82,
-      "market_cap": 85007609383.5,
+      "symbol": "US.MDLZ",
+      "sector": "Confectioners",
+      "plate_id": "US.LIST2473",
+      "price": 67.465,
+      "market_cap": 85399786239.235,
       "adv20": null
     },
     {
-      "symbol": "US.CDNS",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 309.43,
-      "market_cap": 84901093970,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NGG",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 84.28,
-      "market_cap": 84734535861.92,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SHW",
-      "sector": "Specialty Chemicals",
-      "plate_id": "US.LIST2068",
-      "price": 350.54,
-      "market_cap": 84686282758.88,
+      "symbol": "US.MRNA",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 210.545,
+      "market_cap": 85190923181.375,
       "adv20": null
     },
     {
       "symbol": "US.HWM",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 212.85,
-      "market_cap": 84642035296.5,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SNPS",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 441.33,
-      "market_cap": 84575000979.18,
+      "price": 214.11,
+      "market_cap": 85143087513.9,
       "adv20": null
     },
     {
       "symbol": "US.WMB",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 67.61,
-      "market_cap": 84526192106.76,
+      "price": 67.975,
+      "market_cap": 84982516025.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CDNS",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 309.055,
+      "market_cap": 84798201845,
+      "adv20": null
+    },
+    {
+      "symbol": "US.RCL",
+      "sector": "Travel Services",
+      "plate_id": "US.LIST2498",
+      "price": 316.15,
+      "market_cap": 84560932938.75,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SNPS",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 440.62,
+      "market_cap": 84438938960.52,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SHW",
+      "sector": "Specialty Chemicals",
+      "plate_id": "US.LIST2068",
+      "price": 349.085,
+      "market_cap": 84334772114.12,
       "adv20": null
     },
     {
       "symbol": "US.TRV",
       "sector": "Insurance - Property & Casualty",
       "plate_id": "US.LIST2484",
-      "price": 403.06,
-      "market_cap": 84068248367.32,
+      "price": 400.565,
+      "market_cap": 83547853687.43,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NGG",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 82.8454,
+      "market_cap": 83292198828.845,
       "adv20": null
     },
     {
       "symbol": "US.HLT",
       "sector": "Lodging",
       "plate_id": "US.LIST2263",
-      "price": 373.83,
-      "market_cap": 83178803029.65,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CP",
-      "sector": "Railroads",
-      "plate_id": "US.LIST2102",
-      "price": 94.59,
-      "market_cap": 82251182856.6,
+      "price": 373.885,
+      "market_cap": 83191040769.175,
       "adv20": null
     },
     {
       "symbol": "US.JCI",
       "sector": "Building Products & Equipment",
       "plate_id": "US.LIST2483",
-      "price": 136.88,
-      "market_cap": 82155339863.68,
+      "price": 137.265,
+      "market_cap": 82386416762.04,
       "adv20": null
     },
     {
-      "symbol": "US.BAM",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 50.89,
-      "market_cap": 81316021394.44,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ITW",
-      "sector": "Specialty Industrial Machinery",
-      "plate_id": "US.LIST2463",
-      "price": 284.64,
-      "market_cap": 80894688000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.EPD",
-      "sector": "Oil & Gas Midstream",
-      "plate_id": "US.LIST2226",
-      "price": 37.44,
-      "market_cap": 80743285883.52,
+      "symbol": "US.CP",
+      "sector": "Railroads",
+      "plate_id": "US.LIST2102",
+      "price": 93.91,
+      "market_cap": 81659885633.4,
       "adv20": null
     },
     {
       "symbol": "US.EOG",
       "sector": "Oil & Gas E&P",
       "plate_id": "US.LIST2058",
-      "price": 155.47,
-      "market_cap": 80608742305.28,
+      "price": 156.85,
+      "market_cap": 81324250534.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EPD",
+      "sector": "Oil & Gas Midstream",
+      "plate_id": "US.LIST2226",
+      "price": 37.475,
+      "market_cap": 80818767053.55,
       "adv20": null
     },
     {
       "symbol": "US.E",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 56.56,
-      "market_cap": 80411067163.84,
+      "price": 56.79,
+      "market_cap": 80738057005.56,
       "adv20": null
     },
     {
-      "symbol": "US.CL",
-      "sector": "Household & Personal Products",
-      "plate_id": "US.LIST2003",
-      "price": 100.99,
-      "market_cap": 80279022607.87,
+      "symbol": "US.BAM",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 50.49,
+      "market_cap": 80676870116.04,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ITW",
+      "sector": "Specialty Industrial Machinery",
+      "plate_id": "US.LIST2463",
+      "price": 283.835,
+      "market_cap": 80665907000,
       "adv20": null
     },
     {
       "symbol": "US.SU",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 67.96,
-      "market_cap": 79488028431.52,
+      "price": 68.83,
+      "market_cap": 80505606193.96,
       "adv20": null
     },
     {
       "symbol": "US.FCX",
       "sector": "Copper",
       "plate_id": "US.LIST2510",
-      "price": 55.19,
-      "market_cap": 79194119716.46,
+      "price": 55.61,
+      "market_cap": 79796792850.74,
       "adv20": null
     },
     {
-      "symbol": "US.CI",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 300.16,
-      "market_cap": 79092928709.76,
+      "symbol": "US.CL",
+      "sector": "Household & Personal Products",
+      "plate_id": "US.LIST2003",
+      "price": 100.19,
+      "market_cap": 79643086197.47,
       "adv20": null
     },
     {
       "symbol": "US.ITUB",
       "sector": "Banks - Regional",
       "plate_id": "US.LIST2456",
-      "price": 7.13,
-      "market_cap": 78587044681.26,
+      "price": 7.1801,
+      "market_cap": 79139248178.95,
       "adv20": null
     },
     {
-      "symbol": "US.RSG",
-      "sector": "Waste Management",
-      "plate_id": "US.LIST2219",
-      "price": 255.56,
-      "market_cap": 77853709720.68,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NTES",
-      "sector": "Electronic Gaming & Multimedia",
-      "plate_id": "US.LIST2253",
-      "price": 121.565,
-      "market_cap": 77574043084.325,
+      "symbol": "US.CI",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 295.26,
+      "market_cap": 77801766160.86,
       "adv20": null
     },
     {
       "symbol": "US.NOC",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 545.65,
-      "market_cap": 77517488422.85,
+      "price": 546.57,
+      "market_cap": 77648187752.73,
       "adv20": null
     },
     {
-      "symbol": "US.CNI",
-      "sector": "Railroads",
-      "plate_id": "US.LIST2102",
-      "price": 127.87,
-      "market_cap": 77246267000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FDX",
-      "sector": "Integrated Freight & Logistics",
-      "plate_id": "US.LIST2500",
-      "price": 327.65,
-      "market_cap": 76735418010.45,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SPG",
-      "sector": "REIT - Retail",
-      "plate_id": "US.LIST2141",
-      "price": 232.78,
-      "market_cap": 75951024963.64,
+      "symbol": "US.RSG",
+      "sector": "Waste Management",
+      "plate_id": "US.LIST2219",
+      "price": 254.245,
+      "market_cap": 77453108576.985,
       "adv20": null
     },
     {
       "symbol": "US.AMX",
       "sector": "Telecom Services",
       "plate_id": "US.LIST2088",
-      "price": 25.44,
-      "market_cap": 75940944000,
+      "price": 25.715,
+      "market_cap": 76761846500,
       "adv20": null
     },
     {
-      "symbol": "US.BCS",
-      "sector": "Banks - Diversified",
-      "plate_id": "US.LIST2481",
-      "price": 22.4,
-      "market_cap": 74364077827.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ORLY",
-      "sector": "Auto Parts",
-      "plate_id": "US.LIST2055",
-      "price": 92.7,
-      "market_cap": 74349917549.1,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MELI",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 1462.12,
-      "market_cap": 74124808140.24,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DASH",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 169.78,
-      "market_cap": 74020061477.18,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NSC",
+      "symbol": "US.CNI",
       "sector": "Railroads",
       "plate_id": "US.LIST2102",
-      "price": 329.27,
-      "market_cap": 73959536199.22,
+      "price": 126.69,
+      "market_cap": 76533429000,
       "adv20": null
     },
     {
-      "symbol": "US.SLB",
-      "sector": "Oil & Gas Equipment & Services",
-      "plate_id": "US.LIST2257",
-      "price": 50.08,
-      "market_cap": 73919563019.04,
+      "symbol": "US.NTES",
+      "sector": "Electronic Gaming & Multimedia",
+      "plate_id": "US.LIST2253",
+      "price": 119.81,
+      "market_cap": 76454128260.05,
       "adv20": null
     },
     {
-      "symbol": "US.ASX",
-      "sector": "Semiconductors",
-      "plate_id": "US.LIST2015",
-      "price": 32.8,
-      "market_cap": 73604716868.8,
+      "symbol": "US.FDX",
+      "sector": "Integrated Freight & Logistics",
+      "plate_id": "US.LIST2500",
+      "price": 326.345,
+      "market_cap": 76429787854.785,
       "adv20": null
     },
     {
-      "symbol": "US.AJG",
-      "sector": "Insurance Brokers",
-      "plate_id": "US.LIST2230",
-      "price": 287,
-      "market_cap": 73586800000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TGT",
-      "sector": "Discount Stores",
-      "plate_id": "US.LIST2240",
-      "price": 160.32,
-      "market_cap": 72832852715.52,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AON",
-      "sector": "Insurance Brokers",
-      "plate_id": "US.LIST2230",
-      "price": 343.12,
-      "market_cap": 72795370229.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.LYG",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 5.11,
-      "market_cap": 72743855553.81,
+      "symbol": "US.SPG",
+      "sector": "REIT - Retail",
+      "plate_id": "US.LIST2141",
+      "price": 230.885,
+      "market_cap": 75332727892.13,
       "adv20": null
     },
     {
       "symbol": "US.VRT",
       "sector": "Electrical Equipment & Parts",
       "plate_id": "US.LIST2493",
-      "price": 188.67,
-      "market_cap": 72649349630.07,
+      "price": 194.46,
+      "market_cap": 74878849467.66,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ORLY",
+      "sector": "Auto Parts",
+      "plate_id": "US.LIST2055",
+      "price": 93.14,
+      "market_cap": 74702818991.62,
+      "adv20": null
+    },
+    {
+      "symbol": "US.BCS",
+      "sector": "Banks - Diversified",
+      "plate_id": "US.LIST2481",
+      "price": 22.31,
+      "market_cap": 74065293585.93,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SLB",
+      "sector": "Oil & Gas Equipment & Services",
+      "plate_id": "US.LIST2257",
+      "price": 50.045,
+      "market_cap": 73867901982.585,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MELI",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 1456.14,
+      "market_cap": 73821641264.28,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NSC",
+      "sector": "Railroads",
+      "plate_id": "US.LIST2102",
+      "price": 327,
+      "market_cap": 73449656322,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DASH",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 167.75,
+      "market_cap": 73135029525.25,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AJG",
+      "sector": "Insurance Brokers",
+      "plate_id": "US.LIST2230",
+      "price": 284.7,
+      "market_cap": 72997080000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TGT",
+      "sector": "Discount Stores",
+      "plate_id": "US.LIST2240",
+      "price": 159.56,
+      "market_cap": 72487587196.16,
+      "adv20": null
+    },
+    {
+      "symbol": "US.LYG",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 5.09,
+      "market_cap": 72459143790.39,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AON",
+      "sector": "Insurance Brokers",
+      "plate_id": "US.LIST2230",
+      "price": 338.815,
+      "market_cap": 71882033586.44,
       "adv20": null
     },
     {
       "symbol": "US.MFC",
       "sector": "Insurance - Life",
       "plate_id": "US.LIST2512",
-      "price": 43.69,
-      "market_cap": 72174123574.62,
+      "price": 43.455,
+      "market_cap": 71785913022.09,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ASX",
+      "sector": "Semiconductors",
+      "plate_id": "US.LIST2015",
+      "price": 31.96,
+      "market_cap": 71719718022.16,
       "adv20": null
     },
     {
       "symbol": "US.ROST",
       "sector": "Apparel Retail",
       "plate_id": "US.LIST2494",
-      "price": 222.99,
-      "market_cap": 71234848998.9,
+      "price": 223.625,
+      "market_cap": 71437701723.75,
       "adv20": null
     },
     {
       "symbol": "US.RACE",
       "sector": "Auto Manufacturers",
       "plate_id": "US.LIST2468",
-      "price": 404.77,
-      "market_cap": 71003322942.82,
+      "price": 403.12,
+      "market_cap": 70713885773.92,
       "adv20": null
     },
     {
       "symbol": "US.APO",
       "sector": "Asset Management",
       "plate_id": "US.LIST2249",
-      "price": 119.98,
-      "market_cap": 70840101428.32,
+      "price": 119.66,
+      "market_cap": 70651163001.44,
       "adv20": null
     },
     {
       "symbol": "US.GM",
       "sector": "Auto Manufacturers",
       "plate_id": "US.LIST2468",
-      "price": 83.67,
-      "market_cap": 70579780222.41,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AEP",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 129.34,
-      "market_cap": 70429035522.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.RELX",
-      "sector": "Specialty Business Services",
-      "plate_id": "US.LIST2474",
-      "price": 40.44,
-      "market_cap": 70150924826.16,
-      "adv20": null
-    },
-    {
-      "symbol": "US.GWW",
-      "sector": "Industrial Distribution",
-      "plate_id": "US.LIST2245",
-      "price": 1495.78,
-      "market_cap": 70023666295.44,
+      "price": 83.7,
+      "market_cap": 70605086705.1,
       "adv20": null
     },
     {
       "symbol": "US.KMI",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 31.42,
-      "market_cap": 69994812495.18,
+      "price": 31.51,
+      "market_cap": 70195306865.79,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AEP",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 128.59,
+      "market_cap": 70020640774.7,
+      "adv20": null
+    },
+    {
+      "symbol": "US.GWW",
+      "sector": "Industrial Distribution",
+      "plate_id": "US.LIST2245",
+      "price": 1492.97,
+      "market_cap": 69892118539.56,
       "adv20": null
     },
     {
       "symbol": "US.APD",
       "sector": "Specialty Chemicals",
       "plate_id": "US.LIST2068",
-      "price": 313.9,
-      "market_cap": 69900987867,
+      "price": 311.98,
+      "market_cap": 69473431649.4,
       "adv20": null
     },
     {
       "symbol": "US.TAK",
       "sector": "Drug Manufacturers - Specialty & Generic",
       "plate_id": "US.LIST2513",
-      "price": 21.59,
-      "market_cap": 69183797377.62,
+      "price": 21.6,
+      "market_cap": 69215841748.8,
       "adv20": null
     },
     {
       "symbol": "US.HON",
       "sector": "Conglomerates",
       "plate_id": "US.LIST2216",
-      "price": 217.95,
-      "market_cap": 69168288998.1,
+      "price": 217.86,
+      "market_cap": 69139726731.48,
       "adv20": null
     },
     {
-      "symbol": "US.KMB",
-      "sector": "Household & Personal Products",
-      "plate_id": "US.LIST2003",
-      "price": 111.34,
-      "market_cap": 68326609460.76,
-      "adv20": null
-    },
-    {
-      "symbol": "US.COR",
-      "sector": "Medical Distribution",
-      "plate_id": "US.LIST2220",
-      "price": 356.94,
-      "market_cap": 68113848275.1,
-      "adv20": null
-    },
-    {
-      "symbol": "US.URI",
-      "sector": "Rental & Leasing Services",
-      "plate_id": "US.LIST2273",
-      "price": 1094.69,
-      "market_cap": 67779469717.72,
+      "symbol": "US.RELX",
+      "sector": "Specialty Business Services",
+      "plate_id": "US.LIST2474",
+      "price": 39.8,
+      "market_cap": 69040722257.2,
       "adv20": null
     },
     {
       "symbol": "US.DLR",
       "sector": "REIT - Specialty",
       "plate_id": "US.LIST2482",
-      "price": 178.77,
-      "market_cap": 67633318282.68,
+      "price": 179.49,
+      "market_cap": 67905712919.16,
       "adv20": null
     },
     {
-      "symbol": "US.ALL",
-      "sector": "Insurance - Property & Casualty",
-      "plate_id": "US.LIST2484",
-      "price": 270.43,
-      "market_cap": 66917767203.28,
+      "symbol": "US.URI",
+      "sector": "Rental & Leasing Services",
+      "plate_id": "US.LIST2273",
+      "price": 1095.125,
+      "market_cap": 67806403433.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.COR",
+      "sector": "Medical Distribution",
+      "plate_id": "US.LIST2220",
+      "price": 354.09,
+      "market_cap": 67569990854.85,
+      "adv20": null
+    },
+    {
+      "symbol": "US.KMB",
+      "sector": "Household & Personal Products",
+      "plate_id": "US.LIST2003",
+      "price": 110.04,
+      "market_cap": 67528831552.56,
       "adv20": null
     },
     {
       "symbol": "US.TRP",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 64.15,
-      "market_cap": 66829346378.4,
+      "price": 64.3,
+      "market_cap": 66985611412.8,
       "adv20": null
     },
     {
-      "symbol": "US.DB",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 35.84,
-      "market_cap": 66450944000,
+      "symbol": "US.ALL",
+      "sector": "Insurance - Property & Casualty",
+      "plate_id": "US.LIST2484",
+      "price": 270.04,
+      "market_cap": 66821261899.84,
       "adv20": null
     },
     {
       "symbol": "US.ET",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 19.14,
-      "market_cap": 65922986878.32,
+      "price": 19.27,
+      "market_cap": 66370739662.76,
       "adv20": null
     },
     {
       "symbol": "US.TDG",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 1203.21,
-      "market_cap": 65683036573.56,
+      "price": 1203.82,
+      "market_cap": 65716336373.52,
       "adv20": null
     },
     {
       "symbol": "US.CAH",
       "sector": "Medical Distribution",
       "plate_id": "US.LIST2220",
-      "price": 283.85,
-      "market_cap": 65608139521.75,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HOOD",
-      "sector": "Capital Markets",
-      "plate_id": "US.LIST2260",
-      "price": 72.06,
-      "market_cap": 64889401420.62,
+      "price": 282.6,
+      "market_cap": 65319218703,
       "adv20": null
     },
     {
       "symbol": "US.MPWR",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 1314,
-      "market_cap": 64081152000,
+      "price": 1327.035,
+      "market_cap": 64716842880,
       "adv20": null
     },
     {
       "symbol": "US.NXPI",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 254.19,
-      "market_cap": 64069349019.72,
+      "price": 255.885,
+      "market_cap": 64496578834.38,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HOOD",
+      "sector": "Capital Markets",
+      "plate_id": "US.LIST2260",
+      "price": 71.275,
+      "market_cap": 64182515768.175,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DB",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 34.535,
+      "market_cap": 64031343500,
       "adv20": null
     },
     {
       "symbol": "US.MET",
       "sector": "Insurance - Life",
       "plate_id": "US.LIST2512",
-      "price": 101.45,
-      "market_cap": 63755455407.35,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AFL",
-      "sector": "Insurance - Life",
-      "plate_id": "US.LIST2512",
-      "price": 128.08,
-      "market_cap": 63349272244.8,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BSX",
-      "sector": "Medical Devices",
-      "plate_id": "US.LIST2280",
-      "price": 43.69,
-      "market_cap": 63327485069.18,
+      "price": 100.91,
+      "market_cap": 63416096650.13,
       "adv20": null
     },
     {
       "symbol": "US.FAST",
       "sector": "Industrial Distribution",
       "plate_id": "US.LIST2245",
-      "price": 55.11,
-      "market_cap": 63227785003.68,
+      "price": 55.14,
+      "market_cap": 63262204048.32,
       "adv20": null
     },
     {
       "symbol": "US.TRGP",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 292.12,
-      "market_cap": 62675517693.32,
+      "price": 294.8,
+      "market_cap": 63250522442.8,
       "adv20": null
     },
     {
-      "symbol": "US.DDOG",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 172.86,
-      "market_cap": 62409814328.7,
+      "symbol": "US.AFL",
+      "sector": "Insurance - Life",
+      "plate_id": "US.LIST2512",
+      "price": 127.55,
+      "market_cap": 63087130503,
       "adv20": null
     },
     {
-      "symbol": "US.PSA",
-      "sector": "REIT - Industrial",
-      "plate_id": "US.LIST2466",
-      "price": 333.71,
-      "market_cap": 62351527365.79,
+      "symbol": "US.BSX",
+      "sector": "Medical Devices",
+      "plate_id": "US.LIST2280",
+      "price": 43.3676,
+      "market_cap": 62860174902.407,
       "adv20": null
     },
     {
       "symbol": "US.LNG",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 305.2,
-      "market_cap": 62323034552.8,
+      "price": 307.385,
+      "market_cap": 62769220104.89,
       "adv20": null
     },
     {
       "symbol": "US.HPE",
       "sector": "Communication Equipment",
       "plate_id": "US.LIST2098",
-      "price": 46.57,
-      "market_cap": 61820034758.03,
+      "price": 47.1168,
+      "market_cap": 62545892499.187,
       "adv20": null
     },
     {
-      "symbol": "US.EW",
-      "sector": "Medical Devices",
-      "plate_id": "US.LIST2280",
-      "price": 107.11,
-      "market_cap": 61588250000,
+      "symbol": "US.DDOG",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 172.46,
+      "market_cap": 62265397310.7,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PSA",
+      "sector": "REIT - Industrial",
+      "plate_id": "US.LIST2466",
+      "price": 330.835,
+      "market_cap": 61814352449.915,
       "adv20": null
     },
     {
       "symbol": "US.CRH",
       "sector": "Building Materials",
       "plate_id": "US.LIST2034",
-      "price": 92.37,
-      "market_cap": 61447364469.87,
+      "price": 92.55,
+      "market_cap": 61567106005.05,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EW",
+      "sector": "Medical Devices",
+      "plate_id": "US.LIST2280",
+      "price": 107.01,
+      "market_cap": 61530750000,
       "adv20": null
     },
     {
       "symbol": "US.NU",
       "sector": "Banks - Regional",
       "plate_id": "US.LIST2456",
-      "price": 12.68,
-      "market_cap": 61352615114.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TEL",
-      "sector": "Electronic Components",
-      "plate_id": "US.LIST2072",
-      "price": 213.45,
-      "market_cap": 61195068454.65,
+      "price": 12.69,
+      "market_cap": 61401000457.35,
       "adv20": null
     },
     {
       "symbol": "US.NWG",
       "sector": "Banks - Regional",
       "plate_id": "US.LIST2456",
-      "price": 15.51,
-      "market_cap": 61188658721.19,
+      "price": 15.55,
+      "market_cap": 61346463127.95,
       "adv20": null
     },
     {
-      "symbol": "US.NDAQ",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 108.52,
-      "market_cap": 60224557738.52,
+      "symbol": "US.TEL",
+      "sector": "Electronic Components",
+      "plate_id": "US.LIST2072",
+      "price": 212.88,
+      "market_cap": 61031652249.36,
       "adv20": null
     },
     {
       "symbol": "US.B",
       "sector": "Gold",
       "plate_id": "US.LIST2110",
-      "price": 36.49,
-      "market_cap": 60058322449.31,
+      "price": 36.67,
+      "market_cap": 60354581644.73,
       "adv20": null
     },
     {
-      "symbol": "US.ARGX",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 950.95,
-      "market_cap": 59801512070.3,
-      "adv20": null
-    },
-    {
-      "symbol": "US.D",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 67.8,
-      "market_cap": 59634580088.4,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TFC",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 49.58,
-      "market_cap": 59421055466.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CMI",
-      "sector": "Specialty Industrial Machinery",
-      "plate_id": "US.LIST2463",
-      "price": 432.72,
-      "market_cap": 59316344560.8,
-      "adv20": null
-    },
-    {
-      "symbol": "US.BDX",
-      "sector": "Medical Instruments & Supplies",
-      "plate_id": "US.LIST2014",
-      "price": 216.47,
-      "market_cap": 58963484224.47,
+      "symbol": "US.NDAQ",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 107.97,
+      "market_cap": 59919328225.47,
       "adv20": null
     },
     {
       "symbol": "US.IMO",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 124.55,
-      "market_cap": 58789069316.35,
+      "price": 126.36,
+      "market_cap": 59643410668.92,
       "adv20": null
     },
     {
-      "symbol": "US.MPLX",
-      "sector": "Oil & Gas Midstream",
-      "plate_id": "US.LIST2226",
-      "price": 57.29,
-      "market_cap": 58036319064.31,
+      "symbol": "US.CMI",
+      "sector": "Specialty Industrial Machinery",
+      "plate_id": "US.LIST2463",
+      "price": 434.6,
+      "market_cap": 59574050994,
       "adv20": null
     },
     {
-      "symbol": "US.WPM",
-      "sector": "Gold",
-      "plate_id": "US.LIST2110",
-      "price": 126.68,
-      "market_cap": 57536659099.64,
+      "symbol": "US.ARGX",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 944.615,
+      "market_cap": 59403128791.51,
       "adv20": null
     },
     {
-      "symbol": "US.OXY",
-      "sector": "Oil & Gas E&P",
-      "plate_id": "US.LIST2058",
-      "price": 57.36,
-      "market_cap": 57353962573.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DAL",
-      "sector": "Airlines",
-      "plate_id": "US.LIST2090",
-      "price": 86.6,
-      "market_cap": 56975212108,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DEO",
-      "sector": "Beverages - Wineries & Distilleries",
-      "plate_id": "US.LIST2464",
-      "price": 102.16,
-      "market_cap": 56892692937.44,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NUE",
-      "sector": "Steel",
-      "plate_id": "US.LIST2101",
-      "price": 252.67,
-      "market_cap": 56836645202.59,
+      "symbol": "US.D",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 67.15,
+      "market_cap": 59062862137.7,
       "adv20": null
     },
     {
       "symbol": "US.NKE",
       "sector": "Footwear & Accessories",
       "plate_id": "US.LIST2106",
-      "price": 38.26,
-      "market_cap": 56827915797.54,
+      "price": 39.76,
+      "market_cap": 59055879041.04,
       "adv20": null
     },
     {
-      "symbol": "US.O",
-      "sector": "REIT - Retail",
-      "plate_id": "US.LIST2141",
-      "price": 58.55,
-      "market_cap": 55680877160.4,
+      "symbol": "US.TFC",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 49.045,
+      "market_cap": 58779864166.54,
       "adv20": null
     },
     {
-      "symbol": "US.PCAR",
-      "sector": "Farm & Heavy Construction Machinery",
-      "plate_id": "US.LIST2471",
-      "price": 105.53,
-      "market_cap": 55562107369.37,
+      "symbol": "US.BDX",
+      "sector": "Medical Instruments & Supplies",
+      "plate_id": "US.LIST2014",
+      "price": 215.705,
+      "market_cap": 58755108627.705,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MPLX",
+      "sector": "Oil & Gas Midstream",
+      "plate_id": "US.LIST2226",
+      "price": 57.79,
+      "market_cap": 58542832583.81,
+      "adv20": null
+    },
+    {
+      "symbol": "US.OXY",
+      "sector": "Oil & Gas E&P",
+      "plate_id": "US.LIST2058",
+      "price": 57.89,
+      "market_cap": 57883906788.05,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NUE",
+      "sector": "Steel",
+      "plate_id": "US.LIST2101",
+      "price": 256.175,
+      "market_cap": 57625074542.975,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WPM",
+      "sector": "Gold",
+      "plate_id": "US.LIST2110",
+      "price": 126.765,
+      "market_cap": 57575265162.345,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DAL",
+      "sector": "Airlines",
+      "plate_id": "US.LIST2090",
+      "price": 85.745,
+      "market_cap": 56412697023.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DEO",
+      "sector": "Beverages - Wineries & Distilleries",
+      "plate_id": "US.LIST2464",
+      "price": 101.04,
+      "market_cap": 56268967251.36,
       "adv20": null
     },
     {
       "symbol": "US.OKE",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 88.08,
-      "market_cap": 55530074490.96,
+      "price": 88.71,
+      "market_cap": 55927258266.27,
       "adv20": null
     },
     {
-      "symbol": "US.ADSK",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 265.53,
-      "market_cap": 55495770000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HUM",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 461.25,
-      "market_cap": 55397624062.5,
+      "symbol": "US.PCAR",
+      "sector": "Farm & Heavy Construction Machinery",
+      "plate_id": "US.LIST2471",
+      "price": 105.07,
+      "market_cap": 55319914918.03,
       "adv20": null
     },
     {
       "symbol": "US.IDXX",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 700.65,
-      "market_cap": 55201596572.25,
+      "price": 701.14,
+      "market_cap": 55240201842.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.O",
+      "sector": "REIT - Retail",
+      "plate_id": "US.LIST2141",
+      "price": 58.05,
+      "market_cap": 55205378636.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ADSK",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 262.07,
+      "market_cap": 54772630000,
       "adv20": null
     },
     {
       "symbol": "US.AME",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 235.75,
-      "market_cap": 54061718028.5,
+      "price": 237.045,
+      "market_cap": 54358684835.91,
       "adv20": null
     },
     {
       "symbol": "US.GRMN",
       "sector": "Scientific & Technical Instruments",
       "plate_id": "US.LIST2275",
-      "price": 279.67,
-      "market_cap": 53891093991.66,
+      "price": 279.77,
+      "market_cap": 53910363521.46,
       "adv20": null
     },
     {
-      "symbol": "US.EBAY",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 120.89,
-      "market_cap": 53070710000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ETR",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 110.22,
-      "market_cap": 52666105276.62,
+      "symbol": "US.HUM",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 443.13,
+      "market_cap": 53221353172.5,
       "adv20": null
     },
     {
       "symbol": "US.AZO",
       "sector": "Auto Parts",
       "plate_id": "US.LIST2055",
-      "price": 3269.78,
-      "market_cap": 52624954314.98,
+      "price": 3259.5,
+      "market_cap": 52459504489.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EBAY",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 119.465,
+      "market_cap": 52445135000,
       "adv20": null
     },
     {
       "symbol": "US.BE",
       "sector": "Electrical Equipment & Parts",
       "plate_id": "US.LIST2493",
-      "price": 177.28,
-      "market_cap": 52414017825.92,
+      "price": 177.11,
+      "market_cap": 52363756188.79,
       "adv20": null
     },
     {
-      "symbol": "US.CCEP",
-      "sector": "Beverages - Non-Alcoholic",
-      "plate_id": "US.LIST2459",
-      "price": 119.19,
-      "market_cap": 52284500897.16,
+      "symbol": "US.ETR",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 109.335,
+      "market_cap": 52243228274.535,
       "adv20": null
     },
     {
       "symbol": "US.XEL",
       "sector": "Utilities - Regulated Electric",
       "plate_id": "US.LIST2472",
-      "price": 81.21,
-      "market_cap": 52126623922.08,
+      "price": 81.045,
+      "market_cap": 52020714638.16,
       "adv20": null
     },
     {
-      "symbol": "US.HONA",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 163.36,
-      "market_cap": 51790320728.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SRE",
-      "sector": "Utilities - Diversified",
-      "plate_id": "US.LIST2488",
-      "price": 78.53,
-      "market_cap": 51368011481.23,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CVNA",
-      "sector": "Auto & Truck Dealerships",
-      "plate_id": "US.LIST2256",
-      "price": 70.74,
-      "market_cap": 51124770321.3,
+      "symbol": "US.CCEP",
+      "sector": "Beverages - Non-Alcoholic",
+      "plate_id": "US.LIST2459",
+      "price": 118.44,
+      "market_cap": 51955502024.16,
       "adv20": null
     },
     {
       "symbol": "US.CVE",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 28.23,
-      "market_cap": 51020705113.17,
+      "price": 28.67,
+      "market_cap": 51815926871.93,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HONA",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 163.315,
+      "market_cap": 51776054296.34,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CVNA",
+      "sector": "Auto & Truck Dealerships",
+      "plate_id": "US.LIST2256",
+      "price": 71.07,
+      "market_cap": 51363265857.15,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SRE",
+      "sector": "Utilities - Diversified",
+      "plate_id": "US.LIST2488",
+      "price": 78.2839,
+      "market_cap": 51207032649.884,
       "adv20": null
     },
     {
       "symbol": "US.DVN",
       "sector": "Oil & Gas E&P",
       "plate_id": "US.LIST2058",
-      "price": 44.27,
-      "market_cap": 50455152503.7,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VMRK",
-      "sector": "REIT - Residential",
-      "plate_id": "US.LIST2140",
-      "price": 64.75,
-      "market_cap": 50168205788.75,
-      "adv20": null
-    },
-    {
-      "symbol": "US.XYZ",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 82.96,
-      "market_cap": 50151145120,
-      "adv20": null
-    },
-    {
-      "symbol": "US.INFY",
-      "sector": "Information Technology Services",
-      "plate_id": "US.LIST2252",
-      "price": 12.31,
-      "market_cap": 49860135465.91,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TEVA",
-      "sector": "Drug Manufacturers - Specialty & Generic",
-      "plate_id": "US.LIST2513",
-      "price": 42.57,
-      "market_cap": 49671816194.88,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FANG",
-      "sector": "Oil & Gas E&P",
-      "plate_id": "US.LIST2058",
-      "price": 177.41,
-      "market_cap": 49527166671.81,
+      "price": 44.86,
+      "market_cap": 51127583946.6,
       "adv20": null
     },
     {
       "symbol": "US.LITE",
       "sector": "Communication Equipment",
       "plate_id": "US.LIST2098",
-      "price": 546,
-      "market_cap": 49522200000,
+      "price": 563.05,
+      "market_cap": 51068635000,
       "adv20": null
     },
     {
-      "symbol": "US.WCN",
-      "sector": "Waste Management",
-      "plate_id": "US.LIST2219",
-      "price": 197.3,
-      "market_cap": 49359630687.9,
+      "symbol": "US.FANG",
+      "sector": "Oil & Gas E&P",
+      "plate_id": "US.LIST2058",
+      "price": 179.745,
+      "market_cap": 50179023580.545,
       "adv20": null
     },
     {
-      "symbol": "US.FERG",
-      "sector": "Industrial Distribution",
-      "plate_id": "US.LIST2245",
-      "price": 253.2,
-      "market_cap": 49031826026.4,
+      "symbol": "US.XYZ",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 82.68,
+      "market_cap": 49981878960,
       "adv20": null
     },
     {
-      "symbol": "US.WAB",
-      "sector": "Railroads",
-      "plate_id": "US.LIST2102",
-      "price": 291.74,
-      "market_cap": 48954667508.16,
+      "symbol": "US.VMRK",
+      "sector": "REIT - Residential",
+      "plate_id": "US.LIST2140",
+      "price": 64.28,
+      "market_cap": 49804050472.6,
       "adv20": null
     },
     {
-      "symbol": "US.PYPL",
-      "sector": "Credit Services",
-      "plate_id": "US.LIST2261",
-      "price": 58.83,
-      "market_cap": 48867627671.34,
-      "adv20": null
-    },
-    {
-      "symbol": "US.A",
-      "sector": "Diagnostics & Research",
-      "plate_id": "US.LIST2011",
-      "price": 172.92,
-      "market_cap": 48751137433.68,
-      "adv20": null
-    },
-    {
-      "symbol": "US.LHX",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 261.75,
-      "market_cap": 48738041862.75,
+      "symbol": "US.TEVA",
+      "sector": "Drug Manufacturers - Specialty & Generic",
+      "plate_id": "US.LIST2513",
+      "price": 42.32,
+      "market_cap": 49380109498.88,
       "adv20": null
     },
     {
       "symbol": "US.KEYS",
       "sector": "Scientific & Technical Instruments",
       "plate_id": "US.LIST2275",
-      "price": 285.63,
-      "market_cap": 48627006514.35,
+      "price": 289.67,
+      "market_cap": 49314795284.15,
       "adv20": null
     },
     {
-      "symbol": "US.FITB",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 53.63,
-      "market_cap": 48462522376.95,
+      "symbol": "US.A",
+      "sector": "Diagnostics & Research",
+      "plate_id": "US.LIST2011",
+      "price": 174.36,
+      "market_cap": 49157114983.44,
+      "adv20": null
+    },
+    {
+      "symbol": "US.INFY",
+      "sector": "Information Technology Services",
+      "plate_id": "US.LIST2252",
+      "price": 12.12,
+      "market_cap": 49090563919.32,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WAB",
+      "sector": "Railroads",
+      "plate_id": "US.LIST2102",
+      "price": 291.965,
+      "market_cap": 48992423044.56,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WCN",
+      "sector": "Waste Management",
+      "plate_id": "US.LIST2219",
+      "price": 195.605,
+      "market_cap": 48935583176.415,
+      "adv20": null
+    },
+    {
+      "symbol": "US.LHX",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 262.5,
+      "market_cap": 48877692412.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.FERG",
+      "sector": "Industrial Distribution",
+      "plate_id": "US.LIST2245",
+      "price": 252.38,
+      "market_cap": 48873034172.76,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PYPL",
+      "sector": "Credit Services",
+      "plate_id": "US.LIST2261",
+      "price": 58.57,
+      "market_cap": 48651656513.86,
       "adv20": null
     },
     {
       "symbol": "US.VEEV",
       "sector": "Health Information Services",
       "plate_id": "US.LIST2262",
-      "price": 299.28,
-      "market_cap": 48456080628,
+      "price": 300.03,
+      "market_cap": 48577512265.5,
       "adv20": null
     },
     {
       "symbol": "US.KDP",
       "sector": "Beverages - Non-Alcoholic",
       "plate_id": "US.LIST2459",
-      "price": 35.58,
-      "market_cap": 48422542293,
+      "price": 35.645,
+      "market_cap": 48511003935.75,
       "adv20": null
     },
     {
-      "symbol": "US.EXC",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 46.46,
-      "market_cap": 48081300031.56,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VYLR",
-      "sector": "Shell Companies",
-      "plate_id": "US.LIST2504",
-      "price": 71.8,
-      "market_cap": 47912357554,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ROP",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 483.72,
-      "market_cap": 47905901435.88,
+      "symbol": "US.FITB",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 53.15,
+      "market_cap": 48028772409.75,
       "adv20": null
     },
     {
       "symbol": "US.BKR",
       "sector": "Oil & Gas Equipment & Services",
       "plate_id": "US.LIST2257",
-      "price": 47.94,
-      "market_cap": 47608181995.62,
+      "price": 48.325,
+      "market_cap": 47990517207.725,
       "adv20": null
     },
     {
-      "symbol": "US.MSCI",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 664.49,
-      "market_cap": 47511035000,
+      "symbol": "US.EXC",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 46.19,
+      "market_cap": 47801877926.34,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VYLR",
+      "sector": "Shell Companies",
+      "plate_id": "US.LIST2504",
+      "price": 71.485,
+      "market_cap": 47702157099.55,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ROP",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 480.225,
+      "market_cap": 47559769116.525,
       "adv20": null
     },
     {
       "symbol": "US.HEI",
       "sector": "Aerospace & Defense",
       "plate_id": "US.LIST2089",
-      "price": 337.27,
-      "market_cap": 47135979984.35,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VTR",
-      "sector": "REIT - Healthcare Facilities",
-      "plate_id": "US.LIST2503",
-      "price": 88.88,
-      "market_cap": 47001521600,
+      "price": 337.78,
+      "market_cap": 47207256260.9,
       "adv20": null
     },
     {
       "symbol": "US.ONC",
       "sector": "Biotechnology",
       "plate_id": "US.LIST2069",
-      "price": 411.29,
-      "market_cap": 46980044031.91,
+      "price": 410.355,
+      "market_cap": 46873242648.045,
       "adv20": null
     },
     {
-      "symbol": "US.TRI",
-      "sector": "Specialty Business Services",
-      "plate_id": "US.LIST2474",
-      "price": 108.29,
-      "market_cap": 46939260490.85,
-      "adv20": null
-    },
-    {
-      "symbol": "US.WDAY",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 194.06,
-      "market_cap": 46768460000,
+      "symbol": "US.MSCI",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 655.41,
+      "market_cap": 46861815000,
       "adv20": null
     },
     {
       "symbol": "US.FNV",
       "sector": "Gold",
       "plate_id": "US.LIST2110",
-      "price": 240.19,
-      "market_cap": 46336366499.11,
+      "price": 242.26,
+      "market_cap": 46735701519.94,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VTR",
+      "sector": "REIT - Healthcare Facilities",
+      "plate_id": "US.LIST2503",
+      "price": 87.93,
+      "market_cap": 46499142600,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TRI",
+      "sector": "Specialty Business Services",
+      "plate_id": "US.LIST2474",
+      "price": 106.75,
+      "market_cap": 46271733838.75,
       "adv20": null
     },
     {
       "symbol": "US.STT",
       "sector": "Asset Management",
       "plate_id": "US.LIST2249",
-      "price": 170.03,
-      "market_cap": 46261429651.29,
+      "price": 170,
+      "market_cap": 46253267310,
       "adv20": null
     },
     {
       "symbol": "US.F",
       "sector": "Auto Manufacturers",
       "plate_id": "US.LIST2468",
-      "price": 11.57,
-      "market_cap": 46201526081.62,
+      "price": 11.54,
+      "market_cap": 46081729557.64,
       "adv20": null
     },
     {
       "symbol": "US.MT",
       "sector": "Steel",
       "plate_id": "US.LIST2101",
-      "price": 60.57,
-      "market_cap": 45544703434.56,
+      "price": 60.77,
+      "market_cap": 45695090436.16,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WDAY",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 189.09,
+      "market_cap": 45570690000,
       "adv20": null
     },
     {
       "symbol": "US.CMG",
       "sector": "Restaurants",
       "plate_id": "US.LIST2225",
-      "price": 35.94,
-      "market_cap": 45463201500,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ED",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 121.88,
-      "market_cap": 45233782668.8,
+      "price": 35.97,
+      "market_cap": 45501150750,
       "adv20": null
     },
     {
       "symbol": "US.FMX",
       "sector": "Beverages - Brewers",
       "plate_id": "US.LIST2427",
-      "price": 131.3,
-      "market_cap": 44809176543.3,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AMP",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 514.06,
-      "market_cap": 44626817814.14,
-      "adv20": null
-    },
-    {
-      "symbol": "US.WAT",
-      "sector": "Diagnostics & Research",
-      "plate_id": "US.LIST2011",
-      "price": 453.42,
-      "market_cap": 44564672168.28,
+      "price": 132.005,
+      "market_cap": 45049774178.205,
       "adv20": null
     },
     {
       "symbol": "US.VALE",
       "sector": "Other Industrial Metals & Mining",
       "plate_id": "US.LIST2501",
-      "price": 10.46,
-      "market_cap": 44515278710.18,
+      "price": 10.51,
+      "market_cap": 44728066849.33,
       "adv20": null
     },
     {
-      "symbol": "US.HMC",
-      "sector": "Auto Manufacturers",
-      "plate_id": "US.LIST2468",
-      "price": 34.3,
-      "market_cap": 44510161090.5,
+      "symbol": "US.ED",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 120.215,
+      "market_cap": 44615844958.4,
       "adv20": null
     },
     {
-      "symbol": "US.FER",
-      "sector": "Engineering & Construction",
-      "plate_id": "US.LIST2033",
-      "price": 61.76,
-      "market_cap": 44358635492.8,
+      "symbol": "US.WAT",
+      "sector": "Diagnostics & Research",
+      "plate_id": "US.LIST2011",
+      "price": 453.01,
+      "market_cap": 44524375058.34,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AMP",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 512.4,
+      "market_cap": 44482709115.6,
       "adv20": null
     },
     {
       "symbol": "US.VST",
       "sector": "Utilities - Independent Power Producers",
       "plate_id": "US.LIST2462",
-      "price": 130.16,
-      "market_cap": 44175611939.28,
+      "price": 130.96,
+      "market_cap": 44447127685.68,
       "adv20": null
     },
     {
-      "symbol": "US.SE",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 71.63,
-      "market_cap": 43872266310.86,
+      "symbol": "US.FER",
+      "sector": "Engineering & Construction",
+      "plate_id": "US.LIST2033",
+      "price": 61.035,
+      "market_cap": 43837909930.425,
       "adv20": null
     },
     {
-      "symbol": "US.IQV",
-      "sector": "Diagnostics & Research",
-      "plate_id": "US.LIST2011",
-      "price": 264.73,
-      "market_cap": 43627504000,
+      "symbol": "US.HMC",
+      "sector": "Auto Manufacturers",
+      "plate_id": "US.LIST2468",
+      "price": 33.78,
+      "market_cap": 43835371476.3,
       "adv20": null
     },
     {
       "symbol": "US.NOK",
       "sector": "Communication Equipment",
       "plate_id": "US.LIST2098",
-      "price": 7.69,
-      "market_cap": 43517217840,
+      "price": 7.7437,
+      "market_cap": 43821102703.2,
       "adv20": null
     },
     {
-      "symbol": "US.YUM",
-      "sector": "Restaurants",
-      "plate_id": "US.LIST2225",
-      "price": 162.22,
-      "market_cap": 43516919338.54,
+      "symbol": "US.IQV",
+      "sector": "Diagnostics & Research",
+      "plate_id": "US.LIST2011",
+      "price": 263.99,
+      "market_cap": 43505552000,
       "adv20": null
     },
     {
       "symbol": "US.MSTR",
       "sector": "Software - Application",
       "plate_id": "US.LIST2470",
-      "price": 103.03,
-      "market_cap": 43515195159.21,
+      "price": 102.645,
+      "market_cap": 43352588635.515,
       "adv20": null
     },
     {
-      "symbol": "US.AIG",
-      "sector": "Insurance - Diversified",
-      "plate_id": "US.LIST2429",
-      "price": 82.75,
-      "market_cap": 42900817154.5,
+      "symbol": "US.SE",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 70.645,
+      "market_cap": 43268969056.69,
+      "adv20": null
+    },
+    {
+      "symbol": "US.YUM",
+      "sector": "Restaurants",
+      "plate_id": "US.LIST2225",
+      "price": 161.275,
+      "market_cap": 43263414907.675,
       "adv20": null
     },
     {
       "symbol": "US.AU",
       "sector": "Gold",
       "plate_id": "US.LIST2110",
-      "price": 84.37,
-      "market_cap": 42681329473.64,
+      "price": 84.935,
+      "market_cap": 42967153239.82,
       "adv20": null
     },
     {
-      "symbol": "US.CARR",
-      "sector": "Building Products & Equipment",
-      "plate_id": "US.LIST2483",
-      "price": 51.67,
-      "market_cap": 42274337844.02,
+      "symbol": "US.AIG",
+      "sector": "Insurance - Diversified",
+      "plate_id": "US.LIST2429",
+      "price": 82.36,
+      "market_cap": 42698625992.08,
       "adv20": null
     },
     {
       "symbol": "US.ROK",
       "sector": "Specialty Industrial Machinery",
       "plate_id": "US.LIST2463",
-      "price": 384.9,
-      "market_cap": 42246113237.7,
+      "price": 388.495,
+      "market_cap": 42640695667.135,
+      "adv20": null
+    },
+    {
+      "symbol": "US.NTRA",
+      "sector": "Diagnostics & Research",
+      "plate_id": "US.LIST2011",
+      "price": 293.83,
+      "market_cap": 42606678405.43,
       "adv20": null
     },
     {
@@ -2918,35 +2918,35 @@
       "adv20": null
     },
     {
-      "symbol": "US.KR",
-      "sector": "Grocery Stores",
-      "plate_id": "US.LIST2095",
-      "price": 70.67,
-      "market_cap": 42119320000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PAYX",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 117.77,
-      "market_cap": 41923820305.21,
-      "adv20": null
-    },
-    {
       "symbol": "US.LYV",
       "sector": "Entertainment",
       "plate_id": "US.LIST2491",
-      "price": 177.68,
-      "market_cap": 41878561760.24,
+      "price": 178.86,
+      "market_cap": 42156683680.98,
       "adv20": null
     },
     {
-      "symbol": "US.NTRA",
-      "sector": "Diagnostics & Research",
-      "plate_id": "US.LIST2011",
-      "price": 288.48,
-      "market_cap": 41830904218.08,
+      "symbol": "US.CARR",
+      "sector": "Building Products & Equipment",
+      "plate_id": "US.LIST2483",
+      "price": 51.48,
+      "market_cap": 42118887404.88,
+      "adv20": null
+    },
+    {
+      "symbol": "US.KR",
+      "sector": "Grocery Stores",
+      "plate_id": "US.LIST2095",
+      "price": 70.3,
+      "market_cap": 41898800000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.COHR",
+      "sector": "Scientific & Technical Instruments",
+      "plate_id": "US.LIST2275",
+      "price": 211.255,
+      "market_cap": 41608503619.595,
       "adv20": null
     },
     {
@@ -2958,91 +2958,75 @@
       "adv20": null
     },
     {
-      "symbol": "US.KB",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 117.71,
-      "market_cap": 40862568725.81,
-      "adv20": null
-    },
-    {
-      "symbol": "US.UI",
-      "sector": "Communication Equipment",
-      "plate_id": "US.LIST2098",
-      "price": 669.14,
-      "market_cap": 40469242592.9,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HLN",
-      "sector": "Drug Manufacturers - Specialty & Generic",
-      "plate_id": "US.LIST2513",
-      "price": 9.2,
-      "market_cap": 40329250805.6,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VIK",
-      "sector": "Travel Services",
-      "plate_id": "US.LIST2498",
-      "price": 90.28,
-      "market_cap": 40322489834.72,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SLF",
-      "sector": "Insurance - Diversified",
-      "plate_id": "US.LIST2429",
-      "price": 72.5,
-      "market_cap": 40266721560,
-      "adv20": null
-    },
-    {
-      "symbol": "US.COHR",
-      "sector": "Scientific & Technical Instruments",
-      "plate_id": "US.LIST2275",
-      "price": 203.43,
-      "market_cap": 40067302034.67,
+      "symbol": "US.PAYX",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 116.25,
+      "market_cap": 41382729986.25,
       "adv20": null
     },
     {
       "symbol": "US.TTWO",
       "sector": "Electronic Gaming & Multimedia",
       "plate_id": "US.LIST2253",
-      "price": 213.47,
-      "market_cap": 39964463283.36,
+      "price": 217.99,
+      "market_cap": 40810668249.12,
+      "adv20": null
+    },
+    {
+      "symbol": "US.KB",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 117.05,
+      "market_cap": 40633452292.55,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UI",
+      "sector": "Communication Equipment",
+      "plate_id": "US.LIST2098",
+      "price": 670.5525,
+      "market_cap": 40554669865.462,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VIK",
+      "sector": "Travel Services",
+      "plate_id": "US.LIST2498",
+      "price": 90.285,
+      "market_cap": 40324723025.34,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HLN",
+      "sector": "Drug Manufacturers - Specialty & Generic",
+      "plate_id": "US.LIST2513",
+      "price": 9.13,
+      "market_cap": 40022397810.34,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SLF",
+      "sector": "Insurance - Diversified",
+      "plate_id": "US.LIST2429",
+      "price": 72.03,
+      "market_cap": 40005682123.68,
       "adv20": null
     },
     {
       "symbol": "US.STM",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 44.53,
-      "market_cap": 39897577720.15,
+      "price": 44.55,
+      "market_cap": 39915497135.25,
       "adv20": null
     },
     {
       "symbol": "US.CBOE",
       "sector": "Financial Data & Stock Exchanges",
       "plate_id": "US.LIST2490",
-      "price": 377.5,
-      "market_cap": 39384663712.5,
-      "adv20": null
-    },
-    {
-      "symbol": "US.EL",
-      "sector": "Household & Personal Products",
-      "plate_id": "US.LIST2003",
-      "price": 108.61,
-      "market_cap": 39352711260.6,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DHI",
-      "sector": "Residential Construction",
-      "plate_id": "US.LIST2005",
-      "price": 144.75,
-      "market_cap": 39290304547.5,
+      "price": 375.005,
+      "market_cap": 39124359776.175,
       "adv20": null
     },
     {
@@ -3054,27 +3038,27 @@
       "adv20": null
     },
     {
+      "symbol": "US.DHI",
+      "sector": "Residential Construction",
+      "plate_id": "US.LIST2005",
+      "price": 143.54,
+      "market_cap": 38961867459.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EL",
+      "sector": "Household & Personal Products",
+      "plate_id": "US.LIST2003",
+      "price": 107.49,
+      "market_cap": 38946901145.4,
+      "adv20": null
+    },
+    {
       "symbol": "US.CCL",
       "sector": "Travel Services",
       "plate_id": "US.LIST2498",
-      "price": 29.03,
-      "market_cap": 39034032044.87,
-      "adv20": null
-    },
-    {
-      "symbol": "US.RKT",
-      "sector": "Mortgage Finance",
-      "plate_id": "US.LIST2479",
-      "price": 13.75,
-      "market_cap": 39021077768.75,
-      "adv20": null
-    },
-    {
-      "symbol": "US.WEC",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 117.46,
-      "market_cap": 38643438964.34,
+      "price": 28.78,
+      "market_cap": 38697879512.62,
       "adv20": null
     },
     {
@@ -3089,56 +3073,72 @@
       "symbol": "US.SYY",
       "sector": "Food Distribution",
       "plate_id": "US.LIST2478",
-      "price": 78.24,
-      "market_cap": 38515263949.44,
+      "price": 78.28,
+      "market_cap": 38534954779.68,
+      "adv20": null
+    },
+    {
+      "symbol": "US.RKT",
+      "sector": "Mortgage Finance",
+      "plate_id": "US.LIST2479",
+      "price": 13.56,
+      "market_cap": 38481877421.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WEC",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 116.58,
+      "market_cap": 38353925714.82,
       "adv20": null
     },
     {
       "symbol": "US.CBRE",
       "sector": "Real Estate Services",
       "plate_id": "US.LIST2038",
-      "price": 133.17,
-      "market_cap": 38379095145.18,
+      "price": 132.68,
+      "market_cap": 38237878980.72,
+      "adv20": null
+    },
+    {
+      "symbol": "US.FIX",
+      "sector": "Engineering & Construction",
+      "plate_id": "US.LIST2033",
+      "price": 1088.17,
+      "market_cap": 38070611155.68,
       "adv20": null
     },
     {
       "symbol": "US.CCI",
       "sector": "REIT - Specialty",
       "plate_id": "US.LIST2482",
-      "price": 89.36,
-      "market_cap": 38020999049.04,
+      "price": 88.625,
+      "market_cap": 37708270375.125,
       "adv20": null
     },
     {
       "symbol": "US.PEG",
       "sector": "Utilities - Regulated Electric",
       "plate_id": "US.LIST2472",
-      "price": 76.06,
-      "market_cap": 37917082617.02,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TEAM",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 149.94,
-      "market_cap": 37762834921.56,
+      "price": 75.63,
+      "market_cap": 37702720987.71,
       "adv20": null
     },
     {
       "symbol": "US.GEHC",
       "sector": "Medical Devices",
       "plate_id": "US.LIST2280",
-      "price": 82.96,
-      "market_cap": 37509354459.76,
+      "price": 82.62,
+      "market_cap": 37355627597.22,
       "adv20": null
     },
     {
-      "symbol": "US.BIIB",
-      "sector": "Drug Manufacturers - General",
-      "plate_id": "US.LIST2428",
-      "price": 251.65,
-      "market_cap": 37198959117.95,
+      "symbol": "US.TEAM",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 147.6868,
+      "market_cap": 37195359800.543,
       "adv20": null
     },
     {
@@ -3150,267 +3150,275 @@
       "adv20": null
     },
     {
-      "symbol": "US.CNC",
-      "sector": "Healthcare Plans",
-      "plate_id": "US.LIST2246",
-      "price": 74.77,
-      "market_cap": 37016234360,
-      "adv20": null
-    },
-    {
-      "symbol": "US.JD",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 27.54,
-      "market_cap": 37013760000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FIX",
-      "sector": "Engineering & Construction",
-      "plate_id": "US.LIST2033",
-      "price": 1057.68,
-      "market_cap": 37003890942.72,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HIG",
-      "sector": "Insurance - Diversified",
-      "plate_id": "US.LIST2429",
-      "price": 137.82,
-      "market_cap": 36854914374.54,
+      "symbol": "US.BIIB",
+      "sector": "Drug Manufacturers - General",
+      "plate_id": "US.LIST2428",
+      "price": 250.37,
+      "market_cap": 37009749232.51,
       "adv20": null
     },
     {
       "symbol": "US.CIEN",
       "sector": "Communication Equipment",
       "plate_id": "US.LIST2098",
-      "price": 257.56,
-      "market_cap": 36524203699,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MLM",
-      "sector": "Building Materials",
-      "plate_id": "US.LIST2034",
-      "price": 510.39,
-      "market_cap": 36298163559.15,
-      "adv20": null
-    },
-    {
-      "symbol": "US.RKLB",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 57.37,
-      "market_cap": 36259039893.55,
+      "price": 259.48,
+      "market_cap": 36796476067,
       "adv20": null
     },
     {
       "symbol": "US.TER",
       "sector": "Semiconductor Equipment & Materials",
       "plate_id": "US.LIST2016",
-      "price": 231.9,
-      "market_cap": 36205329756.9,
+      "price": 234.56,
+      "market_cap": 36620621594.56,
       "adv20": null
     },
     {
-      "symbol": "US.UMC",
-      "sector": "Semiconductors",
-      "plate_id": "US.LIST2015",
-      "price": 14.34,
-      "market_cap": 36102832383.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ACGL",
+      "symbol": "US.HIG",
       "sector": "Insurance - Diversified",
       "plate_id": "US.LIST2429",
-      "price": 110.89,
-      "market_cap": 36097504509.04,
+      "price": 136.87,
+      "market_cap": 36600871647.39,
       "adv20": null
     },
     {
-      "symbol": "US.IX",
-      "sector": "Financial Conglomerates",
-      "plate_id": "US.LIST2495",
-      "price": 33.63,
-      "market_cap": 36093416063.76,
+      "symbol": "US.RKLB",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 57.8277,
+      "market_cap": 36548315866.345,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MLM",
+      "sector": "Building Materials",
+      "plate_id": "US.LIST2034",
+      "price": 508.68,
+      "market_cap": 36176550949.8,
       "adv20": null
     },
     {
       "symbol": "US.RVMD",
       "sector": "Biotechnology",
       "plate_id": "US.LIST2069",
-      "price": 166.87,
-      "market_cap": 36092699939.01,
+      "price": 167.215,
+      "market_cap": 36167320790.445,
       "adv20": null
     },
     {
-      "symbol": "US.UAL",
-      "sector": "Airlines",
-      "plate_id": "US.LIST2090",
-      "price": 110.76,
-      "market_cap": 35985300975,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ODFL",
-      "sector": "Trucking",
-      "plate_id": "US.LIST2267",
-      "price": 174.29,
-      "market_cap": 35910691730.94,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ALC",
-      "sector": "Medical Instruments & Supplies",
-      "plate_id": "US.LIST2014",
-      "price": 73.64,
-      "market_cap": 35597576000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VMC",
-      "sector": "Building Materials",
-      "plate_id": "US.LIST2034",
-      "price": 277.26,
-      "market_cap": 35584774443.72,
-      "adv20": null
-    },
-    {
-      "symbol": "US.IBKR",
-      "sector": "Capital Markets",
-      "plate_id": "US.LIST2260",
-      "price": 78.43,
-      "market_cap": 35536930955.57,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SKYD",
-      "sector": "Entertainment",
-      "plate_id": "US.LIST2491",
-      "price": 7.04,
-      "market_cap": 35511325470.72,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VOD",
-      "sector": "Telecom Services",
-      "plate_id": "US.LIST2088",
-      "price": 15.31,
-      "market_cap": 35471187671.59,
+      "symbol": "US.CNC",
+      "sector": "Healthcare Plans",
+      "plate_id": "US.LIST2246",
+      "price": 72.945,
+      "market_cap": 36112735260,
       "adv20": null
     },
     {
       "symbol": "US.ALAB",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 202.34,
-      "market_cap": 35365405055.5,
+      "price": 205.74,
+      "market_cap": 35959664110.5,
       "adv20": null
     },
     {
-      "symbol": "US.HEI.A",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 251.6,
-      "market_cap": 35162963098,
+      "symbol": "US.ODFL",
+      "sector": "Trucking",
+      "plate_id": "US.LIST2267",
+      "price": 174.43,
+      "market_cap": 35939537314.98,
       "adv20": null
     },
     {
-      "symbol": "US.HSY",
-      "sector": "Confectioners",
-      "plate_id": "US.LIST2473",
-      "price": 174.87,
-      "market_cap": 35145440624.43,
+      "symbol": "US.ACGL",
+      "sector": "Insurance - Diversified",
+      "plate_id": "US.LIST2429",
+      "price": 110.055,
+      "market_cap": 35825690853.48,
+      "adv20": null
+    },
+    {
+      "symbol": "US.IX",
+      "sector": "Financial Conglomerates",
+      "plate_id": "US.LIST2495",
+      "price": 33.32,
+      "market_cap": 35760708392.64,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UMC",
+      "sector": "Semiconductors",
+      "plate_id": "US.LIST2015",
+      "price": 14.2,
+      "market_cap": 35750364005.6,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ALC",
+      "sector": "Medical Instruments & Supplies",
+      "plate_id": "US.LIST2014",
+      "price": 73.655,
+      "market_cap": 35604827000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SKYD",
+      "sector": "Entertainment",
+      "plate_id": "US.LIST2491",
+      "price": 7.05,
+      "market_cap": 35561767694.4,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VMC",
+      "sector": "Building Materials",
+      "plate_id": "US.LIST2034",
+      "price": 276.585,
+      "market_cap": 35498141958.87,
+      "adv20": null
+    },
+    {
+      "symbol": "US.UAL",
+      "sector": "Airlines",
+      "plate_id": "US.LIST2090",
+      "price": 109.21,
+      "market_cap": 35481714693.75,
+      "adv20": null
+    },
+    {
+      "symbol": "US.IBKR",
+      "sector": "Capital Markets",
+      "plate_id": "US.LIST2260",
+      "price": 78.29,
+      "market_cap": 35473496423.71,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VOD",
+      "sector": "Telecom Services",
+      "plate_id": "US.LIST2088",
+      "price": 15.2675,
+      "market_cap": 35372720952.057,
       "adv20": null
     },
     {
       "symbol": "US.NTAP",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 177.85,
-      "market_cap": 34933120039.25,
+      "price": 179.47,
+      "market_cap": 35251318827.35,
       "adv20": null
     },
     {
       "symbol": "US.P",
       "sector": "Computer Hardware",
       "plate_id": "US.LIST2492",
-      "price": 103.68,
-      "market_cap": 34549001383.68,
+      "price": 105.47,
+      "market_cap": 35145478162.97,
       "adv20": null
     },
     {
-      "symbol": "US.MDLN",
-      "sector": "Medical Instruments & Supplies",
-      "plate_id": "US.LIST2014",
-      "price": 39.17,
-      "market_cap": 34416996844.35,
+      "symbol": "US.JD",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 25.95,
+      "market_cap": 34876800000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HSY",
+      "sector": "Confectioners",
+      "plate_id": "US.LIST2473",
+      "price": 173.44,
+      "market_cap": 34858038668.16,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HEI.A",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 248.73,
+      "market_cap": 34761859345.65,
       "adv20": null
     },
     {
       "symbol": "US.MTD",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 1727.26,
-      "market_cap": 34355900940.3,
+      "price": 1735.6,
+      "market_cap": 34521786918,
+      "adv20": null
+    },
+    {
+      "symbol": "US.MDLN",
+      "sector": "Medical Instruments & Supplies",
+      "plate_id": "US.LIST2014",
+      "price": 39.21,
+      "market_cap": 34452143126.55,
       "adv20": null
     },
     {
       "symbol": "US.ZTS",
       "sector": "Drug Manufacturers - Specialty & Generic",
       "plate_id": "US.LIST2513",
-      "price": 84.39,
-      "market_cap": 34289019645.33,
+      "price": 83.915,
+      "market_cap": 34096019475.505,
       "adv20": null
     },
     {
-      "symbol": "US.ERIC",
-      "sector": "Communication Equipment",
-      "plate_id": "US.LIST2098",
-      "price": 10.51,
-      "market_cap": 34046470688.91,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FISV",
-      "sector": "Information Technology Services",
-      "plate_id": "US.LIST2252",
-      "price": 63.32,
-      "market_cap": 33689261630.4,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ADM",
-      "sector": "Farm Products",
-      "plate_id": "US.LIST2007",
-      "price": 70.62,
-      "market_cap": 33609413339.04,
+      "symbol": "US.ESLT",
+      "sector": "Aerospace & Defense",
+      "plate_id": "US.LIST2089",
+      "price": 726.34,
+      "market_cap": 34051500506.92,
       "adv20": null
     },
     {
       "symbol": "US.IRM",
       "sector": "REIT - Specialty",
       "plate_id": "US.LIST2482",
-      "price": 112.57,
-      "market_cap": 33527149290.02,
+      "price": 113.75,
+      "market_cap": 33878593157.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ERIC",
+      "sector": "Communication Equipment",
+      "plate_id": "US.LIST2098",
+      "price": 10.44,
+      "market_cap": 33819710180.04,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ADM",
+      "sector": "Farm Products",
+      "plate_id": "US.LIST2007",
+      "price": 70.78,
+      "market_cap": 33685560409.76,
       "adv20": null
     },
     {
       "symbol": "US.RMD",
       "sector": "Medical Instruments & Supplies",
       "plate_id": "US.LIST2014",
-      "price": 238.19,
-      "market_cap": 33503107741.49,
+      "price": 238.955,
+      "market_cap": 33610710400.805,
+      "adv20": null
+    },
+    {
+      "symbol": "US.FISV",
+      "sector": "Information Technology Services",
+      "plate_id": "US.LIST2252",
+      "price": 62.69,
+      "market_cap": 33354071566.8,
       "adv20": null
     },
     {
       "symbol": "US.SUNB",
       "sector": "Rental & Leasing Services",
       "plate_id": "US.LIST2273",
-      "price": 80.73,
-      "market_cap": 33080320134.81,
+      "price": 81.02,
+      "market_cap": 33199151954.94,
       "adv20": null
     },
     {
@@ -3425,328 +3433,296 @@
       "symbol": "US.RBLX",
       "sector": "Electronic Gaming & Multimedia",
       "plate_id": "US.LIST2253",
-      "price": 46.12,
-      "market_cap": 33008699609.76,
+      "price": 46.005,
+      "market_cap": 32926392574.74,
       "adv20": null
     },
     {
       "symbol": "US.NTR",
       "sector": "Agricultural Inputs",
       "plate_id": "US.LIST2010",
-      "price": 68.94,
-      "market_cap": 32686570044.36,
+      "price": 69.19,
+      "market_cap": 32805102717.86,
       "adv20": null
     },
     {
       "symbol": "US.STLD",
       "sector": "Steel",
       "plate_id": "US.LIST2101",
-      "price": 225.65,
-      "market_cap": 32091375941.55,
-      "adv20": null
-    },
-    {
-      "symbol": "US.RJF",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 167.1,
-      "market_cap": 32083200000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.EQT",
-      "sector": "Oil & Gas E&P",
-      "plate_id": "US.LIST2058",
-      "price": 51.24,
-      "market_cap": 32053152690.72,
-      "adv20": null
-    },
-    {
-      "symbol": "US.IR",
-      "sector": "Specialty Industrial Machinery",
-      "plate_id": "US.LIST2463",
-      "price": 83.43,
-      "market_cap": 32038770078.54,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ESLT",
-      "sector": "Aerospace & Defense",
-      "plate_id": "US.LIST2089",
-      "price": 680.74,
-      "market_cap": 31913729734.12,
+      "price": 228.79,
+      "market_cap": 32537938850.73,
       "adv20": null
     },
     {
       "symbol": "US.MCHP",
       "sector": "Semiconductors",
       "plate_id": "US.LIST2015",
-      "price": 58.64,
-      "market_cap": 31913273487.28,
-      "adv20": null
-    },
-    {
-      "symbol": "US.GMAB",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 51.57,
-      "market_cap": 31797734530.5,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NTRS",
-      "sector": "Asset Management",
-      "plate_id": "US.LIST2249",
-      "price": 175.45,
-      "market_cap": 31777119062.7,
-      "adv20": null
-    },
-    {
-      "symbol": "US.COIN",
-      "sector": "Financial Data & Stock Exchanges",
-      "plate_id": "US.LIST2490",
-      "price": 119.84,
-      "market_cap": 31729248013.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AEE",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 114.25,
-      "market_cap": 31640108346.75,
-      "adv20": null
-    },
-    {
-      "symbol": "US.MTB",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 219.78,
-      "market_cap": 31524019684.74,
-      "adv20": null
-    },
-    {
-      "symbol": "US.HBAN",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 15.63,
-      "market_cap": 31500502733.13,
-      "adv20": null
-    },
-    {
-      "symbol": "US.SN",
-      "sector": "Furnishings, Fixtures & Appliances",
-      "plate_id": "US.LIST2426",
-      "price": 223.29,
-      "market_cap": 31464129058.29,
-      "adv20": null
-    },
-    {
-      "symbol": "US.GFI",
-      "sector": "Gold",
-      "plate_id": "US.LIST2110",
-      "price": 35.16,
-      "market_cap": 31447755866.4,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PUK",
-      "sector": "Insurance - Life",
-      "plate_id": "US.LIST2512",
-      "price": 25.53,
-      "market_cap": 31436628076.05,
+      "price": 59.47,
+      "market_cap": 32364979097.69,
       "adv20": null
     },
     {
       "symbol": "US.VG",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 12.47,
-      "market_cap": 31395083553.74,
+      "price": 12.78,
+      "market_cap": 32175554756.76,
+      "adv20": null
+    },
+    {
+      "symbol": "US.GFI",
+      "sector": "Gold",
+      "plate_id": "US.LIST2110",
+      "price": 35.8,
+      "market_cap": 32020183732,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EQT",
+      "sector": "Oil & Gas E&P",
+      "plate_id": "US.LIST2058",
+      "price": 51.185,
+      "market_cap": 32018747472.18,
+      "adv20": null
+    },
+    {
+      "symbol": "US.RJF",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 166.32,
+      "market_cap": 31933440000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.IR",
+      "sector": "Specialty Industrial Machinery",
+      "plate_id": "US.LIST2463",
+      "price": 83.145,
+      "market_cap": 31929324441.81,
+      "adv20": null
+    },
+    {
+      "symbol": "US.GMAB",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 51.6116,
+      "market_cap": 31823384826.34,
       "adv20": null
     },
     {
       "symbol": "US.NBIS",
       "sector": "Internet Content & Information",
       "plate_id": "US.LIST2004",
-      "price": 107.13,
-      "market_cap": 31378634647.65,
+      "price": 108.315,
+      "market_cap": 31725723997.575,
       "adv20": null
     },
     {
-      "symbol": "US.WTW",
-      "sector": "Insurance Brokers",
-      "plate_id": "US.LIST2230",
-      "price": 338.13,
-      "market_cap": 31181074526.16,
+      "symbol": "US.NTRS",
+      "sector": "Asset Management",
+      "plate_id": "US.LIST2249",
+      "price": 175.125,
+      "market_cap": 31718255775.75,
       "adv20": null
     },
     {
-      "symbol": "US.OKTA",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 178.22,
-      "market_cap": 31156585788.16,
+      "symbol": "US.SN",
+      "sector": "Furnishings, Fixtures & Appliances",
+      "plate_id": "US.LIST2426",
+      "price": 223.745,
+      "market_cap": 31528243791.245,
+      "adv20": null
+    },
+    {
+      "symbol": "US.COIN",
+      "sector": "Financial Data & Stock Exchanges",
+      "plate_id": "US.LIST2490",
+      "price": 118.68,
+      "market_cap": 31422122448.24,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AEE",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 113.395,
+      "market_cap": 31403326791.945,
       "adv20": null
     },
     {
       "symbol": "US.ZS",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
-      "price": 190.84,
-      "market_cap": 31117358566.32,
+      "price": 192.45,
+      "market_cap": 31379876630.1,
       "adv20": null
     },
     {
-      "symbol": "US.FTS",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 60,
-      "market_cap": 30948000000,
+      "symbol": "US.MTB",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 218.35,
+      "market_cap": 31318908445.55,
       "adv20": null
     },
     {
-      "symbol": "US.TWLO",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 199.42,
-      "market_cap": 30857060661.44,
+      "symbol": "US.PUK",
+      "sector": "Insurance - Life",
+      "plate_id": "US.LIST2512",
+      "price": 25.3951,
+      "market_cap": 31270517573.603,
+      "adv20": null
+    },
+    {
+      "symbol": "US.HBAN",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 15.505,
+      "market_cap": 31248579326.755,
       "adv20": null
     },
     {
       "symbol": "US.EC",
       "sector": "Oil & Gas Integrated",
       "plate_id": "US.LIST2224",
-      "price": 14.91,
-      "market_cap": 30652495898.85,
+      "price": 15.195,
+      "market_cap": 31238408798.325,
       "adv20": null
     },
     {
-      "symbol": "US.SHG",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 66.14,
-      "market_cap": 30616981359.22,
+      "symbol": "US.OKTA",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 178.375,
+      "market_cap": 31183683032,
       "adv20": null
     },
     {
-      "symbol": "US.RPRX",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 68.525,
-      "market_cap": 30511839287.625,
+      "symbol": "US.TWLO",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 200.91,
+      "market_cap": 31087614369.12,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WTW",
+      "sector": "Insurance Brokers",
+      "plate_id": "US.LIST2230",
+      "price": 336.33,
+      "market_cap": 31015085308.56,
       "adv20": null
     },
     {
       "symbol": "US.DXCM",
       "sector": "Medical Devices",
       "plate_id": "US.LIST2280",
-      "price": 81.61,
-      "market_cap": 30436524744.42,
+      "price": 82.47,
+      "market_cap": 30757262537.34,
       "adv20": null
     },
     {
-      "symbol": "US.LH",
-      "sector": "Diagnostics & Research",
-      "plate_id": "US.LIST2011",
-      "price": 372.46,
-      "market_cap": 30243752000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TS",
-      "sector": "Oil & Gas Equipment & Services",
-      "plate_id": "US.LIST2257",
-      "price": 59.71,
-      "market_cap": 30142794915.38,
-      "adv20": null
-    },
-    {
-      "symbol": "US.AWK",
-      "sector": "Utilities - Regulated Water",
-      "plate_id": "US.LIST2458",
-      "price": 151.36,
-      "market_cap": 30136481488.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PCG",
+      "symbol": "US.FTS",
       "sector": "Utilities - Regulated Electric",
       "plate_id": "US.LIST2472",
-      "price": 13.68,
-      "market_cap": 30129238337.04,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CLS",
-      "sector": "Electronic Components",
-      "plate_id": "US.LIST2072",
-      "price": 238.48,
-      "market_cap": 30075143971.84,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DG",
-      "sector": "Discount Stores",
-      "plate_id": "US.LIST2240",
-      "price": 136.18,
-      "market_cap": 30043594462.2,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ATO",
-      "sector": "Utilities - Regulated Gas",
-      "plate_id": "US.LIST2489",
-      "price": 176.16,
-      "market_cap": 29984313564.96,
-      "adv20": null
-    },
-    {
-      "symbol": "US.EXPE",
-      "sector": "Travel Services",
-      "plate_id": "US.LIST2498",
-      "price": 252.69,
-      "market_cap": 29962540877.76,
+      "price": 59.085,
+      "market_cap": 30476043000,
       "adv20": null
     },
     {
       "symbol": "US.ILMN",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 198,
-      "market_cap": 29937600000,
+      "price": 200.59,
+      "market_cap": 30329208000,
       "adv20": null
     },
     {
-      "symbol": "US.RYAAY",
-      "sector": "Airlines",
-      "plate_id": "US.LIST2090",
-      "price": 57.61,
-      "market_cap": 29837596800.76,
+      "symbol": "US.TS",
+      "sector": "Oil & Gas Equipment & Services",
+      "plate_id": "US.LIST2257",
+      "price": 60.07,
+      "market_cap": 30324530071.46,
       "adv20": null
     },
     {
-      "symbol": "US.CPRT",
-      "sector": "Specialty Business Services",
-      "plate_id": "US.LIST2474",
-      "price": 32.08,
-      "market_cap": 29718206753.28,
+      "symbol": "US.RPRX",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 68.1,
+      "market_cap": 30322601320.5,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CLS",
+      "sector": "Electronic Components",
+      "plate_id": "US.LIST2072",
+      "price": 240.245,
+      "market_cap": 30297731312.96,
+      "adv20": null
+    },
+    {
+      "symbol": "US.LH",
+      "sector": "Diagnostics & Research",
+      "plate_id": "US.LIST2011",
+      "price": 372.87,
+      "market_cap": 30277044000,
+      "adv20": null
+    },
+    {
+      "symbol": "US.SHG",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 64.975,
+      "market_cap": 30077689201.925,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AWK",
+      "sector": "Utilities - Regulated Water",
+      "plate_id": "US.LIST2458",
+      "price": 150.5199,
+      "market_cap": 29969213663.253,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ATO",
+      "sector": "Utilities - Regulated Gas",
+      "plate_id": "US.LIST2489",
+      "price": 175,
+      "market_cap": 29786869175,
+      "adv20": null
+    },
+    {
+      "symbol": "US.EXPE",
+      "sector": "Travel Services",
+      "plate_id": "US.LIST2498",
+      "price": 251,
+      "market_cap": 29762150304,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PCG",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 13.48,
+      "market_cap": 29688752396.44,
       "adv20": null
     },
     {
       "symbol": "US.WSM",
       "sector": "Specialty Retail",
       "plate_id": "US.LIST2502",
-      "price": 252.05,
-      "market_cap": 29686240554.65,
+      "price": 251.77,
+      "market_cap": 29653262386.21,
       "adv20": null
     },
     {
-      "symbol": "US.KHC",
-      "sector": "Packaged Foods",
-      "plate_id": "US.LIST2108",
-      "price": 25.07,
-      "market_cap": 29678591676.22,
+      "symbol": "US.DG",
+      "sector": "Discount Stores",
+      "plate_id": "US.LIST2240",
+      "price": 134.375,
+      "market_cap": 29645381156.25,
       "adv20": null
     },
     {
@@ -3758,14 +3734,6 @@
       "adv20": null
     },
     {
-      "symbol": "US.OTIS",
-      "sector": "Specialty Industrial Machinery",
-      "plate_id": "US.LIST2463",
-      "price": 77.72,
-      "market_cap": 29588821070.36,
-      "adv20": null
-    },
-    {
       "symbol": "US.CPAY",
       "sector": "Software - Infrastructure",
       "plate_id": "US.LIST2508",
@@ -3774,99 +3742,123 @@
       "adv20": null
     },
     {
-      "symbol": "US.PHG",
-      "sector": "Medical Devices",
-      "plate_id": "US.LIST2280",
-      "price": 30.14,
-      "market_cap": 29465285960,
+      "symbol": "US.KHC",
+      "sector": "Packaged Foods",
+      "plate_id": "US.LIST2108",
+      "price": 24.905,
+      "market_cap": 29483259900.13,
       "adv20": null
     },
     {
-      "symbol": "US.CINF",
-      "sector": "Insurance - Property & Casualty",
-      "plate_id": "US.LIST2484",
-      "price": 191.33,
-      "market_cap": 29371130290.92,
+      "symbol": "US.RYAAY",
+      "sector": "Airlines",
+      "plate_id": "US.LIST2090",
+      "price": 56.91,
+      "market_cap": 29475050059.56,
+      "adv20": null
+    },
+    {
+      "symbol": "US.OTIS",
+      "sector": "Specialty Industrial Machinery",
+      "plate_id": "US.LIST2463",
+      "price": 77.3,
+      "market_cap": 29428922654.9,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CPRT",
+      "sector": "Specialty Business Services",
+      "plate_id": "US.LIST2474",
+      "price": 31.69,
+      "market_cap": 29356919327.04,
       "adv20": null
     },
     {
       "symbol": "US.CQP",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 60.61,
-      "market_cap": 29338737439.44,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VLTO",
-      "sector": "Pollution & Treatment Controls",
-      "plate_id": "US.LIST2227",
-      "price": 120.31,
-      "market_cap": 29252392845.44,
-      "adv20": null
-    },
-    {
-      "symbol": "US.WRB",
-      "sector": "Insurance - Property & Casualty",
-      "plate_id": "US.LIST2484",
-      "price": 78.52,
-      "market_cap": 29171418731.52,
-      "adv20": null
-    },
-    {
-      "symbol": "US.DTE",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 139.91,
-      "market_cap": 29124096662.71,
-      "adv20": null
-    },
-    {
-      "symbol": "US.WST",
-      "sector": "Medical Instruments & Supplies",
-      "plate_id": "US.LIST2014",
-      "price": 417.8,
-      "market_cap": 29104380840.8,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ECHO",
-      "sector": "Telecom Services",
-      "plate_id": "US.LIST2088",
-      "price": 99.47,
-      "market_cap": 28943597077.85,
+      "price": 60.501,
+      "market_cap": 29285975149.704,
       "adv20": null
     },
     {
       "symbol": "US.TDY",
       "sector": "Scientific & Technical Instruments",
       "plate_id": "US.LIST2275",
-      "price": 627.95,
-      "market_cap": 28908568055.15,
+      "price": 635.665,
+      "market_cap": 29263739012.305,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PHG",
+      "sector": "Medical Devices",
+      "plate_id": "US.LIST2280",
+      "price": 29.91,
+      "market_cap": 29240434740,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ECHO",
+      "sector": "Telecom Services",
+      "plate_id": "US.LIST2088",
+      "price": 100.42,
+      "market_cap": 29220026325.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CINF",
+      "sector": "Insurance - Property & Casualty",
+      "plate_id": "US.LIST2484",
+      "price": 189.92,
+      "market_cap": 29154680734.08,
       "adv20": null
     },
     {
       "symbol": "US.PBA",
       "sector": "Oil & Gas Midstream",
       "plate_id": "US.LIST2226",
-      "price": 49.7,
-      "market_cap": 28904973300,
+      "price": 50.075,
+      "market_cap": 29123069175,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VLTO",
+      "sector": "Pollution & Treatment Controls",
+      "plate_id": "US.LIST2227",
+      "price": 119.515,
+      "market_cap": 29059095095.36,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WST",
+      "sector": "Medical Instruments & Supplies",
+      "plate_id": "US.LIST2014",
+      "price": 416.895,
+      "market_cap": 29041337603.22,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DTE",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 138.61,
+      "market_cap": 28853484657.41,
+      "adv20": null
+    },
+    {
+      "symbol": "US.WRB",
+      "sector": "Insurance - Property & Casualty",
+      "plate_id": "US.LIST2484",
+      "price": 77.65,
+      "market_cap": 28848200006.4,
       "adv20": null
     },
     {
       "symbol": "US.DGX",
       "sector": "Diagnostics & Research",
       "plate_id": "US.LIST2011",
-      "price": 262.21,
-      "market_cap": 28848101131.33,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CCJ",
-      "sector": "Uranium",
-      "plate_id": "US.LIST2430",
-      "price": 65.99,
-      "market_cap": 28740821218.22,
+      "price": 261.285,
+      "market_cap": 28746333488.805,
       "adv20": null
     },
     {
@@ -3878,315 +3870,323 @@
       "adv20": null
     },
     {
+      "symbol": "US.CCJ",
+      "sector": "Uranium",
+      "plate_id": "US.LIST2430",
+      "price": 65.835,
+      "market_cap": 28673313606.63,
+      "adv20": null
+    },
+    {
       "symbol": "US.FOXA",
       "sector": "Entertainment",
       "plate_id": "US.LIST2491",
-      "price": 67.95,
-      "market_cap": 28661406081.3,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TECK",
-      "sector": "Copper",
-      "plate_id": "US.LIST2510",
-      "price": 57.16,
-      "market_cap": 28065533249.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ZM",
-      "sector": "Software - Application",
-      "plate_id": "US.LIST2470",
-      "price": 96.18,
-      "market_cap": 28063757323.98,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FWONK",
-      "sector": "Entertainment",
-      "plate_id": "US.LIST2491",
-      "price": 109.97,
-      "market_cap": 27996371103.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.ROIV",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 38.61,
-      "market_cap": 27975317970.6,
+      "price": 67.07,
+      "market_cap": 28290220836.98,
       "adv20": null
     },
     {
       "symbol": "US.EME",
       "sector": "Engineering & Construction",
       "plate_id": "US.LIST2033",
-      "price": 638.72,
-      "market_cap": 27964441594.88,
+      "price": 644.875,
+      "market_cap": 28233919829.5,
       "adv20": null
     },
     {
-      "symbol": "US.ULTA",
-      "sector": "Specialty Retail",
-      "plate_id": "US.LIST2502",
-      "price": 652.26,
-      "market_cap": 27888988034.46,
+      "symbol": "US.TECK",
+      "sector": "Copper",
+      "plate_id": "US.LIST2510",
+      "price": 57.09,
+      "market_cap": 28031163281.88,
       "adv20": null
     },
     {
-      "symbol": "US.TCOM",
-      "sector": "Travel Services",
-      "plate_id": "US.LIST2498",
-      "price": 44.27,
-      "market_cap": 27877050177.94,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CTSH",
-      "sector": "Information Technology Services",
-      "plate_id": "US.LIST2252",
-      "price": 62.29,
-      "market_cap": 27845525173.25,
-      "adv20": null
-    },
-    {
-      "symbol": "US.NMR",
-      "sector": "Capital Markets",
-      "plate_id": "US.LIST2260",
-      "price": 9.5,
-      "market_cap": 27764615269.5,
-      "adv20": null
-    },
-    {
-      "symbol": "US.TW",
-      "sector": "Capital Markets",
-      "plate_id": "US.LIST2260",
-      "price": 132.68,
-      "market_cap": 27740381205.84,
-      "adv20": null
-    },
-    {
-      "symbol": "US.CRWV",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 49.88,
-      "market_cap": 27739551113.12,
-      "adv20": null
-    },
-    {
-      "symbol": "US.VRSN",
-      "sector": "Software - Infrastructure",
-      "plate_id": "US.LIST2508",
-      "price": 308.43,
-      "market_cap": 27666171000,
+      "symbol": "US.FWONK",
+      "sector": "Entertainment",
+      "plate_id": "US.LIST2491",
+      "price": 109.9599,
+      "market_cap": 27993799825.97,
       "adv20": null
     },
     {
       "symbol": "US.FLEX",
       "sector": "Electronic Components",
       "plate_id": "US.LIST2072",
-      "price": 74.8,
-      "market_cap": 27635668139.2,
+      "price": 75.645,
+      "market_cap": 27947862518.58,
       "adv20": null
     },
     {
-      "symbol": "US.FE",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 47.55,
-      "market_cap": 27526377841.5,
+      "symbol": "US.ROIV",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 38.535,
+      "market_cap": 27920975861.1,
       "adv20": null
     },
     {
-      "symbol": "US.ES",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 72.79,
-      "market_cap": 27418155343.66,
+      "symbol": "US.ULTA",
+      "sector": "Specialty Retail",
+      "plate_id": "US.LIST2502",
+      "price": 651.77,
+      "market_cap": 27868036873.67,
       "adv20": null
     },
     {
-      "symbol": "US.DOV",
-      "sector": "Specialty Industrial Machinery",
-      "plate_id": "US.LIST2463",
-      "price": 206.12,
-      "market_cap": 27415544444.44,
+      "symbol": "US.CRWV",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 50.075,
+      "market_cap": 27847995629.3,
       "adv20": null
     },
     {
-      "symbol": "US.VICI",
-      "sector": "REIT - Diversified",
-      "plate_id": "US.LIST2145",
-      "price": 24.85,
-      "market_cap": 27361976762.4,
+      "symbol": "US.ZM",
+      "sector": "Software - Application",
+      "plate_id": "US.LIST2470",
+      "price": 94.568,
+      "market_cap": 27593401981.848,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TCOM",
+      "sector": "Travel Services",
+      "plate_id": "US.LIST2498",
+      "price": 43.8,
+      "market_cap": 27581088723.6,
+      "adv20": null
+    },
+    {
+      "symbol": "US.TW",
+      "sector": "Capital Markets",
+      "plate_id": "US.LIST2260",
+      "price": 131.785,
+      "market_cap": 27553256988.33,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CTSH",
+      "sector": "Information Technology Services",
+      "plate_id": "US.LIST2252",
+      "price": 61.63,
+      "market_cap": 27550485092.75,
       "adv20": null
     },
     {
       "symbol": "US.SATS",
       "sector": "Asset Management",
       "plate_id": "US.LIST2249",
-      "price": 94.35,
-      "market_cap": 27343902592.8,
+      "price": 94.99,
+      "market_cap": 27529383225.12,
       "adv20": null
     },
     {
-      "symbol": "US.VRSK",
-      "sector": "Consulting Services",
-      "plate_id": "US.LIST2476",
-      "price": 212.76,
-      "market_cap": 27294218080.92,
+      "symbol": "US.NMR",
+      "sector": "Capital Markets",
+      "plate_id": "US.LIST2260",
+      "price": 9.415,
+      "market_cap": 27516195027.615,
       "adv20": null
     },
     {
-      "symbol": "US.CHD",
-      "sector": "Household & Personal Products",
-      "plate_id": "US.LIST2003",
-      "price": 114.74,
-      "market_cap": 27082317646.48,
+      "symbol": "US.DOV",
+      "sector": "Specialty Industrial Machinery",
+      "plate_id": "US.LIST2463",
+      "price": 206.425,
+      "market_cap": 27456111788.975,
       "adv20": null
     },
     {
-      "symbol": "US.CFG",
-      "sector": "Banks - Regional",
-      "plate_id": "US.LIST2456",
-      "price": 64.44,
-      "market_cap": 27012927668.76,
+      "symbol": "US.VRSN",
+      "sector": "Software - Infrastructure",
+      "plate_id": "US.LIST2508",
+      "price": 305.9,
+      "market_cap": 27439230000,
       "adv20": null
     },
     {
-      "symbol": "US.CNP",
+      "symbol": "US.FE",
       "sector": "Utilities - Regulated Electric",
       "plate_id": "US.LIST2472",
-      "price": 40.68,
-      "market_cap": 26965942372.08,
-      "adv20": null
-    },
-    {
-      "symbol": "US.INSM",
-      "sector": "Biotechnology",
-      "plate_id": "US.LIST2069",
-      "price": 122.88,
-      "market_cap": 26957452369.92,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PPL",
-      "sector": "Utilities - Regulated Electric",
-      "plate_id": "US.LIST2472",
-      "price": 35.8,
-      "market_cap": 26948372135,
-      "adv20": null
-    },
-    {
-      "symbol": "US.PPG",
-      "sector": "Specialty Chemicals",
-      "plate_id": "US.LIST2068",
-      "price": 121.97,
-      "market_cap": 26943173000,
-      "adv20": null
-    },
-    {
-      "symbol": "US.FWONA",
-      "sector": "Entertainment",
-      "plate_id": "US.LIST2491",
-      "price": 105.68,
-      "market_cap": 26904214769.28,
+      "price": 47.18,
+      "market_cap": 27312187309.4,
       "adv20": null
     },
     {
       "symbol": "US.HAL",
       "sector": "Oil & Gas Equipment & Services",
       "plate_id": "US.LIST2257",
-      "price": 32.5,
-      "market_cap": 26881606115,
+      "price": 32.83,
+      "market_cap": 27154557807.86,
       "adv20": null
     },
     {
-      "symbol": "US.ON",
-      "sector": "Semiconductors",
-      "plate_id": "US.LIST2015",
-      "price": 67.69,
-      "market_cap": 26350667060.41,
+      "symbol": "US.ES",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 72.045,
+      "market_cap": 27137532651.93,
       "adv20": null
     },
     {
-      "symbol": "US.AER",
-      "sector": "Rental & Leasing Services",
-      "plate_id": "US.LIST2273",
-      "price": 173.23,
-      "market_cap": 26307331428,
+      "symbol": "US.VICI",
+      "sector": "REIT - Diversified",
+      "plate_id": "US.LIST2145",
+      "price": 24.55,
+      "market_cap": 27031651087.2,
       "adv20": null
     },
     {
-      "symbol": "US.IHG",
-      "sector": "Lodging",
-      "plate_id": "US.LIST2263",
-      "price": 180.85,
-      "market_cap": 26269475983.4,
+      "symbol": "US.FWONA",
+      "sector": "Entertainment",
+      "plate_id": "US.LIST2491",
+      "price": 105.715,
+      "market_cap": 26913125135.64,
       "adv20": null
     },
     {
-      "symbol": "US.DRI",
-      "sector": "Restaurants",
-      "plate_id": "US.LIST2225",
-      "price": 230.93,
-      "market_cap": 26128164718.32,
+      "symbol": "US.CFG",
+      "sector": "Banks - Regional",
+      "plate_id": "US.LIST2456",
+      "price": 64.12,
+      "market_cap": 26878785259.48,
       "adv20": null
     },
     {
-      "symbol": "US.TPR",
-      "sector": "Luxury Goods",
-      "plate_id": "US.LIST2276",
-      "price": 132.95,
-      "market_cap": 26126868143.2,
+      "symbol": "US.INSM",
+      "sector": "Biotechnology",
+      "plate_id": "US.LIST2069",
+      "price": 122.505,
+      "market_cap": 26875184754.045,
       "adv20": null
     },
     {
-      "symbol": "US.CASY",
-      "sector": "Specialty Retail",
-      "plate_id": "US.LIST2502",
-      "price": 705.72,
-      "market_cap": 26083529055.24,
-      "adv20": null
-    },
-    {
-      "symbol": "US.QSR",
-      "sector": "Restaurants",
-      "plate_id": "US.LIST2225",
-      "price": 74.74,
-      "market_cap": 26035733634.94,
+      "symbol": "US.CHD",
+      "sector": "Household & Personal Products",
+      "plate_id": "US.LIST2003",
+      "price": 113.7359,
+      "market_cap": 26845317863.066,
       "adv20": null
     },
     {
       "symbol": "US.BSP",
       "sector": "Software - Application",
       "plate_id": "US.LIST2470",
-      "price": 40.98,
-      "market_cap": 26031287323.8,
+      "price": 42.244,
+      "market_cap": 26834204531.64,
+      "adv20": null
+    },
+    {
+      "symbol": "US.ON",
+      "sector": "Semiconductors",
+      "plate_id": "US.LIST2015",
+      "price": 68.9,
+      "market_cap": 26821701292.1,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CNP",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 40.46,
+      "market_cap": 26820108858.76,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PPG",
+      "sector": "Specialty Chemicals",
+      "plate_id": "US.LIST2068",
+      "price": 121.385,
+      "market_cap": 26813946500,
+      "adv20": null
+    },
+    {
+      "symbol": "US.PPL",
+      "sector": "Utilities - Regulated Electric",
+      "plate_id": "US.LIST2472",
+      "price": 35.525,
+      "market_cap": 26741366483.125,
+      "adv20": null
+    },
+    {
+      "symbol": "US.VRSK",
+      "sector": "Consulting Services",
+      "plate_id": "US.LIST2476",
+      "price": 208.05,
+      "market_cap": 26689989056.85,
+      "adv20": null
+    },
+    {
+      "symbol": "US.DRI",
+      "sector": "Restaurants",
+      "plate_id": "US.LIST2225",
+      "price": 232,
+      "market_cap": 26249227968,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CASY",
+      "sector": "Specialty Retail",
+      "plate_id": "US.LIST2502",
+      "price": 709.58,
+      "market_cap": 26226195299.86,
+      "adv20": null
+    },
+    {
+      "symbol": "US.AER",
+      "sector": "Rental & Leasing Services",
+      "plate_id": "US.LIST2273",
+      "price": 172.39,
+      "market_cap": 26179766004,
+      "adv20": null
+    },
+    {
+      "symbol": "US.IHG",
+      "sector": "Lodging",
+      "plate_id": "US.LIST2263",
+      "price": 179.67,
+      "market_cap": 26098074370.68,
       "adv20": null
     },
     {
       "symbol": "US.DLTR",
       "sector": "Discount Stores",
       "plate_id": "US.LIST2240",
-      "price": 138.695,
-      "market_cap": 26023384319.805,
+      "price": 138.945,
+      "market_cap": 26070291894.555,
       "adv20": null
     },
     {
-      "symbol": "US.CPNG",
-      "sector": "Internet Retail",
-      "plate_id": "US.LIST2431",
-      "price": 14.35,
-      "market_cap": 25719471105.3,
+      "symbol": "US.TPR",
+      "sector": "Luxury Goods",
+      "plate_id": "US.LIST2276",
+      "price": 131.42,
+      "market_cap": 25826197904.32,
       "adv20": null
     },
     {
       "symbol": "US.HPQ",
       "sector": "Computer Hardware",
       "plate_id": "US.LIST2492",
-      "price": 28.52,
-      "market_cap": 25719078435.88,
+      "price": 28.61,
+      "market_cap": 25800239623.09,
+      "adv20": null
+    },
+    {
+      "symbol": "US.CPNG",
+      "sector": "Internet Retail",
+      "plate_id": "US.LIST2431",
+      "price": 14.39,
+      "market_cap": 25791163010.82,
+      "adv20": null
+    },
+    {
+      "symbol": "US.QSR",
+      "sector": "Restaurants",
+      "plate_id": "US.LIST2225",
+      "price": 73.94,
+      "market_cap": 25757053050.14,
       "adv20": null
     }
   ]

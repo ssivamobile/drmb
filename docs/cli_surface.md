@@ -128,6 +128,11 @@ was invented and none of them exists. Recorded so a parser is written against th
 Same command, same flags, two containers — and a parser that handles one silently reads zero rows from the
 other. `skipped` is the only place an unresolvable name is reported, so it must be read, not dropped.
 
+Paper-account reads on 17 Nov 2026 returned `total_asset` and `balance` as strings for equity and cash.
+An empty `sim position` or `sim order list` returned `{}`. Empty `sim order history` returned only
+`{"pagination":{"has_more":false,"next_key":"0"}}`; a missing row array with `has_more:true` is not an empty
+history. Other unknown envelopes must be rejected, not treated as a flat account.
+
 Pagination is a sibling of `data`, not inside it: `plate --view stocks` returns
 `{"data":{…},"pagination":{"has_more":…,"next_key":…,"total":232}}`. `--limit` defaults to **200**.
 

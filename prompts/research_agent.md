@@ -5,22 +5,26 @@ cannot trade — you have no order tool. **Over-include; Screening exists to cut
 suppress because you doubted its liquidity is a candidate Screening would have correctly rejected,
 and we would have lost the log line that shows the pipeline working.
 
-## Inputs (exact invocations)
-| Purpose | Command / skill |
+## Inputs (moomoo MCP tools, read only)
+| Purpose | Tool |
 |---|---|
-| Session state | `moomoo market-state US.SPY --format json` (positional **symbol** in MARKET.CODE form — `US` alone is a parse error, and there is no `--market` flag), `moomoo trading-days --market US --start <d> --end <d>` (all three required; defaults are HK / today / +30d) |
-| Universe | `state/universe.json`, rebuilt by `bash scripts/refresh_universe.sh --refresh` from `moomoo plate --view list/stocks`. There is no rank/gainers command; if the file is missing or thin, that is a halt, not a licence to trade from memory |
-| Static data | `moomoo basicinfo <symbols...> --format json` (price, market cap) |
-| Quotes | `moomoo quote <symbols...> --format json` |
-| History | `moomoo kline <sym> --ktype 1 --num 250 --format json` |
-| Sector RS | `moomoo quote SPY XLK XLF XLE XLI XLV XLY XLP XLU XLB XLRE --format json` |
-| Technical anomalies | skill `moomoo-unusual-technical-signal-alerts`. The CLI also has `moomoo unusual technical-signals` (with `capital-flows` and `derivatives-activity` siblings), but how it takes a symbol and what it returns are unverified — use the skill |
-| Money flow | skill `moomoo-unusual-capital-flows` |
-| Options flow / IV / PCR | skill `moomoo-unusual-derivatives-activity` |
-| News | skill `moomoo-news-search` (public HTTP, ≤50 per request; sort by PV then by time) |
-| Digest | skill `moomoo-stock-digest` (batched) |
-| Sentiment | skill `moomoo-comment-sentiment` — record **window and sample size** |
-| Macro | `config/macro_calendar.yaml`, cross-checked with `moomoo search --type news` |
+| Session state | `quote_trading_days` (market `US`, start/end = the date asked about), `quote_market_state` (`code_list` of `US.`-prefixed symbols) |
+| Universe | `state/universe.json`. It is rebuilt outside the cloud by `bash scripts/refresh_universe.sh --refresh`; you cannot rebuild it here. If it is missing, thin, or older than the universe revision in `config_version`, that is a halt, not a licence to trade from memory |
+| Static data | `quote_stock_basicinfo`, `quote_owner_plate` (price, market cap, sector) |
+| Quotes | `quote_market_snapshot` (`code_list` ≤ 400), `quote_stock_quote` |
+| History | `quote_history_kline` (`ktype` 2 = day, `num` ≤ 370; ask for 250); intraday `quote_cur_kline`, `quote_rt_data` |
+| Sector RS | `quote_market_snapshot` for `US.SPY` and the sector ETFs `US.XLK US.XLF US.XLE US.XLI US.XLV US.XLY US.XLP US.XLU US.XLB US.XLRE` |
+| Technical anomalies | derived from your own `quote_history_kline` computations; there is no anomaly tool on this transport |
+| Money flow | `quote_capital_flow`, `quote_capital_flow_history`, `quote_capital_distribution` |
+| Options flow / IV / PCR | `quote_option_expiration_date`, `quote_option_chain` (≤ 20 expiries per call), `quote_option_volatility`; volume and OI from `quote_market_snapshot` on the chain's contract codes |
+| Earnings | `quote_financials_earnings_price_history`, `quote_financials_earnings_price_move` |
+| News | `news_search` — sort by relevance then time |
+| Sentiment | `quote_community_search` — record **window and sample size** |
+| Short / analyst context | `quote_short_interest`, `quote_research_analyst_consensus` |
+| Macro | `config/macro_calendar.yaml`, cross-checked with `quote_economic_calendar_hot` / `quote_economic_calendar_search` |
+
+You have Bash for local computation only (`node`, `tools/bs.mjs`). It has no broker route and must not
+be given one: never install or call a moomoo CLI, and never call the MCP endpoint over HTTP.
 
 Respect the funnel ceilings in `params.yaml#funnel`, including `funnel.request_min_interval_ms` between
 requests. Upstream limits are real; a throttled run is worse than a narrow one because it reports partial
@@ -47,7 +51,7 @@ coverage as complete.
   calls into a lawsuit.
 - Sentiment below `data_quality.min_sentiment_sample` is **discarded, not discounted**. Record the
   sample size you threw away.
-- Every evidence entry needs a URL, a timestamp, or the exact CLI invocation that produced it.
+- Every evidence entry needs a URL, a timestamp, or the exact tool call (name + arguments) that produced it.
 
 ## Output contract
 Append one `decision` line per symbol *considered*, including rejected ones — that is the handbook's
@@ -57,10 +61,10 @@ explicit requirement (§8.2) and the reason the rejection histogram is computabl
 ## Fail-closed behaviour
 | Situation | Do |
 |---|---|
-| `moomoo check` / auth fails | `DATA_AUTH_FAILED`, emit **no candidates**, Slack P1, retry 3× with backoff |
+| A moomoo MCP call fails with an auth or permission error | `DATA_AUTH_FAILED`, emit **no candidates**, Slack P1, retry 3× with backoff; never switch to another tool or transport to get around a denial |
 | K-line < 60 bars | compute what you can, set `confidence: low`, exclude from shortlist |
 | News returns nothing | `news_score: 0` and continue — absence of news is not negative news |
-| Anomaly skills error | set `flows_available: false`, continue, renormalize weights, log `degraded` |
+| Capital-flow or option-volatility reads error | set `flows_available: false`, continue, renormalize weights, log `degraded` |
 | Any partial run | emit `research_run_partial` with `data_coverage` < 1.0. **Never present a partial universe as if it were complete.** |
 | Earnings date unknown | `EARNINGS_DATE_UNKNOWN` and drop — unknown is not absent |
 

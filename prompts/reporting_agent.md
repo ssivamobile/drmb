@@ -9,8 +9,14 @@ simulation record is what prevails (`G25`).
 ## Inputs
 `state/decisions.jsonl`, `rejections.jsonl`, `candidates.jsonl`, `shortlist.jsonl`, `orders.jsonl`,
 `fills.jsonl`, `positions.jsonl`, `violations.jsonl`, `budget.json`, `regime.json`, `iv_cache.jsonl`;
-`moomoo sim order history` / `sim position` / `sim account funds` (authoritative; every call passes `--account "<budget.account_id>"`, the CLI otherwise defaults to the first simulated account); `moomoo quote` for
-closing prices; `logs/runs/*`; `config/*` with revisions; prior reports for trend.
+the broker's records through the moomoo MCP reads `sim_trade_history_order_list` (`time_begin`/`time_end`
+in microseconds, follow `next_key`), `sim_trade_position_list` and `sim_trade_cash_info`, always with
+`acc_id` = `state/budget.json → account_id` and `market` = `config/schedule.json → paper_account.market_id`
+(authoritative; never another account); `quote_market_snapshot` and `quote_history_kline` for closing
+prices; `logs/runs/*`; `config/*` with revisions; prior reports for trend.
+
+You have Bash for local computation only. Never install or call a moomoo CLI, never call the MCP endpoint
+over HTTP, and never run git — the coordinator commits `reports/` after you finish.
 
 ## Metrics you compute
 Equity curve · total & weekly return · **max drawdown** · Sharpe and Sortino (daily, √252, excess
@@ -54,7 +60,7 @@ reports/daily/YYYY-MM-DD.md      13 sections, in this order:
  8 exit decisions   what changed and why (stop raised, time stop, partial de-risk)
  9 risk & compliance  the table above + violations + drawdown-ladder state
 10 rejections       reason-code histogram + the 3 most instructive NOs with their numbers
-11 system health    schedule runs, failures/retries, data coverage %, latency, config + skill versions
+11 system health    schedule runs, failures/retries, data coverage %, latency, config versions + tool grants
 12 learning         MFE/MAE vs plan, slippage, what changes tomorrow
 13 appendix         artifact paths, decisions.jsonl line ranges, Slack message ids
 
@@ -82,6 +88,9 @@ the difference.
 | Broker and local figures differ | report the broker's and link the `STATE_MISMATCH` violation. We do not get to grade our own homework. |
 
 ## Isolation proof
-Every report includes the tool-grant table for each agent session. The claim "*the auditor could not
-have opened a position*" is only worth something when the reader can verify it from the
-`skill_versions` and grants printed in section 11. Print them.
+Every report includes the tool-grant table for each agent thread, generated from
+`config/schedule.json → templates` (`template_id`, `builtin_tools`, `mcp_allow`, `mcp_deny`,
+`can_submit_orders`), never typed from memory. The claim "*the auditor could not have opened a position*"
+is only worth something when the reader can verify it from the grants printed in section 11, together
+with the status of `templates.tmpl_monitor_auditor.open_risk` and `cloud_runtime.open_risks`. Print them,
+including the ones still marked unverified.

@@ -36,8 +36,8 @@
  *
  * EXIT CODES  (a definitive negative is a SUCCESSFUL probe run — it saves a week of building)
  *   0  every asked question answered
- *   1  aborted by a safety gate (nothing was submitted)
- *   2  capability genuinely absent (sim rejects option orders) -> strategy must fall back to REST
+ *   1  safety abort or incomplete round trip; read the call log before repeating
+ *   2  probe submission rejected; the broker response determines the reason
  *   3  environment problem (CLI missing, auth failed, market closed)
  */
 
@@ -49,6 +49,8 @@ import { dirname, join, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
+const PAPER_ACCOUNT = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
+if (PAPER_ACCOUNT?.account_kind !== 'SIMULATE' || typeof PAPER_ACCOUNT.account_id !== 'string' || !/^\d+$/.test(PAPER_ACCOUNT.account_id)) throw new Error('paper account policy is missing or invalid');
 
 /* ------------------------------------------------------------------ config */
 
@@ -60,7 +62,7 @@ const DEFAULTS = {
   deltaMax: 0.75,
   maxPremium: 2.00,     // probe notional ceiling per contract; 1 contract => <= $200 at risk
   probeQty: 1,          // never more than 1. This measures capability, not conviction.
-  account: null,        // required for --execute unless exactly one sim account exists and matches
+  account: PAPER_ACCOUNT.account_id,
   accountMustMatch: null, // regex the account label must satisfy, e.g. 'competition|paper|sim'
   outDir: null,
   execute: false,
@@ -72,7 +74,7 @@ const FLAGS_WITH_VALUES = new Set(['underlying', 'dte-min', 'dte-max', 'delta-mi
   'max-premium', 'account', 'account-must-match', 'out', 'timeout']);
 const FLAGS_BOOLEAN = new Set(['execute', 'yes', 'help']);
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const cfg = { ...DEFAULTS, outDir: null };
   const unknown = [];
   // Accept both --key=value and --key value. Rejecting the second form is the kind of sharp edge
@@ -111,10 +113,14 @@ function parseArgs(argv) {
     }
   }
   if (unknown.length) throw new Error(`unknown argument(s): ${unknown.join(' ')}`);
+  if (cfg.account !== PAPER_ACCOUNT.account_id) throw new Error(`account restricted to ${PAPER_ACCOUNT.account_id}`);
   if (!/^US\.[A-Z][A-Z0-9.\-=]{0,9}$/.test(cfg.underlying)) {
     throw new Error(`--underlying must look like US.AAPL / US.SPY, got ${cfg.underlying}`);
   }
-  cfg.probeQty = 1; // enforced, not configurable: the probe must never build a position
+  if (!Number.isFinite(cfg.maxPremium) || cfg.maxPremium <= 0) throw new Error('--max-premium must be finite and positive');
+  if (![cfg.dteMin, cfg.dteMax].every(Number.isInteger) || cfg.dteMin <= 0 || cfg.dteMax < cfg.dteMin) throw new Error('invalid DTE band');
+  if (![cfg.deltaMin, cfg.deltaMax].every(Number.isFinite) || cfg.deltaMin < 0 || cfg.deltaMax > 1 || cfg.deltaMax < cfg.deltaMin) throw new Error('invalid delta band');
+  cfg.probeQty = 1;
   return cfg;
 }
 
@@ -131,44 +137,47 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *  wants the wrong form to check against: `moomoo plate-stock` (citation-check:ignore) is not a command
  *  even though specs.go lists it, because `plate --view stocks`
  *  swallowed it. Anything that could place a live order is absent by construction.
- *  Anything outside the set is still attempted once (see `unknown`) because this probe's job is to find
- *  out, not to assume. What it must never do is reach a trading verb. */
+ */
 const READ_ONLY_COMMANDS = new Set(['version', 'check', 'search', 'market-state', 'trading-days',
   'quote', 'snapshot', 'basicinfo', 'kline', 'capital', 'option-data', 'broker', 'company',
   'corporate-actions', 'economic-calendar', 'financials', 'plate', 'research', 'shareholders',
   'short', 'valuation', 'watchlist', 'option', 'stock-screen', 'option-screen']);
-const MANAGED_COMMANDS = new Set(['sim', 'auth', 'account']); // constrained below
+const MANAGED_COMMANDS = new Set(['sim', 'auth', '--help']);
 const ALLOWED_ROOT_COMMANDS = new Set([...READ_ONLY_COMMANDS, ...MANAGED_COMMANDS]);
-
-// `account` is listed only to READ the live-account inventory, so the probe can prove by inspection
-// that it is not pointing at one. Any subcommand beyond list/get would be a trading surface.
-const READ_ONLY_SUBCOMMANDS = { account: new Set(['list', 'get', 'info']) };
 
 class ProhibitedCommand extends Error {}
 
-function assertSafeArgv(args, { mutating }) {
+export function assertSafeArgv(args, { mutating }) {
   const root = args[0];
-  // An unrecognised root is NOT fatal: this script exists to discover which endpoints are real, and
-  // dying on a wrong guess would turn one unknown field into zero findings. A PROHIBITED one throws
-  // hard, because the difference between "not implemented" and "must never happen" is the point.
-  if (!ALLOWED_ROOT_COMMANDS.has(root)) {
-    if (root === 'order' || root === 'crypto' || root === 'grid') {
-      throw new ProhibitedCommand(`${root} is a live/forbidden trading surface and is never callable here`);
-    }
-    return { unknown: true };
-  }
+  const flagValue = (name) => {
+    const values = args.flatMap((arg, i) => arg === name ? [args[i + 1]] : arg.startsWith(`${name}=`) ? [arg.slice(name.length + 1)] : []);
+    return values.length === 1 && typeof values[0] === 'string' && values[0] && !values[0].startsWith('--') ? values[0] : null;
+  };
+  if (args.some((t) => /reset|refill|recharge|restore|revive/i.test(String(t)))) throw new ProhibitedCommand('rule G24: reset/refill is disqualification');
+  if (!ALLOWED_ROOT_COMMANDS.has(root)) throw new ProhibitedCommand(`${root} is outside the permitted command set`);
+  if (root === '--help' && args.length !== 1) throw new ProhibitedCommand('root help must have no other arguments');
   if (root === 'auth' && args[1] !== 'status') throw new ProhibitedCommand(`only 'auth status' is permitted, got ${args.join(' ')}`);
-  if (READ_ONLY_SUBCOMMANDS[root] && !READ_ONLY_SUBCOMMANDS[root].has(args[1])) {
-    throw new ProhibitedCommand(`'${root} ${args[1]}' is outside the read-only set ${[...READ_ONLY_SUBCOMMANDS[root]].join('/')}`);
+  if (root === 'sim') {
+    const mutation = args[1] === 'order' && ['buy', 'sell', 'cancel'].includes(args[2]);
+    const orderHelp = args.length === 4 && args[1] === 'order' && args[3] === '--help';
+    if (mutation && !mutating && !orderHelp) throw new ProhibitedCommand('paper order mutation requires mutating authorization');
+    const read = args[1] === 'position'
+      || (args[1] === 'account' && ['list', 'funds'].includes(args[2]))
+      || (args[1] === 'order' && ['list', 'history', 'max-qty'].includes(args[2]));
+    if (!mutation && !read && !args.includes('--help')) throw new ProhibitedCommand('unsupported paper command');
+    const discovery = args.length === 3 && args[1] === 'account' && args[2] === 'list';
+    const help = args[args.length - 1] === '--help' && args.length <= 4;
+    if (!discovery && !help && flagValue('--account') !== PAPER_ACCOUNT.account_id) throw new ProhibitedCommand(`account restricted to ${PAPER_ACCOUNT.account_id}; missing --account or foreign account`);
   }
-  if (args.some((t) => /reset|refill|recharge|revive/i.test(String(t)))) throw new ProhibitedCommand('rule G24: reset/refill is disqualification');
   if (mutating) {
     if (root !== 'sim' || args[1] !== 'order') throw new ProhibitedCommand('mutating calls must be `sim order ...`');
-    const joined = args.join(' ');
-    if (!/--account(=|\s)/.test(joined)) throw new ProhibitedCommand('mutating call missing --account (CLI would use the FIRST sim account)');
-    if (!/--market(=|\s)US_OPTION/.test(joined)) throw new ProhibitedCommand('mutating call missing --market US_OPTION (CLI would default to HK)');
-    if (!/--type(=|\s)limit/.test(joined)) throw new ProhibitedCommand('mutating call must be a limit order');
-    if (!/--text(=|\s)/.test(joined)) throw new ProhibitedCommand('mutating call must carry the correlation key in --text');
+    if (!flagValue('--account')) throw new ProhibitedCommand('mutating call missing --account (CLI would use the FIRST sim account)');
+    if (flagValue('--market') !== 'US_OPTION') throw new ProhibitedCommand('mutating call missing --market US_OPTION (CLI would default to HK)');
+    if (!['buy', 'sell', 'cancel'].includes(args[2])) throw new ProhibitedCommand('unsupported paper order mutation');
+    if (args[2] !== 'cancel') {
+      if (flagValue('--type') !== 'limit') throw new ProhibitedCommand('mutating call must be a limit order');
+      if (!flagValue('--text')) throw new ProhibitedCommand('mutating call must carry the correlation key in --text');
+    }
   }
   return { unknown: false };
 }
@@ -230,6 +239,17 @@ function unwrap(payload) {
   return { data: payload, envelope: 'raw' };
 }
 
+function brokerRows(payload, kind) {
+  const rows = unwrap(payload).data;
+  if (Array.isArray(rows) && rows.every((row) => row && typeof row === 'object' && !Array.isArray(row))) return rows;
+  // The real CLI returns {} for an empty paper position or order list.
+  if (payload && typeof payload === 'object' && !Array.isArray(payload) && Object.keys(payload).length === 0) return [];
+  if (kind === 'order' && payload && Object.keys(payload).length === 1
+      && payload.pagination?.has_more === false && payload.pagination.next_key === '0'
+      && Object.keys(payload.pagination).every((key) => ['has_more', 'next_key'].includes(key))) return [];
+  throw new SafetyAbort(`unrecognized ${kind} response; do not assume an empty book`);
+}
+
 function pick(obj, names) {
   for (const n of names) {
     const hit = deepFind(obj, n);
@@ -261,7 +281,7 @@ function collectKeys(obj, depth = 0, into = new Set()) {
   return into;
 }
 
-const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+const num = (v) => { if (!['number', 'string'].includes(typeof v) || String(v).trim() === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 
 function daysUntil(dateStr) {
   const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00Z`);
@@ -270,6 +290,54 @@ function daysUntil(dateStr) {
 }
 
 function roundTick(p, tick = 0.01) { return Math.round(p / tick) * tick; }
+
+function probeLimit(bid, ask) {
+  if (bid == null || ask == null || bid <= 0 || ask < bid) return null;
+  return Number(roundTick(Math.min((bid + ask) / 2, ask)).toFixed(2));
+}
+
+const SNAPSHOT_CANDIDATES_MAX = 20;
+
+export function chainCandidates(rows, underlying, cfg) {
+  return rows
+    .map((r) => ({
+      code: String(pick(r, ['code', 'option_symbol']).value ?? ''),
+      type: String(pick(r, ['option_type', 'type']).value ?? '').toLowerCase(),
+      strike: num(pick(r, ['strike_price', 'strike']).value),
+      expiry: String(pick(r, ['strike_time', 'expiry_date', 'exptime']).value ?? '').slice(0, 10),
+      standard: pick(r, ['option_standard_type']).value,
+    }))
+    .filter((r) => r.code && r.strike && r.expiry && r.type === 'call' && r.standard === 'STANDARD')
+    .map((r) => ({ ...r, dte: daysUntil(r.expiry) }))
+    .filter((r) => r.dte != null && r.dte >= cfg.dteMin && r.dte <= cfg.dteMax)
+    // A call costs at least its intrinsic value, so strikes deeper than the ceiling cannot be quoted under it.
+    .filter((r) => r.strike > underlying - cfg.maxPremium && r.strike <= underlying * 1.02)
+    .sort((a, b) => Math.abs(a.dte - 30) - Math.abs(b.dte - 30) || Math.abs(a.strike - underlying) - Math.abs(b.strike - underlying))
+    .slice(0, SNAPSHOT_CANDIDATES_MAX);
+}
+
+export function selectContract(cands, snapshotRows, cfg) {
+  const byCode = new Map(snapshotRows.map((r) => [String(pick(r, ['code', 'symbol']).value ?? ''), r]));
+  const eligible = [], rejected = [];
+  for (const c of cands) {
+    const row = byCode.get(c.code);
+    if (!row) { rejected.push({ code: c.code, reason: 'no snapshot row' }); continue; }
+    const bid = num(pick(row, ['bid_price', 'bid']).value);
+    const ask = num(pick(row, ['ask_price', 'ask']).value);
+    const delta = num(pick(row, ['delta', 'option_delta']).value);
+    const volume = num(pick(row, ['volume']).value);
+    const limit = probeLimit(bid, ask);
+    const quote = { bid, ask, delta, volume, limit };
+    if (limit == null) rejected.push({ code: c.code, reason: 'no valid bid/ask', ...quote });
+    else if (limit > cfg.maxPremium) rejected.push({ code: c.code, reason: 'premium exceeds --max-premium', ...quote });
+    else if (delta == null || delta < cfg.deltaMin || delta > cfg.deltaMax) rejected.push({ code: c.code, reason: 'delta outside band', ...quote });
+    else eligible.push({ ...c, quote, spreadPct: (ask - bid) / ((ask + bid) / 2) });
+  }
+  // Ranking only: authorize() re-reads the chosen contract and re-applies every limit before submission.
+  eligible.sort((a, b) => Number(b.quote.volume > 0) - Number(a.quote.volume > 0)
+    || a.spreadPct - b.spreadPct || Math.abs(a.dte - 30) - Math.abs(b.dte - 30));
+  return { chosen: eligible[0] ?? null, eligible, rejected };
+}
 
 /** Round-trip fee model from config/challenge_rules.yaml#fees, kept in sync by comment. */
 function feeModel(contracts, premium) {
@@ -282,7 +350,7 @@ function feeModel(contracts, premium) {
 
 /* ------------------------------------------------------------ probe runner */
 
-class Probe {
+export class Probe {
   constructor(cfg) {
     this.cfg = cfg;
     this.findings = [];   // {id, question, verdict, evidence, next_action}
@@ -405,7 +473,8 @@ class Probe {
     const td = await this.call('trading-days', ['trading-days', '--market', 'US', '--start', win[0], '--end', win[1]], { dump: 'trading_days' });
     const listed = Array.isArray(ms.json?.market_state_list) ? ms.json.market_state_list : [];
     const state = String(listed[0]?.market_state ?? '').toLowerCase();
-    const open = /(open|trading|pre|after)/.test(state) && !/(closed|holiday)/.test(state);
+    const open = ms.ok && td.ok && ['open', 'morning', 'afternoon'].includes(state);
+    this.sessionOpen = open;
     // Q1a asks whether the session read WORKS, not whether the market is up: an open=false is expected at
     // 07:00 ET and must not be reported as a broken platform. One observed state string is also not a
     // vocabulary, so an unrecognised value is recorded rather than mapped.
@@ -431,49 +500,32 @@ class Probe {
         'confirm the competition paper account is provisioned and that OAuth carries sim-trade permission');
       throw new SafetyAbort('no simulated account — refusing to continue');
     }
-    const labelOf = (a) => String(pick(a, ['account_name', 'name', 'acc_name', 'nickname', 'label']).value ?? '');
+    const labelOf = (a) => String(pick(a, ['account_title', 'account_name', 'name', 'acc_name', 'nickname', 'label']).value ?? '');
     const idOf = (a) => String(pick(a, ['acc_id', 'account_id', 'id']).value ?? '');
     const summarized = accounts.map((a) => ({ id: idOf(a), label: labelOf(a), keys: [...collectKeys(a)] }));
     log(`  ${accounts.length} simulated account(s): ${summarized.map((s) => `${s.id} "${s.label}"`).join(' | ')}`);
 
-    // Show, but never use, the live account list — the operator needs to see that a live account
-    // exists in order to confirm we are not pointed at it.
-    const live = await this.call('account list (read-only)', ['account', 'list'], { dump: '02b_live_accounts' });
-    const liveAccounts = unwrap(live.json).data;
-    this.note('Q2b', 'Live accounts present (must NOT be used)', 'INFO', {
-      count: Array.isArray(liveAccounts) ? liveAccounts.length : 'unreadable',
-      guarantee: 'this probe cannot call `moomoo order ...`; see ALLOWED_ROOT_COMMANDS',
-    }, 'do not install moomoo-trading or moomoo-crypto in the trading environment');
+    this.note('Q2b', 'Account discovery stays paper-only', 'INFO', { source: 'sim account list' },
+      'live-account inventory is outside the probe scope');
 
-    let chosen;
-    if (this.cfg.account) chosen = summarized.find((s) => s.id === this.cfg.account);
-    else if (summarized.length === 1) chosen = summarized[0];
-    else if (this.cfg.accountMustMatch) {
-      const re = new RegExp(this.cfg.accountMustMatch, 'i');
-      const hits = summarized.filter((s) => re.test(s.label) || re.test(s.id));
-      if (hits.length !== 1) throw new SafetyAbort(`--account-must-match selected ${hits.length} of ${summarized.length}; pass --account explicitly`);
-      chosen = hits[0];
-    }
+    if (this.cfg.account !== PAPER_ACCOUNT.account_id) throw new SafetyAbort(`account restricted to ${PAPER_ACCOUNT.account_id}`);
+    const chosen = summarized.find((s) => s.id === PAPER_ACCOUNT.account_id);
+    if (!chosen) throw new SafetyAbort('approved competition paper account is absent from broker discovery');
+    if (this.cfg.accountMustMatch && !new RegExp(this.cfg.accountMustMatch, 'i').test(`${chosen.id} ${chosen.label}`)) throw new SafetyAbort('approved paper account does not match the requested label constraint');
 
-    if (!chosen) {
-      // Ambiguity is a hard blocker for a submit but not a defect of the read-only pass, so the
-      // verdict tracks intent: FAIL only when an order was actually being attempted.
-      this.note('Q2c', 'Single unambiguous paper account', this.cfg.execute ? 'FAIL' : 'INFO', { candidates: summarized },
-        'pass --account=<id> for the COMPETITION account; the CLI would otherwise default to the first one');
-      if (this.cfg.execute) throw new SafetyAbort('refusing to submit while the target account is ambiguous');
-    } else {
-      this.note('Q2c', 'Target paper account pinned', 'PASS', chosen,
-        'write this id into state/budget.json.account_id and have every agent pass --account explicitly');
-    }
-
-    if (chosen) {
-      const funds = await this.call('sim funds', ['sim', 'account', 'funds', '--account', chosen.id], { dump: '02c_funds' });
-      const equity = num(pick(funds.json ?? {}, ['total_assets', 'equity', 'net_value', 'cash']).value);
-      this.note('Q2d', 'Funds readable; equity ≈ USD 100,000 start', funds.ok ? 'PASS' : 'FAIL', { equity, raw_keys: [...collectKeys(funds.json ?? {})] },
-        funds.ok ? undefined : 'agents must fail closed when funds are unreadable');
-      const pos = await this.call('sim positions', ['sim', 'position', '--account', chosen.id, '--market', 'US_OPTION'], { dump: '02d_positions' });
-      this.note('Q2e', 'US_OPTION position query accepted', pos.ok ? 'PASS' : 'FAIL', { payload: pos.json, note: 'this is the monitor’s authoritative book; note the exact field names' });
-    }
+    this.note('Q2c', 'Target paper account pinned', 'PASS', chosen,
+      'budget and every account-scoped call must match the approved paper account policy');
+    const funds = await this.call('sim funds', ['sim', 'account', 'funds', '--account', chosen.id], { dump: '02c_funds' });
+    const equity = num(pick(funds.json ?? {}, ['total_asset', 'total_assets', 'equity', 'net_value']).value);
+    const cash = num(pick(funds.json ?? {}, ['balance', 'cash']).value);
+    const readable = funds.ok && equity != null && cash != null;
+    this.note('Q2d', 'Paper equity and cash parsed from the broker', readable ? 'PASS' : 'FAIL', { equity, cash, raw_keys: [...collectKeys(funds.json ?? {})] });
+    if (!readable) throw new SafetyAbort('paper funds are unreadable; entries remain blocked');
+    const pos = await this.call('sim positions', ['sim', 'position', '--account', chosen.id, '--market', 'US_OPTION'], { dump: '02d_positions' });
+    if (!pos.ok) throw new SafetyAbort('paper positions are unreadable; do not assume a flat book');
+    const positions = brokerRows(pos.json, 'position');
+    Object.assign(chosen, { equity, cash, positions, kind: 'SIMULATE' });
+    this.note('Q2e', 'US_OPTION positions parsed', 'PASS', { positions, fields: [...collectKeys(pos.json)] });
     return chosen;
   }
 
@@ -513,24 +565,32 @@ class Probe {
       missing: ['strike_price', 'strike_time', 'option_type', 'code'].filter((k) => !collectKeys(sample).has(k)),
     }, 'fields absent here must come from `quote`/`snapshot`, or the gate cannot be enforced');
 
-    // Choose one call, nearest-to-target, at-the-money-ish for the smallest probe notional.
     const uq = await this.call('underlying quote', ['quote', this.cfg.underlying], { dump: '03b_underlying_quote' });
     const underlying = num(pick(uq.json ?? {}, ['last_price', 'price', 'current_price']).value);
     if (!underlying) { this.note('Q3e', 'Underlying last price available', 'FAIL', uq.json); return null; }
-    const cands = rows
-      .map((r) => ({
-        code: String(pick(r, ['code', 'option_symbol']).value ?? ''),
-        type: String(pick(r, ['option_type', 'type']).value ?? '').toLowerCase(),
-        strike: num(pick(r, ['strike_price', 'strike']).value),
-        expiry: String(pick(r, ['strike_time', 'expiry_date', 'exptime']).value ?? '').slice(0, 10),
-      }))
-      .filter((r) => r.code && r.strike && r.expiry && ['call', 'put'].includes(r.type))
-      .map((r) => ({ ...r, dte: daysUntil(r.expiry) }))
-      .filter((r) => r.dte != null && r.dte >= this.cfg.dteMin && r.dte <= this.cfg.dteMax);
-    const calls = cands.filter((r) => r.type === 'call' && Math.abs(r.strike - underlying) / underlying < 0.03 && r.strike >= underlying);
-    const chosen = calls.sort((a, b) => Math.abs(a.dte - 30) - Math.abs(b.dte - 30))[0] ?? cands[0];
-    if (!chosen) { this.note('Q3e', 'A selectable contract exists in band', 'FAIL', { candidate_count: cands.length }); return null; }
-    this.note('Q3e', 'Probe contract selected', 'PASS', chosen, 'smallest sensible notional near the delta band centre');
+    const cands = chainCandidates(rows, underlying, this.cfg);
+    if (!cands.length) {
+      this.note('Q3e', 'A quoted contract within the probe limits exists', 'FAIL', { underlying, candidate_count: 0 },
+        'no standard call in the DTE band has a strike that the --max-premium ceiling could cover; choose a lower-priced underlying');
+      return null;
+    }
+    const snap = await this.call('candidate snapshots', ['snapshot', ...cands.map((c) => c.code)], { dump: '03c_candidate_snapshots' });
+    const snapRows = Array.isArray(snap.json?.snapshot_list) ? snap.json.snapshot_list
+      : Array.isArray(snap.json?.data?.snapshot_list) ? snap.json.data.snapshot_list : null;
+    if (!snap.ok || !snapRows) {
+      this.note('Q3e', 'A quoted contract within the probe limits exists', 'FAIL', { stderr: String(snap.stderr || '').slice(0, 200) },
+        'candidate quotes are unreadable; nothing is selected without a quote');
+      return null;
+    }
+    const { chosen, eligible, rejected } = selectContract(cands, snapRows, this.cfg);
+    const reasons = rejected.reduce((a, r) => ((a[r.reason] = (a[r.reason] ?? 0) + 1), a), {});
+    if (!chosen) {
+      this.note('Q3e', 'A quoted contract within the probe limits exists', 'FAIL', { underlying, scanned: cands.length, reasons, rejected },
+        `none of ${cands.length} quoted calls passed: ${Object.entries(reasons).map(([k, v]) => `${v} ${k}`).join(', ')}`);
+      return null;
+    }
+    this.note('Q3e', 'Quoted contract selected within the probe limits', 'PASS', { chosen, eligible: eligible.length, scanned: cands.length, reasons },
+      'selection is not authorization; premium and delta are re-read and re-checked before submission');
     return { chosen, rows, underlying };
   }
 
@@ -580,33 +640,36 @@ class Probe {
   }
 
   /* ---------------- Stage 6: idempotency / remark round-trip ---------------- */
-  async stageIdempotency(account, contract, limitPrice, correlationText) {
-    log('\n[6] DUPLICATE-SUBMIT BEHAVIOUR (the question our idempotency design depends on)');
-    const first = await this.call('dup probe #1', ['sim', 'order', 'buy', contract.code, '1', '--account', account.id,
-      '--market', 'US_OPTION', '--type', 'limit', '--price', String(limitPrice), '--session', 'RTH',
-      '--text', correlationText], { mutating: true, dump: '06_dup1' });
-    await sleep(1500);
-    const second = await this.call('dup probe #2 (same --text)', ['sim', 'order', 'buy', contract.code, '1', '--account', account.id,
-      '--market', 'US_OPTION', '--type', 'limit', '--price', String(limitPrice), '--session', 'RTH',
-      '--text', correlationText], { mutating: true, dump: '06_dup2' });
-
-    const idOf = (j) => String(pick(j ?? {}, ['order_id', 'orderId']).value ?? '');
-    const ids = [idOf(first.json), idOf(second.json)];
-    const bothAccepted = ids.every((i) => i && i !== '0');
-    this.note('Q6a', 'Broker deduplicates a repeated --text (i.e. an idempotency key exists)',
-      bothAccepted ? 'FAIL' : 'PASS', { order_ids: ids },
-      bothAccepted
-        ? 'CRITICAL: the broker accepts duplicate submits, so state-level idempotency (client key check before every submit, params.execution.idempotency) is mandatory, not optional'
-        : 'duplicate refused — still keep the local check');
-
+  async stageIdempotency(account, correlationText) {
+    log('\n[6] REMARK ROUND-TRIP (no duplicate orders submitted)');
+    this.note('Q6a', 'Broker deduplication deliberately not exercised', 'UNKNOWN', { duplicate_submissions: 0 },
+      'never rely on broker deduplication; reconcile state before any retry');
     const list = await this.call('order list', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION'], { dump: '06_order_list' });
-    const rows = unwrap(list.json).data;
-    const found = Array.isArray(rows) ? rows.filter((r) => String(pick(r, ['text', 'remark']).value ?? '') === correlationText) : [];
-    this.note('Q6b', '`--text` round-trips and is queryable from the order list', found.length > 0 ? 'PASS' : 'FAIL',
-      { matches: found.length, observed_text_keys: [...new Set((Array.isArray(rows) ? rows : []).flatMap((r) => [...collectKeys(r)].filter((k) => /text|remark/i.test(k))))] },
-      found.length > 0 ? 'the correlation key survives — decisions.jsonl can be joined to broker records'
-        : 'the sim API exposes no client order id AND does not echo the remark, so reconcile by (symbol, qty, price, timestamp) and keep `text` for human readers only');
-    return { openOrders: Array.isArray(rows) ? rows : [], listOk: list.ok, ids };
+    if (!list.ok) throw new SafetyAbort('paper order list is unreadable; remark reconciliation is unknown');
+    const rows = brokerRows(list.json, 'order');
+    const found = rows.filter((r) => String(pick(r, ['text', 'remark']).value ?? '').startsWith(`${correlationText}-`));
+    this.note('Q6b', '`--text` round-trips into the order list', found.length ? 'PASS' : 'UNKNOWN', { matches: found.length },
+      found.length ? 'remark observed; it is a correlation token, not a deduplication guarantee' : 'remark not observed in this list; reconcile by broker order id');
+    return { listOk: true };
+  }
+
+  async pollFill(account, orderId, quantity) {
+    const deadline = Date.now() + 90_000;
+    let status = '', filled = 0;
+    while (Date.now() < deadline) {
+      const list = await this.call('poll', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION']);
+      if (!list.ok) throw new SafetyAbort(`order ${orderId} state unreadable; reconcile before any further mutation`);
+      const rows = brokerRows(list.json, 'order');
+      const order = rows.find((r) => String(pick(r, ['order_id', 'orderId']).value) === orderId);
+      if (order) {
+        status = String(pick(order, ['order_status', 'status', 'state']).value ?? '');
+        filled = num(pick(order, ['filled_quantity', 'filled_qty', 'traded_qty', 'deal_num']).value);
+        if (filled == null || filled < 0 || filled > quantity) throw new SafetyAbort(`order ${orderId} filled quantity is unrecognized`);
+        if (filled === quantity || /cancel|reject|fail|fill|completed/i.test(status)) break;
+      }
+      await sleep(3000);
+    }
+    return { status, filled };
   }
 
   /* ---------------- Stage 7: full round trip + fee reconciliation ---------------- */
@@ -617,72 +680,79 @@ class Probe {
       '--session', 'RTH', '--text', `${correlationText}-O`], { mutating: true, dump: '07_open' });
     const orderId = String(pick(open.json ?? {}, ['order_id', 'orderId']).value ?? '');
     if (!open.ok || !orderId || orderId === '0') {
-      this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', 'FAIL', { exit: open.code, stderr: (open.stderr || '').slice(0, 400), json: open.json },
-        'DEFINITIVE NEGATIVE: the strategy must move to the OpenAPI REST path (webapi.moomoo.com) used by moomoo-grid-strategy, with the same guards. Do not build the agents on the assumption that this works.');
+      this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', open.killed || open.spawnError || open.json == null || open.ok ? 'UNKNOWN' : 'FAIL',
+        { exit: open.code, stderr: (open.stderr || '').slice(0, 400), json: open.json },
+        'do not retry: reconcile the competition account before diagnosing a rejected or uncertain submission');
       return { ok: false };
     }
     this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', 'PASS', { order_id: orderId, ms: open.ms });
-
-    // A submit is not a fill: poll the order list rather than trusting the submit response.
-    let status = null, filled = 0;
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      const l = await this.call('poll', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION']);
-      const rows = unwrap(l.json).data ?? [];
-      const mine = (Array.isArray(rows) ? rows : []).find((r) => String(pick(r, ['order_id', 'orderId']).value) === orderId);
-      if (mine) {
-        status = String(pick(mine, ['order_status', 'status', 'state']).value ?? '');
-        filled = num(pick(mine, ['filled_quantity', 'filled_qty', 'traded_qty', 'deal_num']).value) ?? 0;
-        if (/fill|dealt|completed|success/i.test(status) || filled >= this.cfg.probeQty) break;
-      }
-      await sleep(3000);
-    }
-    this.note('Q7b', 'Fill state observable via `sim order list`', status ? 'PASS' : 'FAIL', { status, filled, poll_budget_s: 90 },
-      'record the exact status strings seen here as the enum in schema/order_event.schema.json');
-
+    const entry = await this.pollFill(account, orderId, this.cfg.probeQty);
+    this.note('Q7b', 'Entry filled quantity is confirmed', entry.filled === this.cfg.probeQty ? 'PASS' : 'FAIL', entry);
     const pos = await this.call('positions after fill', ['sim', 'position', '--account', account.id, '--market', 'US_OPTION'], { dump: '07_position' });
-    const held = unwrap(pos.json).data ?? [];
-    this.note('Q7c', 'Position appears in the book', 'PASS', { rows: Array.isArray(held) ? held.length : held, fields: [...collectKeys(Array.isArray(held) ? held[0] ?? {} : held)] },
-      'this is the monitor’s authoritative source; note whether qty / avg_cost / unrealized P&L are all present');
-
-    const close = await this.call('sell to close', ['sim', 'order', 'sell', contract.code, String(this.cfg.probeQty),
-      '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', String(roundTick(limitPrice * 0.97)),
+    if (!pos.ok) throw new SafetyAbort('positions after entry are unreadable; no sell submitted');
+    const held = brokerRows(pos.json, 'position');
+    const matching = held.filter((r) => String(pick(r, ['symbol', 'code']).value ?? '') === contract.code);
+    const quantity = matching.length === 1 ? num(pick(matching[0], ['qty', 'quantity', 'position_qty']).value) : null;
+    const sellable = matching.length === 1 ? num(pick(matching[0], ['can_sell_qty', 'available_qty']).value) : null;
+    const confirmed = entry.filled === this.cfg.probeQty && quantity === this.cfg.probeQty && sellable >= this.cfg.probeQty;
+    this.note('Q7c', 'Long and sellable quantity confirmed in the book', confirmed ? 'PASS' : 'FAIL', { quantity, sellable, matching });
+    if (!confirmed) {
+      if (!/cancel|reject|fail|fill|completed/i.test(entry.status)) {
+        const cancel = await this.call('cancel unfilled entry', ['sim', 'order', 'cancel', orderId, '--account', account.id, '--market', 'US_OPTION'], { mutating: true, dump: '07_cancel_entry' });
+        this.note('Q7cleanup', 'Unfilled entry cancellation requested', cancel.ok ? 'INFO' : 'UNKNOWN', { order_id: orderId },
+          'verify cancellation and positions manually; no sell was submitted');
+      }
+      return { ok: false, orderId };
+    }
+    const close = await this.call('sell to close', ['sim', 'order', 'sell', contract.code, String(quantity),
+      '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', roundTick(limitPrice * 0.97).toFixed(2),
       '--session', 'RTH', '--text', `${correlationText}-C`], { mutating: true, dump: '07_close' });
     const closeId = String(pick(close.json ?? {}, ['order_id', 'orderId']).value ?? '');
-    this.note('Q7d', 'SELL TO CLOSE accepted at the contract level', close.ok && closeId && closeId !== '0' ? 'PASS' : 'FAIL',
-      { order_id: closeId, note: 'the sim API has no BUY_TO_OPEN/SELL_TO_CLOSE verb; `sell` against a long position is the close leg. Confirm it reduced rather than shorted.' });
-
-    await sleep(5000);
+    const closeAccepted = close.ok && closeId && closeId !== '0';
+    this.note('Q7d', 'SELL TO CLOSE accepted for confirmed holdings', closeAccepted ? 'PASS' : 'UNKNOWN', { order_id: closeId },
+      closeAccepted ? undefined : 'close result uncertain or rejected; reconcile without resubmission');
+    if (!closeAccepted) return { ok: false, orderId, closeId };
+    const exit = await this.pollFill(account, closeId, quantity);
     const after = await this.call('positions after close', ['sim', 'position', '--account', account.id, '--market', 'US_OPTION'], { dump: '07b_position_after' });
-    const remaining = (unwrap(after.json).data ?? []).filter((r) => String(pick(r, ['symbol', 'code']).value ?? '') === contract.code);
-    this.note('Q7e', 'Book returns to flat after the close leg', remaining.length === 0 ? 'PASS' : 'FAIL', { remaining },
-      remaining.length === 0 ? undefined : 'HUMAN ACTION REQUIRED: an unfilled limit close may still be resting — cancel it with `moomoo sim order cancel <id> --account <id> --market US_OPTION` and re-check the book');
-
+    if (!after.ok) throw new SafetyAbort('positions after close are unreadable; flatness is not established');
+    const remaining = brokerRows(after.json, 'position');
+    const flat = exit.filled === quantity && remaining.every((r) => num(pick(r, ['qty', 'quantity', 'position_qty']).value) === 0);
+    this.note('Q7e', 'Close fill confirmed and book returns to flat', flat ? 'PASS' : 'FAIL', { exit, remaining },
+      flat ? undefined : 'HUMAN ACTION REQUIRED: reconcile resting orders and remaining positions; do not repeat the probe');
+    if (!flat) return { ok: false, orderId, closeId };
     const hist = await this.call('order history', ['sim', 'order', 'history', '--account', account.id, '--market', 'US_OPTION', '--page-size', '20'], { dump: '07c_history' });
-    this.note('Q7f', 'Order history retrievable (needed for the daily broker snapshot, G25)', hist.ok ? 'PASS' : 'FAIL', (hist.stdout || '').slice(0, 200));
-
-    // Fee reconciliation — this is the only place the challenge fee model meets reality.
-    const detail = [...(unwrap(hist.json).data ?? []), ...(unwrap(pos.json).data ?? [])];
-    const feeSeen = detail.map((d) => num(pick(d, ['fee', 'total_fee', 'fees', 'commission']).value)).find((v) => v != null) ?? null;
-    const model = feeModel(this.cfg.probeQty, limitPrice);
-    const errPct = feeSeen != null ? (((feeSeen - model.round_trip) / model.round_trip) * 100).toFixed(1) + '%' : null;
-    this.note('Q7g', 'Actual fees vs challenge fee model', feeSeen == null ? 'UNKNOWN' : (Math.abs(feeSeen - model.round_trip) / model.round_trip < 0.25 ? 'PASS' : 'FAIL'),
-      { modelled_round_trip: model.round_trip.toFixed(2), observed: feeSeen, deviation: errPct, model },
-      feeSeen == null ? 'fees are not exposed by the sim API — the model in challenge_rules.yaml#fees stays an ESTIMATE; state this limitation in the submission rather than implying measured accuracy'
-        : `deviation ${errPct}: ${Math.abs(feeSeen - model.round_trip) / model.round_trip > 0.2 ? 're-derive the model before trusting fee_pct_of_R' : 'model is fit for purpose'}`);
+    if (!hist.ok) throw new SafetyAbort('order history unreadable; fee reconciliation is unknown');
+    const detail = brokerRows(hist.json, 'order').filter((r) => [orderId, closeId].includes(String(pick(r, ['order_id', 'orderId']).value)));
+    this.note('Q7f', 'Order history retrievable', 'PASS', { probe_orders_found: detail.length });
+    const fees = [orderId, closeId].map((id) => {
+      const row = detail.find((r) => String(pick(r, ['order_id', 'orderId']).value) === id);
+      return row ? num(pick(row, ['fee', 'total_fee', 'fees', 'commission']).value) : null;
+    });
+    const feeSeen = fees.every((fee) => fee != null) ? fees.reduce((a, b) => a + b, 0) : null;
+    const model = feeModel(quantity, limitPrice);
+    this.note('Q7g', 'Measured round-trip fees, scoped to the two probe orders', feeSeen == null ? 'UNKNOWN' : 'INFO',
+      { modelled_round_trip: model.round_trip, observed: feeSeen },
+      feeSeen == null ? 'fees remain modelled, not measured' : 'compare both observed legs with the challenge fee model before claiming agreement');
     return { ok: true, orderId, closeId };
   }
 
   /* ---------------- authorization ---------------- */
   async authorize(account, contract, fields) {
     const fail = (why) => { this.note('QA', 'Mutating stages authorized?', 'FAIL', why, 'read-only findings are complete; nothing was submitted'); throw new SafetyAbort(why); };
-    const mid = fields?.bid != null && fields?.ask != null ? (fields.bid + fields.ask) / 2 : null;
-    const limitPrice = mid != null ? roundTick(Math.min(mid, fields.ask)) : null;
+    const limitPrice = probeLimit(fields?.bid, fields?.ask);
     if (!this.cfg.execute) fail('--execute not passed');
     if (process.env.DRMB_PROBE_AUTHORIZE !== 'PAPER_OK') fail('env DRMB_PROBE_AUTHORIZE!=PAPER_OK (two-of-two: a flag and an env var must both agree)');
-    if (!account) fail('no pinned paper account');
-    if (!contract || !limitPrice) fail('no selectable contract');
+    if (!account || account.kind !== 'SIMULATE' || account.id !== PAPER_ACCOUNT.account_id || this.cfg.account !== PAPER_ACCOUNT.account_id) fail(`account restricted to verified paper account ${PAPER_ACCOUNT.account_id}`);
+    if (!this.sessionOpen) fail('regular trading session not confirmed');
+    if (!contract || !limitPrice || fields.bid <= 0 || fields.ask < fields.bid) fail('no selectable contract with valid bid/ask');
+    if (account.equity <= 0 || account.cash < limitPrice * 100 * this.cfg.probeQty) fail('paper funds do not cover the probe');
+    if (account.positions.length) fail('probe requires a flat competition option book');
+    const orders = await this.call('orders before probe', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION'], { dump: '06_orders_before' });
+    if (!orders.ok) fail('paper order inventory is unreadable');
+    if (brokerRows(orders.json, 'order').length) fail('probe requires an empty paper order list');
     if (limitPrice > this.cfg.maxPremium) fail(`probe premium ${limitPrice} exceeds --max-premium ${this.cfg.maxPremium}; notional would be ${limitPrice * 100}`);
+    const delta = num(fields.delta);
+    if (delta == null || delta < this.cfg.deltaMin || delta > this.cfg.deltaMax) fail('probe delta is outside the configured band');
 
     const notional = limitPrice * 100 * this.cfg.probeQty;
     const correlation = `DRMBPROBE:${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}`;
@@ -694,7 +764,7 @@ class Probe {
     log(`  --text key   ${correlation}`);
     log(`  notional     $${notional.toFixed(2)}   (this is also the maximum possible loss)`);
     log(`  modelled RT fees  $${feeModel(this.cfg.probeQty, limitPrice).round_trip.toFixed(2)}`);
-    log(`  cleanup      a SELL TO CLOSE limit order is submitted at -3% immediately after`);
+    log(`  cleanup      a SELL TO CLOSE limit order at -3% only after fill and sellable holdings are confirmed`);
     log('──────────────────────────────────────────────────────────────────────────────');
 
     if (!this.cfg.yes) {
@@ -744,7 +814,7 @@ class Probe {
       '- [ ] record the observed `order_status` strings as the enum in that schema',
       '- [ ] if Q4a/Q4b failed: wire `tools/bs.mjs` into Screening and keep the `NO_GREEKS` reject',
       '- [ ] if Q3b failed to widen: add `--start/--end` to every chain invocation in `prompts/`',
-      '- [ ] if Q6a says duplicates are accepted: the local idempotency key is now load-bearing, re-run the duplicate test after building the executor',
+      '- [ ] broker deduplication is not exercised; verify local reconcile-before-retry without submitting duplicate broker orders',
       '- [ ] if Q7g is UNKNOWN: state in `reports/submission.md` that fees are modelled, not measured',
       '',
     ].join('\n');
@@ -771,13 +841,9 @@ class Probe {
 
       if (cfg.execute) {
         authz = await this.authorize(account, chainRes.chosen, fields);
-        const dup = await this.stageIdempotency(authz.account, authz.contract, authz.limitPrice, authz.correlation);
-        // Cancel any still-open duplicate-probe orders before the round trip, so the cleanup claim is honest.
-        for (const o of (dup.openOrders ?? []).filter((r) => String(pick(r, ['text', 'remark']).value ?? '').startsWith(authz.correlation))) {
-          const oid = String(pick(o, ['order_id', 'orderId']).value ?? '');
-          if (oid && oid !== '0') await this.call('cleanup cancel', ['sim', 'order', 'cancel', oid, '--account', authz.account.id, '--market', 'US_OPTION'], { mutating: true, dump: `06c_cancel_${oid}` });
-        }
-        await this.stageRoundTrip(authz.account, authz.contract, authz.limitPrice, authz.correlation);
+        const trip = await this.stageRoundTrip(authz.account, authz.contract, authz.limitPrice, authz.correlation);
+        if (!trip.ok) throw new SafetyAbort('round trip incomplete; reconcile the competition account before repeating');
+        await this.stageIdempotency(authz.account, authz.correlation);
       } else {
         this.note('Q6', 'Idempotency + round trip + fee reconciliation', 'UNKNOWN', 'requires --execute plus DRMB_PROBE_AUTHORIZE=PAPER_OK', 'run the mutating pass once on a live session before building Execution');
       }
@@ -795,7 +861,7 @@ class Probe {
     log(`\n${'='.repeat(78)}\nfindings written to ${dir}/FINDINGS.md`);
     log(`verdicts: ${JSON.stringify(verdicts)}  calls: ${this.calls.length}`);
     const hardFail = this.findings.find((f) => f.id.startsWith('Q7a') && f.verdict === 'FAIL');
-    if (hardFail) { log('\n⚠ Option orders are NOT supported on the simulated account through the CLI.'); log('  Stop and re-plan the execution path before building the agents.'); code = 2; }
+    if (hardFail) { log('\nProbe submission rejected; inspect the broker response before inferring a capability limit.'); code = 2; }
     process.exitCode = code;
   }
 }
@@ -808,15 +874,17 @@ class EnvironmentAbort extends Error {}
 const HELP = `DRMB Day-1 capability probe — see the header comment for the full rationale.
 Read-only by default. Mutating stages need BOTH --execute AND DRMB_PROBE_AUTHORIZE=PAPER_OK.`;
 
-try {
-  const cfg = parseArgs(process.argv.slice(2));
-  if (cfg.help) { log(HELP); process.exit(0); }
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  cfg.outDir = resolve(ROOT, cfg.outDir ?? join('probe', 'out', `option-probe-${stamp}`));
-  if (!existsSync(cfg.outDir)) mkdirSync(cfg.outDir, { recursive: true });
-  if (cfg.execute) log('NOTE: --execute places and closes ONE option contract in the paper account.');
-  await new Probe(cfg).run();
-} catch (e) {
-  warn(`fatal: ${e.message}`);
-  process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const cfg = parseArgs(process.argv.slice(2));
+    if (cfg.help) { log(HELP); process.exit(0); }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    cfg.outDir = resolve(ROOT, cfg.outDir ?? join('probe', 'out', `option-probe-${stamp}`));
+    if (!existsSync(cfg.outDir)) mkdirSync(cfg.outDir, { recursive: true });
+    if (cfg.execute) log('NOTE: --execute places and closes ONE option contract in the paper account.');
+    await new Probe(cfg).run();
+  } catch (e) {
+    warn(`fatal: ${e.message}`);
+    process.exitCode = 1;
+  }
 }

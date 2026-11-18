@@ -63,6 +63,19 @@ HITS=$({
 if [ -z "$HITS" ]; then ok "no reset/refill/restore command construct in code or config"
 else no "G24 candidate command strings present"; printf '%s\n' "$HITS" | sed 's/^/        /'; fi
 
+# 2b. The same claim against the runtime grant. can_submit_orders is a local word; the mcp_toolset built
+# from mcp_allow is what the platform enforces, so the submitter set is recomputed from it.
+MCP_PLACERS=$(node -e '
+  const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json","utf8"));
+  const v = s.templates?.mcp_order_verbs ?? [];
+  console.log(Object.entries(s.templates||{}).filter(([,t]) => (t?.mcp_allow||[]).some((n) => v.includes(n))).map(([k]) => k).join(" "));
+')
+if [ "$MCP_PLACERS" = "tmpl_execution" ] && node -e '
+  const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json","utf8"));
+  process.exit(Object.values(s.templates||{}).some((t) => (t?.mcp_allow||[]).includes("sim_trade_modify_order")) ? 1 : 0);
+'; then ok "only tmpl_execution is granted an MCP order verb, and nobody is granted sim_trade_modify_order"
+else no "MCP order verbs granted to: ${MCP_PLACERS:-none} (or modify is granted somewhere)"; fi
+
 echo "== the single order path =="
 
 # 4. Asserted structurally, not by keyword. Grepping this repo for the word "order" finds the guard
@@ -94,6 +107,20 @@ for f in prompts/*.md scripts/*.mjs tools/*.mjs; do
     else no "$(basename "$f") writes a submission but never cites:$missing"; fi
   fi
 done
+# The MCP form of the same rule: a prompt that names sim_trade_input_order must hand it the gate's
+# mcp.arguments verbatim, which is where limit type, remark, account and market are fixed.
+SUBMIT_PROMPTS=0
+for f in prompts/*.md; do
+  grep -q 'sim_trade_input_order' "$f" || continue
+  [ "$(basename "$f")" = monitor_auditor_agent.md ] && continue
+  SUBMIT_PROMPTS=$((SUBMIT_PROMPTS+1))
+  if grep -q 'mcp.arguments' "$f" && grep -q 'preflight_order.mjs' "$f"; then
+    ok "$(basename "$f") submits only the preflight gate's mcp.arguments"
+  else no "$(basename "$f") names sim_trade_input_order without passing the gate's mcp.arguments verbatim"; fi
+done
+if [ "$SUBMIT_PROMPTS" -eq 0 ] && ! grep -qlE 'sim order (buy|sell)' prompts/*.md scripts/*.mjs tools/*.mjs 2>/dev/null; then
+  no "no prompt or script describes how an order is submitted — the submission-flag checks above matched nothing"
+fi
 
 # 5. Market orders are prohibited by params; make sure nothing reintroduces them.
 if node -e '
@@ -109,7 +136,7 @@ echo "== the broker MCP surface we are allowed to name =="
 # names: list_tools paginates at 100 of 104, so the crypto tail is only partly transcribed, and a rule
 # written against individual names would be quietly incomplete. The two excluded files are the ones that
 # have to spell the forbidden names in order to prohibit them — same reason as check 3.
-MCP_LIVE=$(grep -rnoE '\b(trading_order_|crypto_|account_(funds|positions|trading_info|authorized_trd_accs|orders_|fills_))[a-z_]*' \
+MCP_LIVE=$(grep -rnoE '\b(trading_order_|trading_margin_ratio|quote_(modify_)?user_security|crypto_|account_(funds|positions|trading_info|authorized_trd_accs|orders_|fills_))[a-z_]*' \
   --include='*.md' --include='*.yaml' --include='*.json' --include='*.mjs' --include='*.sh' \
   --exclude='mcp_surface.md' --exclude='verify_compliance.sh' \
   prompts config schema scripts tools 2>/dev/null || true)
@@ -135,6 +162,14 @@ if node -e '
                e.order_scope === "open_and_close_sim_only" && e.can_submit_orders === true ? 0 : 1);
 '; then ok "one submitter declared; auditor order_scope none; the residual risk is documented, not assumed"
 else no "the templates order_scope / can_submit_orders / open_risk fields no longer describe a single submitter with a documented exception"; fi
+
+if node -e '
+  const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json","utf8"));
+  const a = s.templates.tmpl_monitor_auditor || {};
+  const v = s.templates.mcp_order_verbs || [];
+  process.exit(v.length === 3 && !(a.builtin_tools||["Bash"]).includes("Bash") && v.every((n) => (a.mcp_deny||[]).includes(n)) ? 0 : 1);
+'; then ok "auditor grant: no Bash, and all three sim order verbs explicitly denied"
+else no "the auditor holds Bash or does not deny every sim order verb"; fi
 
 if grep -qE "sim order|sim_trade_(input_order|modify_order|cancel_order)" prompts/monitor_auditor_agent.md; then
   no "the auditor prompt contains a submission command — it decides, it must not transact"
@@ -183,11 +218,27 @@ else
   grep -E 'SELFTEST FAIL' /tmp/drmb_universe_selftest.log | sed 's/^/        /'
 fi
 
+if bash scripts/selftest_cloud_state.sh > /tmp/drmb_cloud_state.log 2>&1; then
+  ok "scripts/selftest_cloud_state.sh: seed, link, union merge, conflict abort and the CLI guard all behave"
+else
+  no "scripts/selftest_cloud_state.sh FAILED — state sync can lose or wedge state"
+  grep '^  FAIL' /tmp/drmb_cloud_state.log | sed 's/^/        /'
+fi
+
 if bash scripts/check_cli_citations.sh > /tmp/drmb_cites.log 2>&1; then
   ok "$(sed -n 's/^ok   //p' /tmp/drmb_cites.log | head -1)"
 else
   no "scripts/check_cli_citations.sh FAILED — a prompt or config cites a command that is not callable"
   grep '^  ' /tmp/drmb_cites.log | grep -v 'unverified' | sed 's/^/        /'
+fi
+
+# Every account-scoped call in a prompt names the account: the CLI default is the first simulated account
+# (HK 546005 here), and the MCP sim_trade_* tools take acc_id with nothing to say which one is ours.
+if bash scripts/check_sim_account_flag.sh > /tmp/drmb_acct_flag.log 2>&1; then
+  ok "$(sed -n 's/^ok   //p' /tmp/drmb_acct_flag.log | head -1)"
+else
+  no "scripts/check_sim_account_flag.sh FAILED — a prompt makes an account-scoped call without pinning the account"
+  grep '^  ' /tmp/drmb_acct_flag.log | sed 's/^/        /'
 fi
 
 echo "== the calendar cannot be quietly authoritative =="

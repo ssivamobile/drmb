@@ -113,10 +113,10 @@ if [ "${1:-}" = "option" ] && [ "${2:-}" = "chain" ]; then
   case "$FULL" in
     *"--start"*)
       out '{"data":{"option_chain":[
-{"code":"US.SPY261218C605000","option_type":"CALL","strike_price":605.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 605C"},
-{"code":"US.SPY261218C610000","option_type":"CALL","strike_price":610.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 610C"},
-{"code":"US.SPY261218P590000","option_type":"PUT","strike_price":590.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 590P"},
-{"code":"US.SPY270115C610000","option_type":"CALL","strike_price":610.0,"strike_time":"2027-01-15","sc_name":"SPY 01/15/27 610C"}
+{"code":"US.SPY261218C605000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":605.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 605C"},
+{"code":"US.SPY261218C610000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":610.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 610C"},
+{"code":"US.SPY261218P590000","option_type":"PUT","option_standard_type":"STANDARD","strike_price":590.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 590P"},
+{"code":"US.SPY270115C610000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":610.0,"strike_time":"2027-01-15","sc_name":"SPY 01/15/27 610C"}
 ]}}' ;;
     *)
       out '{"data":{"option_chain":[
@@ -149,6 +149,10 @@ if [ "${1:-}" = "snapshot" ]; then
       # Only reachable if the builder asked for page 2 of US.LIST2263. Its cap sits below NVDA/AAPL/JPM so
       # the --limit=3 case in the selftest keeps the same three names it kept before paging existed.
       US.PGTWO)   v='{"code":"US.PGTWO","name":"Page Two","last_price":90.00,"total_market_val":60000000000,"circular_market_val":59000000000,"volume":1200000}' ;;
+      # Probe candidate quotes: one in band, one below the delta floor, one in band with a wider spread.
+      US.SPY261218C605000) v='{"code":"US.SPY261218C605000","bid_price":11.85,"ask_price":12.20,"delta":0.64,"volume":1450}' ;;
+      US.SPY261218C610000) v='{"code":"US.SPY261218C610000","bid_price":9.10,"ask_price":9.40,"delta":0.52,"volume":900}' ;;
+      US.SPY270115C610000) v='{"code":"US.SPY270115C610000","bid_price":14.00,"ask_price":14.60,"delta":0.58,"volume":300}' ;;
     esac
     if [ -n "$v" ]; then
       rows="$rows${rows:+,}$v"
@@ -235,9 +239,12 @@ case "$SUB" in
     # file would make the probe's open/closed branch look tested when it is only matching a string the
     # fixture wrote. The argument check below is real behaviour, and it is the one this fixture used to
     # fake: a bare market label is a parse error, not a query.
+    skip_value=0
     for a in "$@"; do
       [ "$a" = "market-state" ] && continue
+      if [ "$skip_value" = "1" ]; then skip_value=0; continue; fi
       case "$a" in
+        --format|-f) skip_value=1; continue ;;
         -*)  continue ;;
         *.*) continue ;;
         *)   printf '%s\n' 'Error: parsing symbol: symbol must use MARKET.CODE format, for example HK.00700 or US.AAPL' >&2; exit 1 ;;
@@ -245,11 +252,18 @@ case "$SUB" in
     done
     out '{"market_state_list":[{"code":"US.SPY","market_state":"OPEN","trade_section":[{"begin_timestamp":1794839400,"end_timestamp":1794862800,"trade_section_type":12}]}]}' ;;
   "trading-days "*)                            out '{"data":[{"date":"2026-11-17","trading_day":true},{"date":"2026-11-26","trading_day":false}]}' ;;
-  "sim account list"*)                         out '{"data":{"accounts":[{"acc_id":"SIM-9001","account_name":"Qoder Moomoo Competition Paper","currency":"USD"},{"acc_id":"SIM-9002","account_name":"Spare Demo","currency":"USD"}]}}' ;;
+  "sim account list"*)                         out "{\"data\":{\"accounts\":[{\"acc_id\":\"${FIXTURE_ACCOUNT_ID:-SIM-9001}\",\"account_name\":\"Qoder Moomoo Competition Paper\",\"currency\":\"USD\"},{\"acc_id\":\"SIM-9002\",\"account_name\":\"Spare Demo\",\"currency\":\"USD\"}]}}" ;;
   "sim account funds"*|"sim funds "*|"sim account funds-status"*) out '{"data":{"total_assets":100000.00,"cash":100000.00,"buying_power":200000.00,"positions_value":0}}' ;;
   "sim position "*|"sim positions "*)          out '{"data":{"positions":[]}}' ;;
   "sim order max-qty"*|"sim max-qty"*)         out '{"data":{"max_cash_buy":41,"max_position_sell":0}}' ;;
-  "sim order list"*|"sim orders "*)            out '{"data":{"orders":[{"order_id":"FIXTURE-OPEN-1001","symbol":"US.SPY261218C605000","order_status":"WAITING","filled_quantity":0,"text":"DRMBPROBE-FIXTURE"}]}}' ;;
+  "sim order list"*|"sim orders "*)
+    case "${FIXTURE_SENTINEL:-}" in
+      "") out '{}' ;;
+      *) if [ -s "$FIXTURE_SENTINEL" ]; then
+           out '{"data":{"orders":[{"order_id":"FIXTURE-ORDER-1001","symbol":"US.SPY261218C605000","order_status":"CANCELLED","filled_quantity":0,"text":"DRMBPROBE-FIXTURE"}]}}'
+         fi
+         out '{}' ;;
+    esac ;;
   "sim order history"*|"sim history "*)        out '{"data":{"orders":[{"order_id":"FIXTURE-OPEN-1001","symbol":"US.SPY261218C605000","order_status":"FILLED_ALL","filled_quantity":1,"avg_price":12.10,"text":"DRMBPROBE-FIXTURE"}]}}' ;;
   "sim order cancel"*|"sim cancel "*)          out '{"data":{"order_id":"FIXTURE-OPEN-1001","status":"CANCELLED"}}' ;;
   "account list"*)                             out '{"data":{"accounts":[{"acc_id":"LIVE-777","account_name":"REAL - DO NOT USE","market":"US"}]}}' ;;

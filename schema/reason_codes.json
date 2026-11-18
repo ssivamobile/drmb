@@ -63,7 +63,11 @@
     { "code": "DUPLICATE_UNDERLYING", "emitted_by": ["screening"], "group": "audit", "meaning": "already holding or already shortlisted this underlying" },
     { "code": "DUPLICATE_COLLAPSE", "emitted_by": ["screening"], "group": "audit", "meaning": "two expiries proposed for one underlying; kept the one nearer 30 DTE" },
 
-    { "code": "DATA_AUTH_FAILED", "emitted_by": ["orchestrator", "research"], "group": "system", "meaning": "moomoo check or moomoo auth status failed - no market data, no candidates" },
+    { "code": "DATA_AUTH_FAILED", "emitted_by": ["orchestrator", "research"], "group": "system", "meaning": "the moomoo MCP connector (or, locally, the CLI auth check) failed authentication - no market data, no candidates" },
+    { "code": "TOOL_DENIED", "emitted_by": ["orchestrator", "research", "screening", "execution", "auditor", "monitor", "reporting"], "group": "system", "meaning": "the platform denied a tool call. Stop; never retry through another tool, Bash or transport." },
+    { "code": "GATE_TREE_DIRTY", "emitted_by": ["execution"], "group": "system", "meaning": "scripts/, config/, schema/, prompts/ or tools/ changed in the source checkout during the session - the gate is not trusted, nothing is submitted" },
+    { "code": "STATE_SYNC_FAILED", "emitted_by": ["orchestrator"], "group": "system", "meaning": "scripts/cloud_state.sh pull or push failed - pull: no action this run; push: P1, next run reconciles from the broker" },
+    { "code": "NOT_SIMULATE_ACCOUNT", "emitted_by": ["execution"], "group": "system", "meaning": "the account in the order or budget is not the pinned competition SIMULATE account - nothing is submitted, P0" },
     { "code": "DATA_RATE_LIMITED", "emitted_by": ["research", "screening"], "group": "system", "meaning": "upstream throttled; funnel tier abandoned rather than retried into the ceiling" },
     { "code": "DATA_STALE", "emitted_by": ["research", "screening"], "group": "system", "meaning": "quote older than 60s or candidate older than 3h" },
     { "code": "SCHEMA_INVALID", "emitted_by": ["orchestrator"], "group": "system", "meaning": "agent output failed JSON Schema validation - record dropped, never parsed on a best-effort basis" },

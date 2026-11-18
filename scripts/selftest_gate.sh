@@ -47,7 +47,7 @@ node -e '
   const fs = require("node:fs");
   const b = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
   Object.assign(b, {
-    account_id: "SIM-FIXTURE-01", account_kind: "SIMULATE",
+    account_id: JSON.parse(fs.readFileSync("config/schedule.json", "utf8")).paper_account.account_id, account_kind: "SIMULATE",
     as_of: process.argv[1], date: process.argv[1].slice(0, 10),
     kill_switch: false, regime: "GREEN",
     cash: 100000, equity: 100000, heat_pct: 2.0,
@@ -128,6 +128,12 @@ expect() { # expect <authorize|refuse> <label> <reason-substring-or-dash> [extra
 
 echo "== the exit path: one field changed at a time =="
 good_close X0 4;  expect authorize "X0 full close of the position (positive control)" -
+cp "$TMP/budget.json" "$TMP/budget.allowed.json"
+node -e 'const fs=require("fs");const b=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));b.account_id="SIM-OTHER";fs.writeFileSync(process.argv[1],JSON.stringify(b));' "$TMP/budget.json"
+expect refuse "a close cannot redirect to another paper account" "G00: account restricted to"
+cp "$TMP/budget.json" "$TMP/budget.other.json"
+cp "$TMP/budget.allowed.json" "$TMP/budget.json"
+expect refuse "caller cannot override the account for a close" "G00: account restricted to" "--account SIM-OTHER"
 good_close X0 5;  expect refuse    "X0 asks 5 contracts, ledger holds 4" "naked short"
 good_close X3 2;  expect authorize "X3 partial: 50% of 4 = 2" -
 good_close X3 4;  expect refuse    "X3 asks the whole position" "sizes this exit at 2"
@@ -250,11 +256,11 @@ while IFS= read -r needle; do
     const argv = j.command.join(" ");
     if (!argv.includes(process.argv[2])) console.log(process.argv[2]);
   ' "$TMP/cmd.json" "$needle" | grep -q . && BAD="$BAD $needle"
-done <<'NEEDLES'
+done <<NEEDLES
 sim order sell
 --market US_OPTION
 --type limit
---account SIM-FIXTURE-01
+--account $(node -e 'console.log(JSON.parse(require("fs").readFileSync("config/schedule.json","utf8")).paper_account.account_id)')
 --text DRMB:D-20261117-094500-01-C
 NEEDLES
 if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s sell side, US_OPTION, limit, pinned account, entry-id correlation\n' "argv shape of an authorized close"
@@ -271,6 +277,34 @@ if node -e '
   if (/\bbuy\b/.test(a)) { console.log("a close is not a buy"); process.exit(1); }
 ' "$TMP/cmd.json"; then PASS=$((PASS+1)); printf '  PASS  %-62s no live verb, no market type, no buy side\n' "the authorized close is still only a sim limit sell"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s the argv itself is unsafe\n' "the authorized close is still only a sim limit sell"; fi
+
+# The cloud executor submits through MCP, not the CLI. It must pass the gate's argument object verbatim,
+# so that object gets the same scrutiny as the argv: pinned account and market_id, sell, limit, intraday,
+# string qty/price, the entry-id correlation, and nothing beyond the tool's documented fields.
+mcp_shape() { # mcp_shape <cmd.json> <side-code> <qty> <text>  -> prints what is wrong, nothing if right
+  node -e '
+    const fs = require("node:fs");
+    const [file, side, qty, text] = process.argv.slice(1);
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    const pin = JSON.parse(fs.readFileSync("config/schedule.json", "utf8")).paper_account;
+    const m = j.mcp, a = m && m.arguments;
+    if (!a) { console.log("no mcp.arguments on an authorized result"); process.exit(0); }
+    const want = { acc_id: pin.account_id, market: pin.market_id, order_side: Number(side), order_type: 1,
+                   order_trade_time_type: 1, qty, text };
+    const bad = [];
+    if (m.tool !== "sim_trade_input_order") bad.push(`tool ${m.tool}`);
+    for (const [k, v] of Object.entries(want)) if (a[k] !== v) bad.push(`${k}=${JSON.stringify(a[k])} want ${JSON.stringify(v)}`);
+    if (typeof a.price !== "string" || !(Number(a.price) > 0)) bad.push(`price ${JSON.stringify(a.price)}`);
+    if (a.symbol !== j.command[4]) bad.push(`symbol ${a.symbol} != argv contract ${j.command[4]}`);
+    const allowed = ["acc_id","market","symbol","order_type","order_side","order_trade_time_type","price","qty","text"];
+    for (const k of Object.keys(a)) if (!allowed.includes(k)) bad.push(`unexpected field ${k}`);
+    if (bad.length) console.log(bad.join("; "));
+  ' "$@"
+}
+CASES=$((CASES+1))
+BAD=$(mcp_shape "$TMP/cmd.json" 2 4 'DRMB:D-20261117-094500-01-C')
+if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, sell, limit, intraday, -C correlation\n' "MCP arguments of an authorized close"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized close" "$BAD"; fi
 
 echo "== the entry path, still both directions =="
 node -e 'const fs=require("node:fs");
@@ -309,6 +343,11 @@ expect_open() { # expect_open <authorize|refuse> <label> <record> <reason-or-das
 }
 
 expect_open authorize "approved shortlist record (positive control)" "$TMP/open.good.json" -
+CASES=$((CASES+1))
+BAD=$(mcp_shape "$TMP/out.json" 1 3 'DRMB:D-20261117-094512-01')
+if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, buy, limit, intraday, decision correlation\n' "MCP arguments of an authorized entry"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized entry" "$BAD"; fi
+expect_open refuse "an entry cannot redirect to another paper account" "$TMP/open.good.json" "G00: account restricted to" "$TMP/budget.other.json"
 expect_open refuse "rejected shortlist record" schema/examples/shortlist.rejected.json 'SCHEMA (open): $record.delta'
 
 # Freshness is the one check preflight measures against the host clock (preflight:204 uses Date.now(),

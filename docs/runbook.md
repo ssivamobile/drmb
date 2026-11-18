@@ -14,25 +14,39 @@ switch stays a human decision (step 3).
 
 ## Step 1 — Day 1: verify the platform, then the broker
 
-**1a. Confirm the tool grants are enforced, not decorative.** In the Qoder console, for the
-`tmpl_monitor_auditor` template, check whether `can_submit_orders: false` / `order_scope: none` are
-applied by the runtime or merely recorded in the config. This matters because skill grants are per-skill
-and `moomoo-sim-trading` bundles position reads with order submission — so the auditor necessarily holds a
-skill that *contains* an order verb, and the flag is the only thing between that and a submission.
+The user has authorized bounded local paper capability tests in `AGENTS.md`. The CLI probe and preflight
+gate enforce `config/schedule.json → paper_account` for every guarded order, including closes and
+cancellations. Another paper account is not an allowed fallback. This authorization does not release the
+strategy kill switch or establish cloud runtime isolation.
 
-- If **enforced**: the design as written is fine. Set
-  `config/schedule.json → templates.tmpl_monitor_auditor.open_risk.status` to
-  `verified-by-console` and note the date.
-- If **advisory**: split this template into a poller that holds `moomoo-sim-trading` and an approver that
-  holds none, and move ROLE A (approval + signature) to the approver. Do not proceed until you have done
-  that, because "the auditor cannot trade" would then be a sentence in a prompt rather than a property of
-  the system.
+**1a. Verify actual runtime tool grants.** `can_submit_orders` and `order_scope` in this repository are
+local declarations, not fields supported by Forward Template runtime permissions. They cannot enforce
+separation. Forward per-tool permission policies support `always_deny`, but a denied order tool does not
+protect against an allowed Bash/CLI call or an indirect execution route.
 
-`scripts/validate_config.sh` refuses to let `open_risk.status` say `verified` without this step, and it
-fails if a non-submitter holds an order-capable skill without the risk written down.
+The cloud templates now use the moomoo MCP connector, not a skill: each template has one `mcp_toolset`
+whose default is `always_deny`, with the tools in `templates.*.mcp_allow` set to `always_allow` and
+those in `mcp_deny` disabled. `tmpl_monitor_auditor` holds the paper-account reads, denies all three
+order verbs, and has no Bash, so it has no shell, CLI or HTTP route around the toolset. The Day-1 check
+is `templates.tmpl_monitor_auditor.open_risk.day1_verification`:
 
-**1b. The moomoo CLI.** It is not installed in this working copy. Install it from Moomoo's official
-distribution — not from a search result — and put it on `PATH`. Then:
+1. Read back each created template's effective config and compare its toolsets with `mcp_allow`/`mcp_deny`.
+2. In a test session of the auditor, call `sim_trade_cancel_order` with a nonexistent order id on account
+   5829941 and capture the platform's denial event. A denial raised before any broker call is the pass;
+   a broker error such as "order not found" means the call reached Moomoo and is a fail.
+3. Confirm the Vault credential is not readable from a shell in the environment.
+
+Also settle `cloud_runtime.open_risks` (which token becomes `GH_TOKEN`, whether coordinator-level repo
+mounts reach the child threads). Do not deploy the schedules until these pass.
+
+Capture the effective tool grants and permission-denial events from negative tests intercepted before
+any broker call. Only after those tests pass, record the evidence and date and set
+`config/schedule.json → templates.tmpl_monitor_auditor.open_risk.status` to `verified-by-console`.
+The offline validator requires the risk to be documented; it cannot establish runtime enforcement.
+
+**1b. The moomoo CLI.** The local CLI was observed installed on 17 Nov 2026; confirm that the actual
+execution environment has it on `PATH` and is authenticated. Cloud environments do not inherit local
+OAuth credentials. If installation is needed, use Moomoo's official distribution. Then:
 
 ```bash
 moomoo auth login            # OAuth in the browser; the token store stays outside this repo
@@ -52,7 +66,7 @@ tiers, and whether the platform enforces `can_submit_orders` (that one is step 1
 bash probe/selftest.sh                                   # offline; proves the probe itself works
 bash scripts/selftest_universe.sh                          # offline; proves the universe builder refuses bad data
 node probe/moomoo_sim_option_probe.mjs                   # read-only discovery, Q0a-Q7
-DRMB_PROBE_AUTHORIZE=PAPER_OK node probe/moomoo_sim_option_probe.mjs --execute   # writes one order
+DRMB_PROBE_AUTHORIZE=PAPER_OK node probe/moomoo_sim_option_probe.mjs --account <verified-paper-id> --execute   # authorised round-trip attempt
 ```
 
 Stage 0b (`Q0d`-`Q0f`) costs no API calls: it reads `moomoo --help` and each dependent command's help and
@@ -61,20 +75,34 @@ name that is wrong there is wrong in five prompts too. If `Q0e` prints `ROOT ABS
 `snapshot`, `kline`, `basicinfo`, `check` or `version`, those are unverified citations being falsified —
 fix the prompts and the table in the same commit, and re-run `bash scripts/check_cli_citations.sh`.
 
-The last command needs **both** the flag and the environment variable, on purpose, and it touches the
-paper account: it submits one real limit order to settle Q2c (which account is default, and whether
-`--text` round-trips). Verify in the Moomoo UI that the account named in the report is the competition
-account. Then record the answers in `probe/out/option-probe-<stamp>/FINDINGS.md`.
+The last command requires separate order authorization, both the flag and environment variable, and an
+explicit competition paper-account id. It attempts one limit buy and closes only confirmed sellable
+holdings. A timeout or incomplete close is not retried; reconcile the account before repeating it.
+Q2c pins the account without submitting. Q6 reads back the remark if available, never testing broker
+deduplication with duplicate orders. Keep the premium ceiling unchanged and verify the account in the UI.
+Record the actual broker verdicts separately from fixture findings.
 
-**1d. Fill the placeholders** the probe settles, in `config/schedule.json` and `state/budget.json`:
+**1d. Resolve application prerequisites and fill the placeholders** in `config/schedule.json` and
+`state/budget.json`. Forward needs an existing business Identity; its exposed tools cannot create that
+Identity, upload file bytes, import Skills, or provision Vault credentials. Prepare those in the app,
+then use returned resource IDs. Bind project files by existing File ID, not local filenames. Resolve
+cloud Skill IDs and immutable numeric-string versions separately from local installation provenance.
+Shared state is a second private repo (`drmb-state`, read/write) mounted beside the read-only source
+repo; `scripts/cloud_state.sh pull|push` links and commits it (`bash scripts/selftest_cloud_state.sh`).
 
 | Field | From |
 |---|---|
 | `defaults.identity_id`, `environment_id` | the Qoder console, after creating them |
 | `templates.*.template_id` | console, after creating each template |
-| `skill_pins` | `bash scripts/pin_skills.sh` |
+| `templates.mcp_server.credential` | the Vault id holding the Moomoo MCP OAuth credential |
 | `budget.account_id`, `account_kind` | probe Q2a / Q2c — `account_kind` must be `SIMULATE` or nothing else runs |
 | `budget.regime`, `equity`, `cash` | live broker values, not assumptions |
+
+The six Forward Templates were created on 18 Nov 2026 and their ids are recorded in
+`config/schedule.json → templates.*.template_id`. Each Moomoo `mcp_toolset` is `always_deny` by default
+with per-tool allows; the auditor's three order tools are disabled. As of that date the templates have
+no Vault, `github_repositories` or Identity bound, and the environment does not yet allow MCP servers or
+github.com. Read the templates back with `get_forward_template` before trusting this paragraph.
 
 **1e. Universe and sector map from the broker, not from memory:**
 
@@ -129,7 +157,6 @@ All three must exit 0. A compliance FAIL is not a warning to talk past — it me
 ## Step 4 — create the identities, then the schedules
 
 ```bash
-bash scripts/pin_skills.sh                    # exact versions, or nothing is replayable
 bash scripts/apply_schedules.sh               # prints the plan, POSTs nothing
 bash scripts/apply_schedules.sh --yes         # apply
 ```

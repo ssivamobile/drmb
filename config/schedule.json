@@ -12,45 +12,42 @@
     "  4. Chat attachments are NOT copied into a Schedule. Configs must therefore be declared in the",
     "     Template/Identity, or passed per-run via the API `resources` field. Every schedule below lists",
     "     the resources it needs; verify with a manual run before trusting an unattended overnight session.",
-    "  5. Each run defaults to a new session. The auditor runs in its OWN session (handbook 8.2) so that its",
-    "     inability to place orders comes from its tool grants, not from a prompt instruction.",
-    "  6. Pin skill versions. An unpinned `latest` binding is a real risk when judges replay runs.",
+    "  5. Every schedule targets tmpl_orchestrator, a Forward multiagent coordinator. Each run is one session in",
+    "     which the coordinator delegates to child threads with different tool grants. The auditor is its own child",
+    "     with no Bash and every order verb denied, so its inability to transact comes from grants, not prose.",
+    "  6. No skills are bound in the cloud: Moomoo access is the MCP connector (docs/mcp_surface.md section 5),",
+    "     granted per template through templates.*.mcp_allow / mcp_deny.",
     "  7. Manual smoke test after creating each schedule:",
     "       POST /api/v1/forward/schedules/{schedule_id}/run",
     "       GET  /api/v1/forward/schedule_runs/{run_id}",
     "  8. `/pause` on the orchestrator stops new risk. `state/PAUSE` additionally puts the watchdog into",
     "     flatten-only mode: it may still close positions but may never open one. See docs/runbook.md.",
-    "  9. HOLIDAY GUARD: the first action of every run is `moomoo trading-days --market US --start <today> --end <today> --format json`",
-    "     (cross-checked against `moomoo trading-days`). If the US market is closed or the session is over,",
+    "  9. HOLIDAY GUARD: the coordinator's first broker action is the MCP read quote_trading_days (market US, start",
+    "     and end = today), then quote_market_state. The CLI is not installed in the cloud environment.",
+    "     If the US market is closed or the session is over,",
     "     the run appends one decision line with action=no_op_market_closed and exits without touching the",
     "     broker. The crons below use day-of-week 1-5, so Thu 26 Nov (Thanksgiving) fires and must no-op."
   ],
-
+  "paper_account": {
+    "account_id": "5829941",
+    "account_kind": "SIMULATE",
+    "market_id": 100,
+    "market_id_source": "sim_trade_account_list 2026-11-18: 5829941 'Moomoo x Qoder AI Paper Trading Agent Challenge', account_type 2, market_id 100"
+  },
   "placeholders": {
     "QODER_PAT": "read from .env at apply time; never stored in this file",
     "IDENTITY_ID": "idn_REPLACE_ME",
-    "ENVIRONMENT_ID": "env_REPLACE_ME"
+    "ENVIRONMENT_ID": "env_00vtgdgdnke80nggtcy9"
   },
-
   "skill_pins": {
-    "_note": "Exact versions, resolved with `npx skills ls` after install. Re-run scripts/pin_skills.sh after any upgrade and commit the diff.",
-    "moomoo-quote": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-sim-trading": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-unusual-technical-signal-alerts": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-unusual-capital-flows": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-unusual-derivatives-activity": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-news-search": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-stock-digest": "REPLACE_WITH_EXACT_VERSION",
-    "moomoo-comment-sentiment": "REPLACE_WITH_EXACT_VERSION"
+    "_note": "No skills are bound to any cloud template: Moomoo access is the MCP connector, whose tools are granted per template in templates.*.mcp_allow. Skills stay a local/IDE concern; re-run scripts/pin_skills.sh if one is ever bound again."
   },
-
   "not_installed_by_design": {
     "moomoo-trading": "live brokerage - prohibited by challenge rules and by operator instruction",
     "moomoo-crypto": "out of scope: US stocks/ETFs/options only",
     "moomoo-grid-strategy": "the only repo skill that writes its own order loop; excluded to keep a single order path",
     "install-moomoo-opend": "removed upstream; OpenD is not required (OAuth CLI)"
   },
-
   "templates": {
     "_template_id_note": [
       "The KEY of each entry below (tmpl_research, tmpl_execution, ...) is a local name used only to",
@@ -60,37 +57,251 @@
       "local key. Before that existed, the script would have posted template_id=tmpl_research and created",
       "twelve schedules that can never run."
     ],
-    "tmpl_orchestrator": { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/orchestrator.md", "agents": [] },
-    "tmpl_research":     { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/research_agent.md",
-                           "skills": ["moomoo-quote", "moomoo-unusual-technical-signal-alerts",
-                                      "moomoo-unusual-capital-flows", "moomoo-unusual-derivatives-activity",
-                                      "moomoo-news-search", "moomoo-stock-digest", "moomoo-comment-sentiment"],
-                           "can_submit_orders": false },
-    "tmpl_screening":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/screening_agent.md",
-                           "skills": ["moomoo-quote"],
-                           "can_submit_orders": false },
-    "tmpl_execution":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/execution_agent.md",
-                           "skills": ["moomoo-quote", "moomoo-sim-trading"],
-                           "can_submit_orders": true, "order_scope": "open_and_close_sim_only" },
-    "tmpl_monitor_auditor": {
-      "template_id": "tpl_REPLACE_ME",
-      "prompt_file": "prompts/monitor_auditor_agent.md",
-      "skills": ["moomoo-quote", "moomoo-unusual-derivatives-activity", "moomoo-sim-trading"],
+    "_grant_model": [
+      "builtin_tools -> agent_toolset_20260401.enabled_tools. mcp_allow/mcp_deny -> one mcp_toolset on server `moomoo`",
+      "with toolset permission_policy always_deny, each mcp_allow entry {enabled:true, permission_policy:always_allow},",
+      "each mcp_deny entry {enabled:false, permission_policy:always_deny}. Anything unlisted is denied by the toolset policy.",
+      "can_submit_orders/order_scope are local declarations; the runtime control is the mcp_toolset, and",
+      "validate_config.sh requires the two to agree."
+    ],
+    "mcp_server": {
+      "type": "url",
+      "name": "moomoo",
+      "url": "https://mcp.moomoo.com/mcp",
+      "credential": "Vault VAULT_ID_REPLACE_ME (Moomoo OAuth, created in the console)"
+    },
+    "mcp_order_verbs": [
+      "sim_trade_input_order",
+      "sim_trade_cancel_order",
+      "sim_trade_modify_order"
+    ],
+    "tmpl_orchestrator": {
+      "template_id": "tmpl_33baefdef8c69224e33433c2",
+      "prompt_file": "prompts/orchestrator.md",
+      "role": "coordinator",
+      "model": "auto",
+      "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skill_grant_note": "moomoo-sim-trading is held for its READ paths only — live positions, marks, and the G00 account kind that G25 says we must take from the broker rather than from our own book. Its order verbs are meant to be unreachable via can_submit_orders/order_scope; see open_risk below for why that is a declaration and not a structural fact.",
-      "open_risk": {
-        "summary": "The auditor must see positions to judge them, and the skill that reads positions is the same skill that submits orders. Skill grants are per-skill, not per-verb, so the separation rests on can_submit_orders:false plus order_scope:none — which are config declarations whose platform enforcement was NOT verified offline.",
-        "why_it_is_tolerated": "There is no alternative that keeps the audit independent: if the executor is the only agent that can read the account, the auditee becomes the auditor's sole source of truth about what it did, which is worse than the risk being taken here.",
-        "mitigations_that_do_not_rely_on_the_flag": [
-          "prompts/monitor_auditor_agent.md contains no submission command; verify_compliance.sh check 6 asserts that structurally",
-          "every close the gate honors carries an auditor signature the executor cannot mint (preflight_order.mjs refuses session_kind != auditor on flatten-class rules), so a confused auditor has no cheap path",
-          "the only template with can_submit_orders:true is tmpl_execution, and preflight prints the argv rather than executing it, so submissions are greppable in one log"
+      "skills": [],
+      "builtin_tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "sim_trade_account_list",
+        "sim_trade_cash_info",
+        "sim_trade_position_list",
+        "sim_trade_history_order_list"
+      ],
+      "mcp_deny": [
+        "sim_trade_input_order",
+        "sim_trade_cancel_order",
+        "sim_trade_modify_order"
+      ],
+      "multiagent": {
+        "type": "coordinator",
+        "agents": [
+          "tmpl_research",
+          "tmpl_screening",
+          "tmpl_monitor_auditor",
+          "tmpl_execution",
+          "tmpl_reporting"
         ],
-        "day1_verification": "In the Qoder console, confirm that can_submit_orders / order_scope are enforced by the runtime and not advisory. If they are advisory, split this template into a poller that holds moomoo-sim-trading and an approver that holds none, and move ROLE A approval to the approver. Recorded as step 1 in docs/runbook.md.",
+        "include_self": true
+      },
+      "github_repositories": {
+        "drmb": {
+          "mount_path": "/data/workspace/drmb",
+          "access": "read",
+          "token": "fine-grained PAT, Contents Read + Metadata Read, entered in the console"
+        },
+        "drmb_state": {
+          "mount_path": "/data/workspace/drmb-state",
+          "access": "read_write",
+          "token": "fine-grained PAT, Contents Read and write + Metadata Read, entered in the console"
+        }
+      },
+      "state_sync": "scripts/cloud_state.sh pull at the start of every run, scripts/cloud_state.sh push at the end; only the coordinator pushes",
+      "_note": "Delegates; never transacts. All twelve schedules target this template and name the routine in their initial message."
+    },
+    "tmpl_research": {
+      "template_id": "tmpl_2868ccddd2cfd6535ec461e5",
+      "prompt_file": "prompts/research_agent.md",
+      "role": "child",
+      "model": "auto",
+      "transport": "mcp",
+      "can_submit_orders": false,
+      "order_scope": "none",
+      "skills": [],
+      "builtin_tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "quote_market_snapshot",
+        "quote_stock_quote",
+        "quote_history_kline",
+        "quote_cur_kline",
+        "quote_rt_data",
+        "quote_capital_flow",
+        "quote_capital_flow_history",
+        "quote_capital_distribution",
+        "quote_option_chain",
+        "quote_option_expiration_date",
+        "quote_option_volatility",
+        "quote_financials_earnings_price_history",
+        "quote_financials_earnings_price_move",
+        "quote_economic_calendar_hot",
+        "quote_economic_calendar_search",
+        "quote_stock_basicinfo",
+        "quote_owner_plate",
+        "quote_short_interest",
+        "quote_research_analyst_consensus",
+        "news_search",
+        "quote_community_search"
+      ],
+      "mcp_deny": [
+        "sim_trade_input_order",
+        "sim_trade_cancel_order",
+        "sim_trade_modify_order"
+      ]
+    },
+    "tmpl_screening": {
+      "template_id": "tmpl_618dad9b5120814014eb0b30",
+      "prompt_file": "prompts/screening_agent.md",
+      "role": "child",
+      "model": "auto",
+      "transport": "mcp",
+      "can_submit_orders": false,
+      "order_scope": "none",
+      "skills": [],
+      "builtin_tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "quote_market_snapshot",
+        "quote_stock_quote",
+        "quote_history_kline",
+        "quote_order_book",
+        "quote_option_chain",
+        "quote_option_expiration_date",
+        "quote_option_volatility",
+        "quote_option_exercise_probability",
+        "quote_stock_basicinfo",
+        "quote_owner_plate"
+      ],
+      "mcp_deny": [
+        "sim_trade_input_order",
+        "sim_trade_cancel_order",
+        "sim_trade_modify_order"
+      ]
+    },
+    "tmpl_execution": {
+      "template_id": "tmpl_889426aed3de65a9823527f4",
+      "prompt_file": "prompts/execution_agent.md",
+      "role": "child",
+      "model": "auto",
+      "transport": "mcp",
+      "can_submit_orders": true,
+      "order_scope": "open_and_close_sim_only",
+      "skills": [],
+      "builtin_tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "quote_market_snapshot",
+        "quote_order_book",
+        "sim_trade_account_list",
+        "sim_trade_cash_info",
+        "sim_trade_position_list",
+        "sim_trade_history_order_list",
+        "sim_trade_max_buy_sell",
+        "sim_trade_input_order",
+        "sim_trade_cancel_order"
+      ],
+      "mcp_deny": [
+        "sim_trade_modify_order"
+      ],
+      "_note": "The only submitter. Bash exists to run scripts/preflight_order.mjs; every sim_trade_input_order call passes preflight's mcp.arguments verbatim. Re-pricing is cancel + a new gated order, which is why modify is denied: a modify would change price without passing the gate."
+    },
+    "tmpl_monitor_auditor": {
+      "template_id": "tmpl_ff5aabf3535896291e47f91d",
+      "prompt_file": "prompts/monitor_auditor_agent.md",
+      "role": "child",
+      "model": "auto",
+      "transport": "mcp",
+      "can_submit_orders": false,
+      "order_scope": "none",
+      "skills": [],
+      "builtin_tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "quote_market_snapshot",
+        "quote_stock_quote",
+        "quote_history_kline",
+        "quote_option_chain",
+        "quote_option_expiration_date",
+        "quote_option_volatility",
+        "quote_financials_earnings_price_history",
+        "quote_economic_calendar_search",
+        "sim_trade_account_list",
+        "sim_trade_cash_info",
+        "sim_trade_position_list",
+        "sim_trade_history_order_list"
+      ],
+      "mcp_deny": [
+        "sim_trade_input_order",
+        "sim_trade_cancel_order",
+        "sim_trade_modify_order"
+      ],
+      "grant_note": "Independent paper-account reads through sim_trade_* read tools; every order verb is enabled:false in its mcp_toolset; no Bash, so no shell route to a CLI, curl or the GH_TOKEN. Recomputation uses broker Greeks from quote_market_snapshot, which is a source independent of the proposal.",
+      "open_risk": {
+        "summary": "The separation now rests on Forward per-tool policy rather than on a skill grant. That policy is configured but not yet observed to intercept a denied call, and every child thread shares one sandbox: a child with Write can alter a file another child later trusts, and auditor approvals are file fields, not signatures.",
+        "why_it_is_tolerated": "Removing the auditor's account reads would make the executor its sole source of truth about what it did. Denying the verbs at the toolset keeps the reads and removes the submission route.",
+        "mitigations_that_do_not_rely_on_the_flag": [
+          "prompts/monitor_auditor_agent.md contains no submission command; verify_compliance.sh asserts that structurally",
+          "validate_config.sh requires every non-submitter to list all of mcp_order_verbs in mcp_deny and refuses Bash on the auditor",
+          "the executor refuses to run preflight when git -C /data/workspace/drmb diff --quiet HEAD -- scripts config schema prompts fails, so a mid-session edit to the gate or params stops entries",
+          "preflight_order.mjs checks auditor approval/session_kind on the close path; that is a record check, not authentication"
+        ],
+        "day1_verification": "After creating the templates, read each one back with the effective-config endpoint and confirm the mcp_toolset policy matches mcp_allow/mcp_deny. In a cloud session, ask the auditor child to call sim_trade_cancel_order with a nonexistent order id and confirm the platform denies it before any broker call; capture the denial event. Confirm the Moomoo Vault credential is not readable from a coordinator shell (env, files under /data). Only then record confirmation. See docs/runbook.md step 1a.",
         "status": "unverified"
       },
-      "_note": "SEPARATE SESSION per handbook 8.2. Decides; never transacts. The single submitter of record is tmpl_execution, because two writers of orders.jsonl is how a duplicate fill appears with nothing to correlate them (see _readme[5] on --text). The auditor removes risk by writing state/flatten_instruction.json, which the executor must execute verbatim within one monitor cycle — it may not edit, delay or re-decide it. That keeps the person who judged the trade and the person who places the order separate while making the flatten path one hop, not a negotiation.",
+      "_note": "SEPARATE CHILD THREAD per handbook 8.2. Decides; never transacts. The single submitter of record is tmpl_execution, because two writers of orders.jsonl is how a duplicate fill appears with nothing to correlate them. The auditor removes risk by writing state/flatten_instruction.json, which the executor must execute verbatim within one monitor cycle — it may not edit, delay or re-decide it. That keeps the person who judged the trade and the person who places the order separate while making the flatten path one hop, not a negotiation.",
       "flatten_handoff": {
         "auditor_writes": "state/flatten_instruction.json",
         "executor_must": "execute verbatim, close side only, no discretion over which positions",
@@ -99,74 +310,154 @@
         "verified_by": "scripts/preflight_order.mjs --mode close refuses unless the instruction is auditor-signed"
       }
     },
-    "tmpl_reporting":    { "template_id": "tpl_REPLACE_ME", "prompt_file": "prompts/reporting_agent.md",
-                           "skills": ["moomoo-quote"],
-                           "can_submit_orders": false }
+    "tmpl_reporting": {
+      "template_id": "tmpl_b24cc755c6fddb70d73e77d7",
+      "prompt_file": "prompts/reporting_agent.md",
+      "role": "child",
+      "model": "auto",
+      "transport": "mcp",
+      "can_submit_orders": false,
+      "order_scope": "none",
+      "skills": [],
+      "builtin_tools": [
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Glob",
+        "Grep"
+      ],
+      "mcp_allow": [
+        "quote_market_state",
+        "quote_trading_days",
+        "quote_market_snapshot",
+        "quote_history_kline",
+        "sim_trade_account_list",
+        "sim_trade_cash_info",
+        "sim_trade_position_list",
+        "sim_trade_history_order_list"
+      ],
+      "mcp_deny": [
+        "sim_trade_input_order",
+        "sim_trade_cancel_order",
+        "sim_trade_modify_order"
+      ]
+    }
   },
-
   "defaults": {
     "identity_id": "idn_REPLACE_ME",
-    "environment_id": "env_REPLACE_ME",
-    "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 },
-    "resources": ["config/params.yaml", "config/challenge_rules.yaml", "config/universe.yaml",
-                   "config/macro_calendar.yaml", "schema/"]
+    "environment_id": "env_00vtgdgdnke80nggtcy9",
+    "execution": {
+      "session_mode": "new_session",
+      "max_concurrent_runs": 1
+    },
+    "resources": [
+      "config/params.yaml",
+      "config/challenge_rules.yaml",
+      "config/universe.yaml",
+      "config/macro_calendar.yaml",
+      "schema/"
+    ]
   },
-
   "schedules": [
     {
       "key": "research_premarket",
-      "template_id": "tmpl_research",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_research",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Research - Pre-Market",
-        "initial_events": [{ "type": "user.message",
-          "content": "Run the pre-market research pass. Read config/params.yaml and config/macro_calendar.yaml first; do not restate their thresholds. Emit state/candidates.jsonl and append one decision line per symbol considered, INCLUDING rejected ones, each with a reason_code. Publish the Slack digest. If any data source fails, fail closed and emit research_run_partial with a coverage percentage." }],
-        "trigger_policy": { "type": "cron", "expression": "0 7 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine research_premarket. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: research child (tmpl_research). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"research_premarket\". TASK: Run the pre-market research pass. Read config/params.yaml and config/macro_calendar.yaml first; do not restate their thresholds. Emit state/candidates.jsonl and append one decision line per symbol considered, INCLUDING rejected ones, each with a reason_code. Publish the Slack digest. If any data source fails, fail closed and emit research_run_partial with a coverage percentage."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "0 7 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "screening_shortlist",
-      "template_id": "tmpl_screening",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_screening",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Screening - Shortlist",
-        "initial_events": [{ "type": "user.message",
-          "content": "Screen state/candidates.jsonl against config/challenge_rules.yaml and config/params.yaml#contract. Select strikes and expiries, compute preliminary size, and write state/shortlist.jsonl with approved_by_auditor set to null on every record. If nothing survives, write an explicit no_trade record with a reason histogram - silence is not a valid output." }],
-        "trigger_policy": { "type": "cron", "expression": "15 8 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine screening_shortlist. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: screening child (tmpl_screening). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"screening_shortlist\". TASK: Screen state/candidates.jsonl against config/challenge_rules.yaml and config/params.yaml#contract. Select strikes and expiries, compute preliminary size, and write state/shortlist.jsonl with approved_by_auditor set to null on every record. If nothing survives, write an explicit no_trade record with a reason histogram - silence is not a valid output."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "15 8 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "auditor_plan_review",
-      "template_id": "tmpl_monitor_auditor",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_monitor_auditor",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Audit - Daily Plan",
-        "initial_events": [{ "type": "user.message",
-          "content": "Audit role. Independently recompute every number in state/shortlist.jsonl from raw quotes - do not trust the proposal's own figures. Set approved_by_auditor true or false with a reason. Your job is to say no. State your own drawdown and heat position at the top of the output." }],
-        "trigger_policy": { "type": "cron", "expression": "40 8 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine auditor_plan_review. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"auditor_plan_review\". TASK: Independently recompute every number in state/shortlist.jsonl from raw quotes - do not trust the proposal's own figures. Set approved_by_auditor true or false with a reason. Your job is to say no. State your own drawdown and heat position at the top of the output."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "40 8 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "orb_open_setup",
-      "template_id": "tmpl_research",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_research",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Research - Opening Range",
-        "initial_events": [{ "type": "user.message",
-          "content": "Define the 09:30-10:00 ET opening range for shortlisted names only. ORB is a timing overlay: it may accelerate an entry whose daily trend and strength signals already hold, and may never open a position on its own." }],
-        "trigger_policy": { "type": "cron", "expression": "32 9 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine orb_open_setup. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: research child (tmpl_research). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"orb_open_setup\". TASK: Define the 09:30-10:00 ET opening range for shortlisted names only. ORB is a timing overlay: it may accelerate an entry whose daily trend and strength signals already hold, and may never open a position on its own."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "32 9 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
@@ -175,83 +466,150 @@
       "body": {
         "identity_id": "idn_REPLACE_ME",
         "template_id": "tmpl_orchestrator",
-        "environment_id": "env_REPLACE_ME",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Intraday - Entry Cycle",
-        "initial_events": [{ "type": "user.message",
-          "content": "Run one full entry cycle: re-check triggers, re-screen anything newly triggered, request audit, then execute only records whose approved_by_auditor is true. Never let the executor act on the researcher's output without the auditor's approval. If the audit session does not answer within the timeout in config/params.yaml -> execution.audit_timeout_seconds, take no action and log AUDIT_UNREACHABLE. The timeout is a config value, not this sentence's memory of it." }],
-        "trigger_policy": { "type": "cron", "expression": "*/15 10-15 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine intraday_entry_cycle. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: research, screening, auditor, then execution children, in that order. Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"intraday_entry_cycle\". TASK: Run one full entry cycle: re-check triggers, re-screen anything newly triggered, request audit, then execute only records whose approved_by_auditor is true. Never let the executor act on the researcher's output without the auditor's approval. If the audit session does not answer within the timeout in config/params.yaml -> execution.audit_timeout_seconds, take no action and log AUDIT_UNREACHABLE. The timeout is a config value, not this sentence's memory of it."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "*/15 10-15 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "monitor_cycle",
-      "template_id": "tmpl_monitor_auditor",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_monitor_auditor",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Monitor - Position Cycle",
-        "initial_events": [{ "type": "user.message",
-          "content": "Mark every open position from the broker, evaluate exits in params.yaml priority order (X0 first, X6 last), apply the drawdown ladder, and flag any challenge rule within 80% of its limit. Reconcile against the broker book: on any mismatch the broker is right and our books are rewritten with a violation logged." }],
-        "trigger_policy": { "type": "interval", "expression": "PT5M", "timezone": "America/New_York",
-                             "start_at": "2026-11-17T09:30:00-05:00", "stop_at": "2026-11-29T00:00:00-05:00" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine monitor_cycle. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor); if it writes state/flatten_instruction.json, then the execution child (tmpl_execution) in the same run. Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"monitor_cycle\". TASK: Mark every open position from the broker, evaluate exits in params.yaml priority order (X0 first, X6 last), apply the drawdown ladder, and flag any challenge rule within 80% of its limit. Reconcile against the broker book: on any mismatch the broker is right and our books are rewritten with a violation logged."
+          }
+        ],
+        "trigger_policy": {
+          "type": "interval",
+          "expression": "PT5M",
+          "timezone": "America/New_York",
+          "start_at": "2026-11-17T09:30:00-05:00",
+          "stop_at": "2026-11-29T00:00:00-05:00"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "pre_close_review",
-      "template_id": "tmpl_monitor_auditor",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_monitor_auditor",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Pre-Close Review",
-        "initial_events": [{ "type": "user.message",
-          "content": "Pre-close review. Enforce X2 (no position held through earnings), X9 on the final day, heat reduction if regime is not GREEN, and confirm tomorrow's earnings and macro calendar. Write the pre-close snapshot to state/." }],
-        "trigger_policy": { "type": "cron", "expression": "45 15 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine pre_close_review. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor); if it writes state/flatten_instruction.json, then the execution child (tmpl_execution) in the same run. Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"pre_close_review\". TASK: Pre-close review. Enforce X2 (no position held through earnings), X9 on the final day, heat reduction if regime is not GREEN, and confirm tomorrow's earnings and macro calendar. Write the pre-close snapshot to state/."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "45 15 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "daily_report",
-      "template_id": "tmpl_reporting",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_reporting",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Daily Report",
-        "initial_events": [{ "type": "user.message",
-          "content": "Produce reports/daily/<session date>.md following the 13-section structure, including the compliance table with a log pointer for every PASS. If inputs are incomplete, publish WITH a data_gaps section rather than skipping the report." }],
-        "trigger_policy": { "type": "cron", "expression": "20 16 * * 1-5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine daily_report. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: reporting child (tmpl_reporting). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"daily_report\". TASK: Produce reports/daily/<session date>.md following the 13-section structure, including the compliance table with a log pointer for every PASS. If inputs are incomplete, publish WITH a data_gaps section rather than skipping the report."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "20 16 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "weekly_return_snapshot",
-      "template_id": "tmpl_reporting",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_reporting",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Weekly Return (post organizer cut)",
-        "initial_events": [{ "type": "user.message",
-          "content": "Weekly snapshot. The organizers value weekly returns at 10:00 PM ET Friday, so compute at 22:05 ET on the same boundary and reconcile against the broker's own figure. Report any divergence rather than silently using our own." }],
-        "trigger_policy": { "type": "cron", "expression": "5 22 * * 5", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine weekly_return_snapshot. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: reporting child (tmpl_reporting). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"weekly_return_snapshot\". TASK: Weekly snapshot. The organizers value weekly returns at 10:00 PM ET Friday, so compute at 22:05 ET on the same boundary and reconcile against the broker's own figure. Report any divergence rather than silently using our own."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "5 22 * * 5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "weekend_recompute",
-      "template_id": "tmpl_reporting",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_reporting",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Weekend Recompute",
-        "initial_events": [{ "type": "user.message",
-          "content": "Recompute all statistics from state/*.jsonl only, refresh reports/metrics.json, review the rejection histogram for calibration drift, and propose at most ONE parameter change with the evidence that justifies it. Log the proposal; do not apply it without a human approval on the Slack channel." }],
-        "trigger_policy": { "type": "cron", "expression": "0 20 * * 0", "timezone": "Asia/Singapore" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine weekend_recompute. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: reporting child (tmpl_reporting). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"weekend_recompute\". TASK: Recompute all statistics from state/*.jsonl only, refresh reports/metrics.json, review the rejection histogram for calibration drift, and propose at most ONE parameter change with the evidence that justifies it. Log the proposal; do not apply it without a human approval on the Slack channel."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "0 20 * * 0",
+          "timezone": "Asia/Singapore"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
@@ -260,38 +618,110 @@
       "body": {
         "identity_id": "idn_REPLACE_ME",
         "template_id": "tmpl_orchestrator",
-        "environment_id": "env_REPLACE_ME",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Heartbeat & Liveness",
-        "initial_events": [{ "type": "user.message",
-          "content": "Liveness check. Verify each schedule has run within its expected cadence, that the watchdog heartbeat file is under 60 seconds old, and that state/budget.json is consistent with the broker. Report SILENTLY on success; alert P0 on any gap. A missing heartbeat is treated as 'unmonitored positions exist' and disables new entries." }],
-        "trigger_policy": { "type": "cron", "expression": "*/30 * * * *", "timezone": "America/New_York" },
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine heartbeat. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: no child unless a check fails; the coordinator performs the liveness reads itself. Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"heartbeat\". TASK: Liveness check. Verify each schedule has run within its expected cadence, that the watchdog heartbeat file is under 60 seconds old, and that state/budget.json is consistent with the broker. Report SILENTLY on success; alert P0 on any gap. A missing heartbeat is treated as 'unmonitored positions exist' and disables new entries."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "*/30 * * * *",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     },
     {
       "key": "final_day_flatten",
-      "template_id": "tmpl_monitor_auditor",
+      "template_id": "tmpl_orchestrator",
       "body": {
         "identity_id": "idn_REPLACE_ME",
-        "template_id": "tmpl_monitor_auditor",
-        "environment_id": "env_REPLACE_ME",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
         "name": "DRMB Final Session Flatten",
-        "initial_events": [{ "type": "user.message",
-          "content": "Final session. Rule G22: after-hours trades on the final day are excluded from scoring but still consume risk. Today's close is the confirmed 13:00 ET short session (config/macro_calendar.yaml SHORT_SESSION_CLOSE). Flatten every position by challenge_rules.yaml#G22.final_day_flatten_deadline_et, verify the sim book is flat, and write the end-of-competition report." }],
-        "trigger_policy": { "type": "once", "expression": "2026-11-27T12:45:00-05:00", "timezone": "America/New_York" },
-        "_note": "Fri 27 Nov is a confirmed 13:00 ET close (13:15 for options), so this fires at 12:45 — ten minutes of lead before the 12:55 flatten deadline in G22 — not at the 15:45 a full session would allow. A 15:45 firing would be 2.5 hours after the last possible fill. Cross-check the close with `moomoo trading-days` on Day 1 and move this timestamp if the broker's calendar differs. The 1-5 day-of-week crons will also fire on the 26th holiday; the holiday guard above makes those runs exit as no_op_market_closed.",
-        "execution": { "session_mode": "new_session", "max_concurrent_runs": 1 }
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine final_day_flatten. Run scripts/cloud_state.sh pull, then the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor) to write state/flatten_instruction.json, then the execution child (tmpl_execution), then the reporting child (tmpl_reporting). Pass the child the task below verbatim. When the children finish, run scripts/cloud_state.sh push \"final_day_flatten\". TASK: Final session. Rule G22: after-hours trades on the final day are excluded from scoring but still consume risk. Today's close is the confirmed 13:00 ET short session (config/macro_calendar.yaml SHORT_SESSION_CLOSE). Flatten every position by challenge_rules.yaml#G22.final_day_flatten_deadline_et, verify the sim book is flat, and write the end-of-competition report."
+          }
+        ],
+        "trigger_policy": {
+          "type": "once",
+          "expression": "2026-11-27T12:45:00-05:00",
+          "timezone": "America/New_York"
+        },
+        "_note": "Fri 27 Nov is a confirmed 13:00 ET close (13:15 for options), so this fires at 12:45 — ten minutes of lead before the 12:55 flatten deadline in G22 — not at the 15:45 a full session would allow. A 15:45 firing would be 2.5 hours after the last possible fill. Cross-check the close with the MCP reads quote_trading_days and quote_market_state on Day 1 and move this timestamp if the broker's calendar differs. The 1-5 day-of-week crons will also fire on the 26th holiday; the holiday guard above makes those runs exit as no_op_market_closed.",
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
       }
     }
   ],
-
   "slack_sinks": {
     "_note": "Configure via QCA Channels with the OAuth credential held in the Qoder Vault. Never paste a Slack App or Bot token into a repo, a dashboard or a prompt. Prefer Pairing mode for the trading channels - least privilege is itself a gradeable design decision.",
     "channels": [
-      { "name": "drmb-alerts", "levels": ["P0", "P1"], "mode": "pairing" },
-      { "name": "drmb-trades", "levels": ["execution", "exit"], "mode": "pairing" },
-      { "name": "drmb-daily",  "levels": ["report"], "mode": "open" },
-      { "name": "drmb-audit",  "levels": ["rejection"], "mode": "pairing" }
+      {
+        "name": "drmb-alerts",
+        "levels": [
+          "P0",
+          "P1"
+        ],
+        "mode": "pairing"
+      },
+      {
+        "name": "drmb-trades",
+        "levels": [
+          "execution",
+          "exit"
+        ],
+        "mode": "pairing"
+      },
+      {
+        "name": "drmb-daily",
+        "levels": [
+          "report"
+        ],
+        "mode": "open"
+      },
+      {
+        "name": "drmb-audit",
+        "levels": [
+          "rejection"
+        ],
+        "mode": "pairing"
+      }
     ]
+  },
+  "cloud_runtime": {
+    "open_risks": [
+      {
+        "risk": "GH_TOKEN for a mounted repository is injected into the container and is visible to every shell in the session, including research, screening, reporting and execution children.",
+        "mitigation": "the source repo token is Contents Read only; the state repo token can write only drmb-state, which holds no code",
+        "status": "unverified"
+      },
+      {
+        "risk": "With two repositories mounted, which authorization_token becomes GH_TOKEN is undocumented.",
+        "mitigation": "scripts/cloud_state.sh push exits 2 and raises P1 when the push is refused, so a token with the wrong scope is a loud failure rather than silently unsynced state; settle on Day 1 by running push once in a cloud session",
+        "status": "unverified"
+      },
+      {
+        "risk": "Whether github_repositories on the coordinator template alone mounts into the shared sandbox for all child threads is undocumented.",
+        "mitigation": "scripts/cloud_state.sh pull fails closed if either mount path is missing",
+        "status": "unverified"
+      },
+      {
+        "risk": "max_concurrent_runs is per schedule, so the 5-minute monitor and the 15-minute entry cycle can run at the same time in separate sessions with separate sandboxes, and each may reach the execution child.",
+        "mitigation": "the broker book is authoritative: the executor reconciles with sim_trade_position_list and sim_trade_history_order_list before every submission, and drmb-state merges state/*.jsonl with merge=union",
+        "status": "unverified"
+      }
+    ],
+    "environment_requirements": "apt ruby (YAML parsing in validators and preflight), git, node >= 18; setup_script fails if a moomoo CLI is on PATH; networking must allow github.com and MCP servers (console only)"
   }
 }

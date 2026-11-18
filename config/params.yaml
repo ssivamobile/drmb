@@ -10,7 +10,9 @@ meta:
   # as the config homes for numbers that lived only in prompts (AGENTS.md "Where numbers live"). X9's trigger
   # now names challenge_rules.yaml#G22.final_day instead of a bare `final_day`. The revision moves because the
   # file an agent reads moved, not because a threshold moved.
-  revision: "params@0000001"
+  # 0000002: no trading value changed. Added execution.mcp, the code table for the MCP order transport the
+  # cloud executor uses (docs/mcp_surface.md §5). The gate emits those arguments; prompts never restate them.
+  revision: "params@0000002"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -142,6 +144,15 @@ execution:
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it
     template: "DRMB:{decision_id}"
+    max_bytes: 100                    # sim_trade_input_order.text limit
+  # Codes for sim_trade_input_order, read by scripts/preflight_order.mjs. Market (3) is deliberately absent:
+  # an order type with no code here cannot be emitted. The account's market_id lives with the account pin
+  # in config/schedule.json -> paper_account, not here.
+  mcp:
+    order_tool: sim_trade_input_order
+    order_type_code: { limit: 1 }
+    order_side_code: { buy: 1, sell: 2 }
+    trade_time_type_code: { RTH: 1 }
   never: [scale_into_winner, average_down, exercise_option, market_order, submit_without_auditor_approval]
 
 funnel:                               # rate-limit driven; never exceed these lookups per run

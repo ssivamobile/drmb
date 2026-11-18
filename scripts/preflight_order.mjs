@@ -15,7 +15,8 @@
  * IT PRINTS THE COMMAND IT AUTHORIZES
  * Not a boolean. The argv is emitted as a JSON array so the caller can exec it without quoting
  * decisions of its own, and so the audit log records exactly what was approved rather than what was
- * later typed.
+ * later typed. `mcp` carries the same order as sim_trade_input_order arguments for the cloud executor,
+ * which passes that object verbatim instead of assembling one.
  *
  * USAGE
  *   node scripts/preflight_order.mjs --record state/shortlist.jsonl --line 3 \
@@ -183,7 +184,12 @@ if (MODE === 'open' && record.approved_by_auditor !== true) {
 const budgetPath = resolve(ROOT, flags.budget ?? 'state/budget.json');
 if (!existsSync(budgetPath)) throw new Error(`no budget at ${budgetPath} — nothing may be ordered without a current budget`);
 const budget = readJson(budgetPath);
+const paperAccount = readJson(resolve(ROOT, 'config/schedule.json')).paper_account;
+if (paperAccount?.account_kind !== 'SIMULATE' || typeof paperAccount.account_id !== 'string' || !/^\d+$/.test(paperAccount.account_id)) refuse(['G00: paper account policy is missing or invalid']);
 const blockers = [];
+if (budget.account_id !== paperAccount.account_id || (flags.account !== undefined && flags.account !== paperAccount.account_id)) {
+  blockers.push(`G00: account restricted to ${paperAccount.account_id}; budget=${budget.account_id}, caller=${flags.account ?? paperAccount.account_id}`);
+}
 
 // G00. The single most important line in the file, and deliberately the first.
 if (budget.account_kind !== 'SIMULATE') blockers.push(`G00: budget.account_kind is ${JSON.stringify(budget.account_kind)}, not "SIMULATE"`);
@@ -469,16 +475,44 @@ const price = record.limit_price
 // fresh id per close would leave the ledger unreadable and duplicate detection impossible.
 const text = record.correlation_text ?? `DRMB:${record.decision_id}`;
 const account = flags.account ?? budget.account_id;
+const session = String(params.execution?.session ?? 'RTH');
+const remark = MODE === 'open' ? String(text) : `${text}-C`;
+
+// The MCP transport carries the same order as the argv below, with integer codes instead of words. Each
+// code is looked up, never defaulted: an order type, side or session with no entry in params.execution.mcp
+// is refused, which is what keeps the paper surface's market type (3) unreachable from this gate.
+const mcpCodes = params.execution?.mcp ?? {};
+const typeCode = mcpCodes.order_type_code?.[String(params.execution?.order_type ?? 'limit')];
+const sideCode = mcpCodes.order_side_code?.[MODE === 'open' ? 'buy' : 'sell'];
+const timeCode = mcpCodes.trade_time_type_code?.[session];
+const mcpBlockers = [];
+if (mcpCodes.order_tool !== 'sim_trade_input_order') mcpBlockers.push(`MCP: params.execution.mcp.order_tool is ${JSON.stringify(mcpCodes.order_tool)}, not the paper order tool`);
+if (typeCode !== 1) mcpBlockers.push(`MCP: order_type_code for ${params.execution?.order_type} is ${JSON.stringify(typeCode)}; only 1 (limit) is authorized`);
+if (!Number.isInteger(sideCode)) mcpBlockers.push(`MCP: no order_side_code for ${MODE === 'open' ? 'buy' : 'sell'}`);
+if (!Number.isInteger(timeCode)) mcpBlockers.push(`MCP: no trade_time_type_code for session ${session}`);
+if (!Number.isInteger(paperAccount.market_id)) mcpBlockers.push('MCP: config/schedule.json paper_account.market_id is not an integer — sim_trade_account_list is the source');
+const maxBytes = Number(params.execution?.idempotency?.max_bytes ?? 100);
+if (Buffer.byteLength(remark, 'utf8') > maxBytes) mcpBlockers.push(`MCP: correlation text is ${Buffer.byteLength(remark, 'utf8')} bytes > ${maxBytes}`);
+if (mcpBlockers.length) refuse(mcpBlockers);
+
+const mcp = {
+  tool: mcpCodes.order_tool,
+  arguments: {
+    acc_id: String(account), market: paperAccount.market_id, symbol: String(contract),
+    order_type: typeCode, order_side: sideCode, order_trade_time_type: timeCode,
+    price: String(price), qty: String(qty), text: remark,
+  },
+};
 
 const command = MODE === 'open'
   ? ['moomoo', 'sim', 'order', 'buy', String(contract), String(qty),
       '--account', String(account), '--market', 'US_OPTION', '--type', 'limit',
-      '--price', String(price), '--session', String(params.execution?.session ?? 'RTH'),
-      '--text', String(text), '--format', 'json']
+      '--price', String(price), '--session', session,
+      '--text', remark, '--format', 'json']
   : ['moomoo', 'sim', 'order', 'sell', String(contract), String(qty),
       '--account', String(account), '--market', 'US_OPTION', '--type', 'limit',
-      '--price', String(price), '--session', String(params.execution?.session ?? 'RTH'),
-      '--text', `${text}-C`, '--format', 'json'];
+      '--price', String(price), '--session', session,
+      '--text', remark, '--format', 'json'];
 
 /* Risk reduction is never blocked by an ENTRY gate — kill switch, PAUSE, regime, blackout and the order
    cap all only constrain opening, so the flatten path stays open while everything else is shut. What a
@@ -489,6 +523,7 @@ process.stdout.write(`${JSON.stringify({
   authorized: true, mode: MODE, decision_id: record.decision_id ?? null,
   position_id: MODE === 'close' ? record.position_id : undefined,
   command,
+  mcp,
   checked: MODE === 'open'
     ? ['G00 account kind/id', 'kill_switch + state/PAUSE', 'budget freshness', 'order + position caps',
        'regime, heat, notional, sector, blackout, entry window', 'auditor approval', 'price vs book']

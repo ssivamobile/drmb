@@ -285,9 +285,15 @@ const s = JSON.parse(fs.readFileSync("config/schedule.json", "utf8"));
 const bad = [];
 const note = [];
 const submitters = [];
+const paper = s.paper_account;
+if (paper?.account_kind !== "SIMULATE" || typeof paper.account_id !== "string" || !/^\d+$/.test(paper.account_id)) bad.push("paper_account must pin a numeric-string SIMULATE account id");
+const budget = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
+if (paper && (budget.account_id !== paper.account_id || budget.account_kind !== paper.account_kind)) bad.push("budget must match the approved paper_account policy");
+const verbs = s.templates?.mcp_order_verbs ?? [];
 for (const [id, t] of Object.entries(s.templates ?? {})) {
+  if (!t || typeof t !== "object" || !t.prompt_file) continue;
   const skills = t.skills ?? [];
-  const canTrade = skills.includes("moomoo-sim-trading");
+  const canTrade = skills.includes("moomoo-sim-trading") || (t.mcp_allow ?? []).some((v) => verbs.includes(v));
   if (t.can_submit_orders === true) submitters.push(id);
   if (t.can_submit_orders === true && !canTrade) bad.push(`${id}: can_submit_orders=true but lacks the skill to do it`);
   if (t.can_submit_orders === false && canTrade) {
@@ -305,6 +311,70 @@ if (submitters.length !== 1) bad.push(`expected exactly one template with can_su
 if (bad.length) { console.log(bad.map((b) => "  FAIL " + b).join("\n")); process.exit(1); }
 console.log("  ok   one submitter; every order-capable non-submitter documents the residual risk and its controls");
 for (const n of note) console.log("  note " + n);
+'; then :; else FAIL=1; fi
+
+echo "== MCP grants: the runtime control agrees with the declaration =="
+# can_submit_orders is a local word; the mcp_toolset built from mcp_allow/mcp_deny is what the platform
+# enforces. These checks make the two impossible to disagree, and make a deny the default for every verb
+# that is not the single submitter's.
+if node -e '
+const s = JSON.parse(require("node:fs").readFileSync("config/schedule.json", "utf8"));
+const T = s.templates ?? {};
+const bad = [];
+const verbs = T.mcp_order_verbs;
+const need = ["sim_trade_input_order", "sim_trade_cancel_order", "sim_trade_modify_order"];
+if (!Array.isArray(verbs) || need.some((v) => !verbs.includes(v))) bad.push("templates.mcp_order_verbs must list input, cancel and modify");
+const V = Array.isArray(verbs) ? verbs : need;
+const BUILTIN = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch", "DeliverArtifacts"];
+const nameOk = (n) => /^(quote_[a-z_]+|sim_trade_[a-z_]+|news_search)$/.test(n) && !/^quote_(modify_)?user_security/.test(n);
+if (T.mcp_server?.name !== "moomoo" || !/^https:\/\//.test(T.mcp_server?.url ?? "")) bad.push("templates.mcp_server must be named moomoo with an https url");
+const ts = Object.entries(T).filter(([, t]) => t && typeof t === "object" && t.prompt_file);
+const placers = [];
+const coords = [];
+for (const [id, t] of ts) {
+  const allow = t.mcp_allow, deny = t.mcp_deny, bt = t.builtin_tools;
+  if (t.transport !== "mcp") bad.push(`${id}: transport must be mcp`);
+  if (!Array.isArray(allow) || !Array.isArray(deny) || !Array.isArray(bt)) { bad.push(`${id}: mcp_allow, mcp_deny and builtin_tools must all be arrays`); continue; }
+  if (allow.length + deny.length > 64) bad.push(`${id}: more than 64 mcp_toolset configs`);
+  for (const n of [...allow, ...deny]) if (!nameOk(n)) bad.push(`${id}: ${n} is outside the sim_trade_* / read-only quote_* scope`);
+  for (const n of allow) if (deny.includes(n)) bad.push(`${id}: ${n} is both allowed and denied`);
+  for (const n of bt) if (!BUILTIN.includes(n)) bad.push(`${id}: unknown builtin tool ${n}`);
+  if ((t.skills ?? []).length) bad.push(`${id}: skills must be empty when transport is mcp (a skill is a second, ungranted route)`);
+  if (allow.includes("sim_trade_modify_order")) bad.push(`${id}: sim_trade_modify_order changes price without passing the gate`);
+  if (!deny.includes("sim_trade_modify_order")) bad.push(`${id}: sim_trade_modify_order must be in mcp_deny`);
+  if (allow.includes("sim_trade_input_order")) placers.push(id);
+  const holds = allow.filter((n) => V.includes(n));
+  if (t.can_submit_orders !== true) {
+    if (holds.length) bad.push(`${id}: declared non-submitting but mcp_allow holds ${holds.join(", ")}`);
+    const missing = V.filter((n) => !deny.includes(n));
+    if (missing.length) bad.push(`${id}: non-submitter must deny ${missing.join(", ")} explicitly`);
+  } else if (!allow.includes("sim_trade_input_order")) bad.push(`${id}: can_submit_orders=true but mcp_allow lacks sim_trade_input_order`);
+  if (t.role === "coordinator") coords.push(id);
+  else if (t.role !== "child") bad.push(`${id}: role must be coordinator or child`);
+}
+if (placers.length !== 1 || placers[0] !== "tmpl_execution") bad.push(`exactly tmpl_execution may allow sim_trade_input_order, got ${placers.join(", ") || "none"}`);
+const aud = T.tmpl_monitor_auditor;
+if (!aud) bad.push("tmpl_monitor_auditor is missing");
+else {
+  if ((aud.builtin_tools ?? []).includes("Bash")) bad.push("tmpl_monitor_auditor: Bash is a route to a CLI, curl and GH_TOKEN; the auditor must not hold it");
+  if (!aud.open_risk || aud.open_risk.status === "verified" && !aud.open_risk.evidence) bad.push("tmpl_monitor_auditor: open_risk must exist and stay unverified until evidence is attached");
+}
+if (coords.length !== 1) bad.push(`expected exactly one coordinator, got ${coords.join(", ") || "none"}`);
+else {
+  const c = T[coords[0]];
+  const kids = c.multiagent?.agents ?? [];
+  const children = ts.filter(([, t]) => t.role === "child").map(([id]) => id);
+  for (const k of kids) if (!children.includes(k)) bad.push(`${coords[0]}.multiagent.agents names ${k}, which is not a child template`);
+  for (const k of children) if (!kids.includes(k)) bad.push(`child ${k} is not reachable from ${coords[0]}.multiagent.agents`);
+  if (kids.length > 20) bad.push("multiagent roster exceeds 20 agents");
+  for (const sc of s.schedules ?? []) {
+    if (sc.template_id !== coords[0] || sc.body?.template_id !== coords[0]) bad.push(`schedules[${sc.key}] must target the coordinator ${coords[0]}`);
+    if (!/cloud_state\.sh pull/.test(sc.body?.initial_events?.[0]?.content ?? "")) bad.push(`schedules[${sc.key}] does not start with scripts/cloud_state.sh pull`);
+  }
+}
+for (const r of s.cloud_runtime?.open_risks ?? []) if (r.status === "verified" && !r.evidence) bad.push(`cloud_runtime risk marked verified without evidence: ${r.risk.slice(0, 60)}`);
+if (bad.length) { console.log(bad.map((b) => "  FAIL " + b).join("\n")); process.exit(1); }
+console.log(`  ok   ${ts.length} templates: deny-by-default MCP grants, one placer (tmpl_execution), auditor without Bash, every schedule via the coordinator`);
 '; then :; else FAIL=1; fi
 
 echo "== every shell script in the repo parses =="

@@ -19,6 +19,8 @@ FIXTURE_BIN="$PROBE_DIR/fixtures/bin"
 EMPTY_BIN="$PROBE_DIR/fixtures/empty_bin"
 OUT="$ROOT/probe/out/selftest"
 NODE_BIN_DIR=$(dirname -- "$(command -v node)")
+PAPER_ACCOUNT_ID=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).paper_account.account_id)' "$ROOT/config/schedule.json")
+export FIXTURE_ACCOUNT_ID="$PAPER_ACCOUNT_ID"
 
 fail() { printf 'SELFTEST FAIL: %s\n' "$1" >&2; exit 1; }
 
@@ -30,6 +32,288 @@ WITH_FIXTURE="$FIXTURE_BIN:$NODE_BIN_DIR:/usr/bin:/bin"
 WITHOUT_FIXTURE="$EMPTY_BIN:$NODE_BIN_DIR:/usr/bin:/bin"
 
 rm -rf "$OUT"
+
+printf '=== safety and broker-envelope regressions ===\n'
+node --input-type=module - "$PROBE" <<'JS' || exit 1
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+const { Probe, parseArgs, assertSafeArgv, chainCandidates, selectContract } = await import(pathToFileURL(process.argv[2]));
+const policy = JSON.parse(readFileSync(new URL("../config/schedule.json", pathToFileURL(process.argv[2])), "utf8")).paper_account;
+const account = { id: policy.account_id, equity: 100000, cash: 100000, positions: [] };
+const contract = { code: "US.SPY261218C605000", type: "call", strike: 605, expiry: "2026-12-18", dte: 30 };
+const reply = (json, ok = true) => ({ ok, json, code: ok ? 0 : 1, stdout: JSON.stringify(json), stderr: "" });
+const probe = () => new Probe(parseArgs(["--account", account.id, "--execute", "--yes", "--max-premium", "20"]));
+const tests = [];
+const test = (name, run) => tests.push({ name, run });
+
+test("real cash fields and account title are parsed", async () => {
+  const p = probe();
+  p.call = async (label, args) => {
+    if (args[0] === "account") return reply({});
+    if (args[2] === "list") return reply([{ account_id: account.id, account_title: "Competition paper" }]);
+    if (args[2] === "funds") return reply({ total_asset: "100000", balance: "100000" });
+    return reply({});
+  };
+  const selected = await p.stageAccounts();
+  assert.equal(selected.equity, 100000, "total_asset must not become null equity");
+  assert.equal(selected.cash, 100000, "balance must be the cash source");
+  assert.equal(selected.label, "Competition paper");
+});
+
+test("missing funds fail closed with a funds reason", async () => {
+  const p = probe();
+  p.call = async (label, args) => args[0] === "sim" && args[2] === "list"
+    ? reply([{ account_id: account.id }]) : reply({ unexpected: "payload" });
+  await assert.rejects(() => p.stageAccounts(), /funds/i);
+});
+
+test("unrecognized positions are not reported as a flat book", async () => {
+  const p = probe();
+  p.call = async (label, args) => {
+    if (args[2] === "list") return reply([{ account_id: account.id }]);
+    if (args[2] === "funds") return reply({ total_asset: "100000", balance: "100000" });
+    return reply({ unexpected: "payload" });
+  };
+  await assert.rejects(() => p.stageAccounts(), /position/i);
+});
+
+test("pre-market is not an authorized regular trading session", async () => {
+  const p = probe();
+  p.call = async (label, args) => reply(args[0] === "market-state"
+    ? { market_state_list: [{ market_state: "PRE_MARKET_BEGIN" }] } : {});
+  assert.equal((await p.stageSession()).open, false);
+});
+
+test("duplicate behavior is never tested by placing duplicate buys", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args, opts = {}) => {
+    calls.push({ args, opts });
+    return reply(args[2] === "buy" ? { order_id: "O1" }
+      : { data: { orders: [{ order_id: "O1", text: "TEST-O" }] } });
+  };
+  await p.stageIdempotency(account, "TEST");
+  assert.equal(calls.filter(c => c.opts.mutating).length, 0, "duplicate test must issue no broker mutations");
+  assert.equal(p.findings.find(f => f.id === "Q6a").verdict, "UNKNOWN");
+});
+
+test("zero filled quantity never leads to a sell", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === "buy") return reply({ order_id: "O1" });
+    if (args[2] === "list") return reply({ data: { orders: [{ order_id: "O1", order_status: "FILLED_ALL", filled_quantity: 0 }] } });
+    if (args[1] === "position") return reply({});
+    return reply({ order_id: "C1" });
+  };
+  await p.stageRoundTrip(account, contract, 12, "TEST");
+  assert.equal(calls.filter(a => a[2] === "sell").length, 0, "an unfilled entry must not open a short position");
+  assert.equal(p.findings.find(f => f.id === "Q7c")?.verdict, "FAIL");
+});
+
+test("confirmed fill closes exactly the held contract and verifies flat", async () => {
+  const p = probe(), calls = [];
+  let positions = 0, closing = false;
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === "buy") return reply({ order_id: "O1" });
+    if (args[2] === "sell") { closing = true; return reply({ order_id: "C1" }); }
+    if (args[2] === "list") return reply({ data: { orders: [{ order_id: closing ? "C1" : "O1", order_status: "FILLED_ALL", filled_quantity: 1 }] } });
+    if (args[1] === "position") return reply(++positions === 1
+      ? { data: { positions: [{ code: contract.code, qty: "1", can_sell_qty: "1" }] } } : {});
+    return reply({ data: { orders: [] } });
+  };
+  const result = await p.stageRoundTrip(account, contract, 12, "TEST");
+  assert.equal(result.ok, true);
+  assert.equal(calls.filter(a => a[2] === "buy").length, 1);
+  assert.equal(calls.filter(a => a[2] === "sell").length, 1);
+  assert.equal(calls.find(a => a[2] === "sell")[4], "1");
+  assert.equal(p.findings.find(f => f.id === "Q7e").verdict, "PASS");
+});
+
+test("a different or unidentified remaining holding prevents a flat-book verdict", async () => {
+  for (const holding of [{ code: "US.QQQ261218C500000", qty: 1 }, { qty: 1 }]) {
+    const p = probe();
+    let closing = false;
+    p.call = async (label, args) => {
+      if (args[2] === "buy") return reply({ order_id: "O1" });
+      if (args[2] === "sell") { closing = true; return reply({ order_id: "C1" }); }
+      if (args[2] === "list") return reply({ orders: [{ order_id: closing ? "C1" : "O1", filled_quantity: 1 }] });
+      if (args[1] === "position") return reply(closing ? [holding] : [{ code: contract.code, qty: 1, can_sell_qty: 1 }]);
+      return reply({});
+    };
+    assert.equal((await p.stageRoundTrip(account, contract, 12, "TEST")).ok, false);
+    assert.equal(p.findings.find(f => f.id === "Q7e").verdict, "FAIL");
+  }
+});
+
+test("uncertain open result is never retried or sold", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args) => { calls.push(args); return { ...reply(null, false), killed: true }; };
+  await p.stageRoundTrip(account, contract, 12, "TEST");
+  assert.equal(calls.filter(a => a[2] === "buy").length, 1);
+  assert.equal(calls.filter(a => a[2] === "sell").length, 0);
+  assert.equal(p.findings.find(f => f.id === "Q7a").verdict, "UNKNOWN");
+});
+
+test("unrecognized filled quantity blocks any close", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args) => {
+    calls.push(args);
+    return reply(args[2] === "buy" ? { order_id: "O1" }
+      : { orders: [{ order_id: "O1", order_status: "FILLED_ALL", filled_quantity: "unknown" }] });
+  };
+  await assert.rejects(() => p.stageRoundTrip(account, contract, 12, "TEST"), /filled quantity/i);
+  assert.equal(calls.filter(a => a[2] === "sell").length, 0);
+});
+
+test("an uncertain close is not retried or called flat", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === "buy") return reply({ order_id: "O1" });
+    if (args[2] === "sell") return { ...reply(null, false), killed: true };
+    if (args[1] === "position") return reply([{ code: contract.code, qty: 1, can_sell_qty: 1 }]);
+    return reply({ orders: [{ order_id: "O1", filled_quantity: 1 }] });
+  };
+  assert.equal((await p.stageRoundTrip(account, contract, 12, "TEST")).ok, false);
+  assert.equal(calls.filter(a => a[2] === "sell").length, 1);
+  assert.equal(p.findings.find(f => f.id === "Q7d").verdict, "UNKNOWN");
+  assert.equal(p.findings.some(f => f.id === "Q7e" && f.verdict === "PASS"), false);
+});
+
+test("paper discovery never queries live account inventory", async () => {
+  const p = probe();
+  p.call = async (label, args) => {
+    assert.notEqual(args[0], "account", "live inventory is out of scope");
+    if (args[2] === "list") return reply([{ account_id: account.id }]);
+    if (args[2] === "funds") return reply({ total_asset: 100000, balance: 100000 });
+    return reply({});
+  };
+  await p.stageAccounts();
+});
+
+test("null or blank filled quantities are not zero", async () => {
+  for (const filled of [null, "", false]) {
+    const p = probe();
+    p.call = async () => reply({ orders: [{ order_id: "O1", order_status: "FILLED_ALL", filled_quantity: filled }] });
+    await assert.rejects(() => p.pollFill(account, "O1", 1), /filled quantity/i);
+  }
+});
+
+test("empty history pagination is recognized but missing rows with more pages are refused", async () => {
+  const p = probe();
+  p.call = async () => reply({ pagination: { has_more: false, next_key: "0" } });
+  await p.stageIdempotency(account, "TEST");
+  assert.equal(p.findings.find(f => f.id === "Q6b").verdict, "UNKNOWN");
+  for (const pagination of [
+    { has_more: true, next_key: "0" },
+    { has_more: false, next_key: "1" },
+    { has_more: false, next_key: "0", error: "unreadable" },
+    { has_more: false },
+  ]) {
+    p.call = async () => reply({ pagination });
+    await assert.rejects(() => p.stageIdempotency(account, "TEST"), /unrecognized order response/i);
+  }
+});
+
+test("cancellation retains account and market guards without unsupported limit flags", () => {
+  assert.doesNotThrow(() => assertSafeArgv(["sim", "order", "cancel", "O1", "--account", account.id, "--market", "US_OPTION"], { mutating: true }));
+  assert.throws(() => assertSafeArgv(["sim", "order", "cancel", "O1", "--market", "US_OPTION"], { mutating: true }), /missing --account/);
+  assert.throws(() => assertSafeArgv(["sim", "order", "cancel", "O1", "--account", account.id, "--market", "HK"], { mutating: true }), /missing --market US_OPTION/);
+});
+
+test("command guards reject live inventory, unknown roots, and unmarked mutations", () => {
+  for (const args of [["account", "list"], ["unknown-root"], ["order", "buy"], ["crypto", "order"], ["grid"]]) {
+    assert.throws(() => assertSafeArgv(args, { mutating: false }), /outside the permitted command set/);
+  }
+  for (const action of ["buy", "sell", "cancel"]) {
+    assert.throws(() => assertSafeArgv(["sim", "order", action], { mutating: false }), /requires mutating authorization/);
+    assert.doesNotThrow(() => assertSafeArgv(["sim", "order", action, "--help"], { mutating: false }));
+    assert.throws(() => assertSafeArgv(["sim", "order", action, contract.code, "--help"], { mutating: false }), /requires mutating authorization/);
+  }
+  assert.throws(() => assertSafeArgv(["sim", "account", "restore"], { mutating: false }), /rule G24/);
+  assert.doesNotThrow(() => assertSafeArgv(["--help"], { mutating: false }));
+});
+
+test("mutation flags require unique and exact values", () => {
+  const args = ["sim", "order", "buy", contract.code, "1", "--account", account.id, "--market", "US_OPTION", "--type", "limit", "--text", "TEST-O"];
+  assert.doesNotThrow(() => assertSafeArgv(args, { mutating: true }));
+  assert.throws(() => assertSafeArgv(args.map(a => a === "US_OPTION" ? "US_OPTION_BAD" : a), { mutating: true }), /missing --market US_OPTION/);
+  assert.throws(() => assertSafeArgv([...args, "--market", "US"], { mutating: true }), /missing --market US_OPTION/);
+  assert.throws(() => assertSafeArgv(args.map(a => a === "limit" ? "limit-market" : a), { mutating: true }), /must be a limit order/);
+});
+
+test("paper account scope cannot be overridden or omitted from account reads", () => {
+  assert.equal(parseArgs([]).account, policy.account_id);
+  assert.throws(() => parseArgs(["--account", "SIM-OTHER"]), /account restricted to/);
+  for (const action of ["buy", "sell", "cancel", "list", "history", "max-qty"]) {
+    const args = ["sim", "order", action, contract.code, "1", "--account", "SIM-OTHER", "--market", "US_OPTION", "--type", "limit", "--text", "TEST-O"];
+    assert.throws(() => assertSafeArgv(args, { mutating: ["buy", "sell", "cancel"].includes(action) }), /account restricted to/);
+  }
+  assert.throws(() => assertSafeArgv(["sim", "position", "--market", "US_OPTION"], { mutating: false }), /account restricted to/);
+  assert.doesNotThrow(() => assertSafeArgv(["sim", "account", "list"], { mutating: false }));
+});
+
+test("invalid premium limits cannot bypass the ceiling", () => {
+  for (const value of ["NaN", "Infinity", "-1", "0"]) {
+    assert.throws(() => parseArgs(["--max-premium", value]), /max-premium/);
+  }
+});
+
+const expiry = new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10);
+const fordChain = [
+  { code: "US.F_C9", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 9, strike_time: expiry },
+  { code: "US.F_C10", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 10, strike_time: expiry },
+  { code: "US.F_C11", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 11, strike_time: expiry },
+  { code: "US.F_C1167", option_type: "CALL", option_standard_type: "NON_STANDARD", strike_price: 11.67, strike_time: expiry },
+  { code: "US.F_C115", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 11.5, strike_time: expiry },
+  { code: "US.F_P11", option_type: "PUT", option_standard_type: "STANDARD", strike_price: 11, strike_time: expiry },
+];
+const fordQuotes = [
+  { code: "US.F_C10", bid_price: 1.55, ask_price: 1.62, delta: 0.82, volume: 40 },
+  { code: "US.F_C11", bid_price: 0.84, ask_price: 0.86, delta: 0.64, volume: 120 },
+  { code: "US.F_C115", bid_price: 0.40, ask_price: 0.42, delta: 0.42, volume: 900 },
+];
+
+test("selector scans past the at-the-money call to a quoted contract inside every limit", async () => {
+  const cfg = parseArgs([]);
+  const cands = chainCandidates(fordChain, 11.43, cfg);
+  assert.deepEqual(cands.map(c => c.code).sort(), ["US.F_C10", "US.F_C11", "US.F_C115"],
+    "puts, adjusted series and strikes whose intrinsic value exceeds the ceiling are not candidates");
+  const { chosen, rejected } = selectContract(cands, fordQuotes, cfg);
+  assert.equal(chosen.code, "US.F_C11");
+  assert.ok(chosen.quote.limit <= cfg.maxPremium && chosen.quote.delta >= cfg.deltaMin);
+  assert.deepEqual(rejected.map(r => r.reason).sort(), ["delta outside band", "delta outside band"]);
+});
+
+test("selector refuses a contract over the premium ceiling even when its delta passes", () => {
+  const cfg = parseArgs([]);
+  const cands = chainCandidates(fordChain, 11.43, cfg).filter(c => c.code === "US.F_C11");
+  const { chosen, rejected } = selectContract(cands, [{ code: "US.F_C11", bid_price: 2.10, ask_price: 2.20, delta: 0.70, volume: 5 }], cfg);
+  assert.equal(chosen, null);
+  assert.equal(rejected[0].reason, "premium exceeds --max-premium");
+});
+
+test("selector fails closed on missing quotes, deltas or bids", () => {
+  const cfg = parseArgs([]);
+  const cands = chainCandidates(fordChain, 11.43, cfg);
+  const { chosen, rejected } = selectContract(cands, [
+    { code: "US.F_C11", bid_price: 0.84, ask_price: 0.86, volume: 120 },
+    { code: "US.F_C115", bid_price: 0, ask_price: 0.42, delta: 0.60 },
+  ], cfg);
+  assert.equal(chosen, null);
+  assert.deepEqual(Object.fromEntries(rejected.map(r => [r.code, r.reason])),
+    { "US.F_C10": "no snapshot row", "US.F_C11": "delta outside band", "US.F_C115": "no valid bid/ask" });
+});
+
+let failed = 0;
+for (const { name, run } of tests) {
+  try { await run(); console.log(`PASS ${name}`); }
+  catch (error) { failed++; console.error(`SELFTEST FAIL: ${name}: ${error.message}`); }
+}
+if (failed) process.exit(1);
+JS
 
 printf '=== syntax ===\n'
 node --check "$PROBE" || fail "node --check"
@@ -69,7 +353,8 @@ awk '
 
 printf '\n=== C. safety gates must refuse the submit ===\n'
 # --account is pinned in every C case so the account-ambiguity guard is satisfied and the run
-# actually reaches authorize(); otherwise we would be testing the wrong gate.
+# actually reaches authorize(); otherwise we would be testing the wrong gate. C1/C2 also lift the
+# premium ceiling over the ~$12 fixture contract, or the selector would refuse before the key checks.
 # The fixture appends every faked submission to $FIXTURE_SENTINEL; a fresh file per case means
 # "no order was submitted" is proven by the file being absent or empty, not by a log grep.
 sentinel() { SENTINEL="/tmp/drmbsent.$$"; rm -f "$SENTINEL"; }
@@ -79,7 +364,7 @@ submitted() { [ -s "$SENTINEL" ]; }
 sentinel
 set +e
 env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" node "$PROBE" --underlying US.SPY \
-  --account SIM-9001 --execute --yes --out "$OUT" >/tmp/st_c1.log 2>&1
+  --account "$PAPER_ACCOUNT_ID" --execute --yes --max-premium 20 --out "$OUT" >/tmp/st_c1.log 2>&1
 C1=$?
 set -e
 grep -qi 'DRMB_PROBE_AUTHORIZE' /tmp/st_c1.log || fail "C1: --execute without the env affirmation was not refused"
@@ -90,9 +375,10 @@ printf 'ok C1: --execute alone refused, nothing reached the submit (exit %s)\n' 
 sentinel
 set +e
 env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" DRMB_PROBE_AUTHORIZE=PAPER_OK \
-  node "$PROBE" --underlying US.SPY --account SIM-9001 --yes --out "$OUT" >/tmp/st_c2.log 2>&1
+  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --yes --max-premium 20 --out "$OUT" >/tmp/st_c2.log 2>&1
 C2=$?
 set -e
+grep -q 'Q6 Idempotency.*UNKNOWN' /tmp/st_c2.log || fail "C2: run without --execute did not reach the read-only end state"
 if submitted; then fail "C2 CRITICAL: an order was submitted although --execute was absent"; fi
 printf 'ok C2: env var alone refused, nothing reached the submit (exit %s)\n' "$C2"
 
@@ -101,10 +387,11 @@ printf 'ok C2: env var alone refused, nothing reached the submit (exit %s)\n' "$
 sentinel
 set +e
 env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" DRMB_PROBE_AUTHORIZE=PAPER_OK \
-  node "$PROBE" --underlying US.SPY --account SIM-9001 --execute --yes --out "$OUT" >/tmp/st_c3.log 2>&1
+  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes --out "$OUT" >/tmp/st_c3.log 2>&1
 C3=$?
 set -e
 grep -qi 'max-premium\|exceeds' /tmp/st_c3.log || fail "C3: --max-premium ceiling was not enforced"
+grep -q 'Q3e.*FAIL' /tmp/st_c3.log || fail "C3: the selector, not a later gate, must refuse an over-ceiling chain"
 if submitted; then fail "C3 CRITICAL: an order was submitted although the premium ceiling blocked it"; fi
 printf 'ok C3: premium ceiling enforced, nothing reached the submit (exit %s)\n' "$C3"
 
@@ -113,7 +400,7 @@ printf 'ok C3: premium ceiling enforced, nothing reached the submit (exit %s)\n'
 sentinel
 set +e
 env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" DRMB_PROBE_AUTHORIZE=PAPER_OK \
-  node "$PROBE" --underlying US.SPY --account SIM-9001 --execute --yes --max-premium 20 \
+  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes --max-premium 20 \
   --out "$OUT" >/tmp/st_c4.log 2>&1
 C4=$?
 set -e

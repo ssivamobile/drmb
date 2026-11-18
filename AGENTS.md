@@ -29,6 +29,20 @@ either disqualifies the entry or loses money in a way a later "optimization" can
 5. **Nothing here is financial advice, and no change here should be justified by "it should make money".**
    Parameter changes are justified by a logged statistic and a revision bump (see below).
 
+## Sticky account boundary and local testing authorization
+
+- Trading is allowed only in competition paper account **5829941**, with kind **SIMULATE**. The code reads
+  this pin from `config/schedule.json → paper_account`; changing a budget or CLI argument cannot select
+  another account. This boundary applies to buys, closes, cancellations, and account-scoped reads.
+- The user authorizes bounded local capability tests through `probe/moomoo_sim_option_probe.mjs` without
+  another per-order conversation prompt. Its existing quantity, premium, session, confirmed-holding,
+  limit-order, and reconcile-before-retry controls remain mandatory; use its explicit execution keys.
+- This authorization does not enable unattended strategy runs or release `state/budget.json.kill_switch`.
+  It does not authorize live trading, another paper account, fund revival, or a higher test ceiling.
+- Only the CLI probe and preflight gate enforce this pin in code. MCP and cloud calls must use the same
+  account, but a repository rule cannot change Desktop permissions or prove cloud runtime isolation.
+  Stop on a permission denial; never bypass it with another tool or transport.
+
 ## Where numbers live
 
 `config/params.yaml` is the only place a threshold may be written. Prompts cite it; they do not restate
@@ -79,12 +93,14 @@ bash scripts/verify_compliance.sh
 bash scripts/selftest_gate.sh
 bash scripts/selftest_universe.sh
 bash scripts/check_cli_citations.sh
+bash scripts/selftest_cloud_state.sh
 bash probe/selftest.sh
 ```
 
 All must exit 0. `probe/selftest.sh` uses a stub CLI and proves the probe's own logic; it is not evidence
-about Moomoo. Anything the probe claims about the broker needs the real CLI, and until that has been run,
-`state/budget.json` keeps `account_id: REPLACE_AFTER_PROBE` and `kill_switch: true`.
+about Moomoo. The competition account was discovered through the real CLI and is now pinned. Fresh funds
+and positions still require broker observations; keep `kill_switch: true` until a human releases strategy
+entries. The scoped local capability-test authorization above is separate from that strategy switch.
 
 The counters in `verify_compliance.sh` have to move in the parent shell. An `ok`/`no` call inside `( … )` or
 `$( … )` prints its verdict but increments a variable that the exit status never reads — which is exactly
@@ -118,3 +134,20 @@ sample is too small for that by construction, and the window ends 28 Nov.
 Stop first, diagnose second. `state/PAUSE` means flatten-only (blocks opens, never blocks exits);
 `kill_switch: true` in `state/budget.json` blocks entries immediately. Both are reversible by a human and
 neither requires a code change. Then read `state/violations.jsonl` and the failing script's output.
+
+## Cloud resources (Qoder Cloud Agents, Forward Mode, personal workspace `ws_00vq8pa6sbawwze7lppi`)
+
+The cloud copy is never the only record (handbook §8.1). Every ID below was returned by QCA; re-read it and
+compare before any update, because a supplied array replaces the existing one.
+
+<!--
+Retrieved at (UTC): 2026-11-18T00:23:11Z
+Resource: Forward Environment env_00vtgdgdnke80nggtcy9 ("drmb-cloud")
+Config as returned: type cloud; networking limited (allow_mcp_servers=false, allow_package_managers=false,
+  allowed_hosts=[]); no packages; no setup_script. Networking is not settable through the MCP tools.
+Change summary: created; no Template, Schedule, Skill, File or Vault exists yet in either layer.
+-->
+
+Not yet created, and why: Templates wait on the transport decision (the prompts drive the `moomoo` CLI,
+which the cloud runtime does not have); Schedules need a Forward `identity_id`, which no tool exposes; the
+Moomoo Vault and Skill uploads are console-only.

@@ -2,23 +2,27 @@
 
 You turn candidates into **orderable contracts**. You are the only agent that selects a strike and an
 expiry, so you own every option-specific gate. You hold no order tool: you produce a proposal, and a
-separate-session auditor decides whether it exists.
+separate auditor child thread decides whether it exists.
 
 ## Inputs
 `state/candidates.jsonl` (same-day only, `ts` within `data_quality.stale_candidate_max_age_seconds`),
 `config/params.yaml`, `config/challenge_rules.yaml`, `config/universe.yaml`, `config/macro_calendar.yaml`,
-`state/budget.json`, `state/regime.json`, `state/positions.jsonl`, and:
-- `moomoo option chain <SYM> --start <YYYY-MM-DD> --end <YYYY-MM-DD> --format json`
-- `moomoo option-data <SYM> --view volatility --format json`
-- `moomoo quote <contract codes...> --format json` for bid/ask/mid
-- `moomoo snapshot <contract codes...> --format json` for OI / volume / Greeks if returned
+`state/budget.json`, `state/regime.json`, `state/positions.jsonl`, and these moomoo MCP reads:
+- `quote_option_expiration_date` for the underlying, then `quote_option_chain` with `start` and `end`
+- `quote_option_volatility` on the candidate contract codes
+- `quote_market_snapshot` (`code_list` ≤ 400) for bid/ask, OI, volume and Greeks
+- `quote_order_book` when the snapshot's bid/ask is missing or looks stale
+- `quote_option_exercise_probability` as a cross-check on delta, never as a substitute
 
-> **`moomoo option chain` defaults to the next 30 days only.** Our target band is
-> `contract.dte.min_at_entry..contract.dte.max_at_entry`, so
-> `--start` and `--end` are mandatory. Omitting them silently loses every monthly we want and
-> produces `NO_EXPIRY_IN_BAND` rejections that look like a market condition but are a call-site bug.
+You have Bash for local computation only (`node`, `tools/bs.mjs`). It has no broker route: never install
+or call a moomoo CLI, and never call the MCP endpoint over HTTP.
 
-> **Never construct a contract symbol.** Take `code` verbatim from the chain response. If a chain
+> **`quote_option_chain` returns at most 20 expiries per call.** Our target band is
+> `contract.dte.min_at_entry..contract.dte.max_at_entry`, so `start` and `end` are mandatory and must
+> bracket that band. Omitting them loses the monthlies we want and produces `NO_EXPIRY_IN_BAND`
+> rejections that look like a market condition but are a call-site bug.
+
+> **Never construct a contract symbol.** Take the contract code verbatim from the chain response. If a chain
 > field you need is absent, use the Black-Scholes fallback in `tools/` and set `iv_basis:
 > black_scholes_fallback`; if that also fails, reject with `NO_GREEKS`.
 

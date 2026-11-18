@@ -7,13 +7,13 @@ This page was written on **2026-11-17** from the **Qoder App connector inventory
 (`connectorId moomoo`, source kind `market`, `scopeKind user`, `transportKind streamableHttp`,
 `authorizationKind managed-gateway`, `status ready`, `enabled true`, `total 104` tools).
 
-It is **not** a transcript of a broker call. No MCP tool on this connector has been invoked from this
-repository, and in this Desktop session the connector's tools are not exposed at all: `mcp_list` returns
-nothing for it, and `mcp_get` on one of its read-only tools answers `not found`. What is documented here is
-the tool *names and input schemas* as the App reports them, which is a different claim from "this worked",
-and it is written separately for that reason. The 104 total lists 100 here; `list_tools` rejected
-`offset=100`, so the `crypto_account_*` tail may be longer than what is transcribed. Treat the family names
-in §3 as the unit of the rule, not the individual rows.
+When it was first written, no MCP tool on this connector had been invoked from this repository, and the
+connector's tools were not exposed in that Desktop session. Both have since changed: on **2026-11-18** the
+connector's tools were exposed in a later session, and `sim_trade_account_list` was called once (§5,
+the only broker call this page rests on). Everything else here is still the tool *names and input schemas*
+as the App reports them, which is a different claim from "this worked". The 104 total lists 100 here;
+`list_tools` rejected `offset=100`, so the `crypto_account_*` tail may be longer than what is transcribed.
+Treat the family names in §3 as the unit of the rule, not the individual rows.
 
 Also on this machine, unrelated to the connector: `/Applications/moomoo.app` and
 `/Applications/moomoo_OpenD.app` are running, OpenD is listening on `127.0.0.1:11111`, and
@@ -29,8 +29,8 @@ Three transports now reach Moomoo, and they do not share a vocabulary:
 | Transport | Reach order? | Named by | Status here |
 |---|---|---|---|
 | `moomoo` CLI | yes, `sim order buy/sell` | `docs/cli_surface.md` | not installed; probe settles it on Day 1 |
-| `moomoo-sim-trading` skill (Cloud Agents) | yes | `config/schedule.json → templates.*.skills` | what the scheduled agents will use |
-| moomoo MCP connector (this page) | yes — **and it also reaches live** | tool names, snake_case | installed, ready, user-scoped |
+| `moomoo-sim-trading` skill (Cloud Agents) | yes | `config/schedule.json → templates.*.skills` | unwired: every template has `skills: []` (§5) |
+| moomoo MCP connector (this page) | yes — **and it also reaches live** | tool names, snake_case | installed, user-scoped; the cloud transport, granted per template in `templates.*.mcp_allow` |
 
 The prompts were written against the first two. The connector is the third, and it is the one that will be
 in front of a human working in Qoder IDE. It is also the only one of the three whose tool list contains an
@@ -126,18 +126,25 @@ What none of this settles: the competition `acc_id`, whether the gateway session
 paper account, quote entitlement tiers, fill realism, fees, and whether the platform enforces
 `can_submit_orders` (still runbook step 1a).
 
-## 5. The open decision
+## 5. The decision (taken 2026-11-18 by the operator)
 
 The build order assumed the scheduled agents transact through the `moomoo-sim-trading` **skill**, and that
 a human verifying by hand would use the **CLI**. The connector adds a third way, and the three are not
-interchangeable at the flag level. The decision that has to be made explicitly, by a human, before the
-first submission:
+interchangeable at the flag level. Answered:
 
-1. Which transport does `tmpl_execution` actually use? One answer, written in
-   `config/schedule.json → templates.tmpl_execution`, so a reader cannot guess.
-2. Whatever the answer, `scripts/preflight_order.mjs` stays in front of it. The gate takes a record and
-   says authorize/refuse with a reason; it does not know or care which transport carries the order, which
-   is the property that makes it worth keeping as the single choke point.
-3. The other two transports stay documented here and unwired. Adding the connector to a template's skill
-   or tool list is a change to a safety-critical surface and needs the same treatment as any other:
-   a reason, a validator that can go red, and `verify_compliance.sh` green.
+1. **`tmpl_execution` transacts through this connector**, attached to each Forward Template as an
+   `mcp_toolset` with a Vault-held Moomoo OAuth credential. Recorded in
+   `config/schedule.json → templates.tmpl_execution.transport`. Reason: an `mcp_toolset` can be
+   default-deny with a per-tool allowlist, which is the only per-verb control on offer. A skill or a Bash
+   grant cannot be narrowed below "everything the CLI can do".
+2. `scripts/preflight_order.mjs` stays in front of it. It now emits `mcp.arguments` for
+   `sim_trade_input_order` beside the CLI argv, built from `params.yaml#execution.mcp` and
+   `config/schedule.json → paper_account.market_id`. The executor passes that object verbatim.
+   `selftest_gate.sh` asserts its shape on both paths.
+3. The CLI stays the local/probe transport (runbook step 1b, `probe/`). The skill route is unwired in the
+   cloud. Each template's Moomoo allowlist is in `config/schedule.json → templates.*.mcp_allow`, and only
+   `tmpl_execution` lists an order verb.
+
+Observed through this connector on 2026-11-18 (`sim_trade_account_list`): `5829941` is titled
+"Moomoo x Qoder AI Paper Trading Agent Challenge", `account_type 2`, `market_id 100`. The other paper
+accounts on the login are type 1. That is the only broker call this page rests on.

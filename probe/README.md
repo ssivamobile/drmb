@@ -14,19 +14,23 @@ anyone claiming the sim backend routes it. An assumption of that size, wrong, co
 sh probe/selftest.sh                              # offline, against fixtures/fake_moomoo.sh
 node probe/moomoo_sim_option_probe.mjs            # read-only discovery, no order placed
 node probe/moomoo_sim_option_probe.mjs --underlying=US.QQQ
-DRMB_PROBE_AUTHORIZE=PAPER_OK node probe/moomoo_sim_option_probe.mjs --execute   # one round trip
+DRMB_PROBE_AUTHORIZE=PAPER_OK node probe/moomoo_sim_option_probe.mjs --account <verified-paper-id> --execute   # authorised round-trip attempt
 ```
+
+The approved account is pinned by `config/schedule.json → paper_account`; another account id is rejected
+before any account-scoped call. Local capability tests have standing user authorization in `AGENTS.md`;
+this does not enable unattended strategy trading or change Desktop tool permissions.
 
 `--execute` needs **both** the flag and the environment variable, and then still asks for a typed
 confirmation code unless `--yes` is passed (the unattended path, for an agent-driven run). It submits at
 most one contract at a time, priced at or below mid, under a premium ceiling.
 
-Exit codes: `0` the run completed (including a definitive *no* to an individual question), `1` a safety
-gate aborted it and nothing was submitted, `2` Q7a came back FAIL — the capability is genuinely absent and
-the execution path has to be re-planned, `3` environment problem (CLI missing, auth failed).
+Exit codes: `0` the run completed; read the individual verdicts, `1` a safety abort or incomplete round
+trip — an order may already have been submitted, `2` Q7a reports a rejected submission — inspect the broker
+response before inferring a capability limit, `3` an environment problem (CLI missing, auth failed).
 
-**A definitive negative is a success.** "Sim rejects option orders" measured at 09:05 on Day 1 is worth
-more than the same discovery made by an unfilled limit order at 14:30 on Day 6.
+A rejection is diagnostic evidence, not proof that options are unsupported. An uncertain submission or
+incomplete close requires account reconciliation before repeating the probe; it is never retried here.
 
 ## What each stage asserts
 
@@ -39,8 +43,8 @@ more than the same discovery made by an unfilled limit order at 14:30 on Day 6.
 | 3 chain | Q3a–Q3e | rows exist in the 21–45 DTE band, whether `--start/--end` is mandatory, the real field names, the contract grammar |
 | 4 fields | Q4a–Q4f | delta / IV / bid-ask / OI / volume / book depth — the screening gates are only as real as this row |
 | 5 sizing | Q5a | `sim order max-qty` accepts an option symbol |
-| 6 idempotency | Q6a–Q6b | whether the broker deduplicates a repeated `--text`, and whether `--text` round-trips into the order list |
-| 7 round trip | Q7a–Q7g | open → fill → position → close → flat, order history, and **actual fees against the challenge fee model** |
+| 6 remark | Q6a–Q6b | after a completed round trip, read back `--text` if available; broker deduplication remains UNKNOWN because no duplicate orders are submitted |
+| 7 round trip | Q7a–Q7g | one open → confirmed fill and sellable holding → one close → confirmed flat book; fees are measured only when both order rows expose them |
 
 `findings.json` and `FINDINGS.md` land in `probe/out/option-probe-<stamp>/`, which is gitignored — the
 directory can contain account ids.
@@ -56,21 +60,24 @@ Stated because a green report invites over-trust:
   rather than an API shape, and the fix is account-side.
 * **Whether `--text` survives the day.** Q6b checks it now; a delayed-cancel path could still lose it.
   The Execution prompt re-reads it before every close for that reason.
-* **Fee schedule at scale.** Q7g compares one round trip's fees against `config/challenge_rules.yaml`.
-  The 15/65-cent tier boundary needs a second data point above $0.10 premium.
-* **Anything about the platform's enforcement of `can_submit_orders`.** That is a console check
-  (runbook step 1a), not a CLI one.
+* **Fee schedule at scale.** Q7g reports observed fees separately from the model, and remains UNKNOWN
+  when either leg has no fee field. One round trip cannot validate all fee tiers.
+* **Whether the auditor cannot submit.** `can_submit_orders` and `order_scope` are local declarations,
+  not Forward runtime permission fields. Runtime tool grants require independent verification (runbook step 1a).
 
 ## Safety properties, and how they are tested rather than claimed
 
 * `moomoo()` refuses any argv whose first token is not in the allowlist; `order`, `crypto`, `grid` are
-  absent by construction, and any token matching `reset|refill|recharge|revive` throws — G24 makes a reset
+  absent by construction, as is live-account inventory. Unknown roots and any token matching
+  `reset|refill|recharge|restore|revive` throw — G24 makes a reset
   a disqualification, so it is not reachable from here even by accident.
-* Mutating calls must carry `--account`, `--market US_OPTION`, `--type limit` and `--text`; the guard
-  raises before the spawn rather than checking afterwards.
+* Buy/sell calls must carry unique `--account`, `--market US_OPTION`, `--type limit` and `--text`
+  values. Cancellation requires the account and market, not unsupported limit/text flags. An order
+  mutation without the internal mutating authorization throws before spawning the CLI.
 * `sh probe/selftest.sh` is wired into `scripts/verify_compliance.sh` and runs the probe against a stub
   CLI. It asserts both directions: the gates refuse an unauthorized submit, **and** an authorized run does
   reach the submit — a gate that only ever refuses would pass a one-sided test. Section G additionally
   sabotages the stub's help text to prove Q0e/Q0f can go red.
 
-The stub is a shell script in `fixtures/`. Nothing in this directory has ever spoken to a broker.
+The stub is a shell script in `fixtures/`. Selftests never contact a broker; real probe artifacts in
+`probe/out/` are separate evidence and must not be confused with fixture findings.
