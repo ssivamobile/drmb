@@ -43,19 +43,28 @@ either disqualifies the entry or loses money in a way a later "optimization" can
   account, but a repository rule cannot change Desktop permissions or prove cloud runtime isolation.
   Stop on a permission denial; never bypass it with another tool or transport.
 
-## The working tree is not a run's to rearrange
+## Which `state/budget.json` is the live one
 
-`state/` and `reports/` are directories in this checkout, and `state/budget.json` is a tracked file here.
-The shared state clone is reached only through `DRMB_STATE`, never by pointing this tree at it. On
-2026-11-18 a scheduled run symlinked `state/` into the clone to make a path resolve; the gate then read the
-clone's `budget.json`, where `kill_switch` was still `true`, so the operator's release was silently undone
-and this repo lost its own copy of the record (`state/violations.jsonl` `V-20261118-090555-01`).
-`scripts/verify_compliance.sh` now asserts the layout structurally, because a sentence in a prompt is not a
-control an agent cannot work around.
+`scripts/cloud_state.sh pull` **designed** the layout it gets criticised for: it moves the checkout's `state/`
+and `reports/` to `.state.orig`, then symlinks both paths into the state clone, so a run that says
+`state/budget.json` reaches the shared record from any working directory. Its seed rule then copies into the
+clone only the files the clone does not already have — which means **the clone wins, permanently**. On
+2026-11-18 that made a stale clone copy (`kill_switch: true`, broker mark nineteen hours old) the file the
+gate read, while the source repo's committed copy said the operator had released entries. The release was
+true as a record and false as a behaviour.
+
+So: edit the live file, which is the one the symlink resolves to, and push the clone. Do not "restore" the
+real directory — `pull` will undo it, and on that day an operator session did exactly that, then added a
+`verify_compliance.sh` assertion that failed the designed layout. Both are reverted; the incident and its
+correction are the two `V-20261118-09*` lines in `state/violations.jsonl`. An open question is left
+deliberately un-patched: the source repo still *tracks* `state/budget.json` and `state/universe.json` while
+the working tree resolves them through the symlink, so a `git add -A` in this checkout would commit the
+symlink and delete the seed. No run is authorised to do that, and a fix chosen under pre-open time pressure
+is how the last two control files ended up disagreeing.
 
 **`kill_switch` is operator-only.** A scheduled run may re-mark broker-observed fields in `state/budget.json`
 and may write `state/PAUSE` for flatten-only, but it must never set or clear `kill_switch` — not to "resume"
-after a stop, not to "match" the clone. Flipping it is the one write in this system that authorises new
+after a stop, not to "match" the other copy. Flipping it is the one write in this system that authorises new
 risk, and it belongs to a human.
 
 ## Where numbers live

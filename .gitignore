@@ -47,3 +47,7 @@ dist/
 
 # Local runner scratch: lease tokens and per-run env for the local automations. Never committed.
 .run/
+
+# pull() moves the checkout state/reports here before symlinking. It is a stale copy of
+# broker state by construction, so it must never be committable.
+.state.orig/

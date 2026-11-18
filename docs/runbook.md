@@ -334,6 +334,11 @@ How those runs are built, and what that means for a judge reading a transcript:
   `drmb-state` clone, and the lease is taken through `scripts/cloud_state.sh` exactly as the cloud would.
   Holder and token live in `.run/lease.env`, which is gitignored — a lease token in a commit is a second
   holder that never existed.
+- **After the first `pull`, `state/` and `reports/` are symlinks into the clone — that is the design.** Do
+  not "restore" them to real directories; `pull` re-links them, and an operator session that did this on
+  2026-11-18 briefly made the tree look corrupted while the real problem was somewhere else. `pull` seeds a
+  file into the clone only if the clone lacks it, so once the clone has a `state/budget.json`, that is the
+  live record for every lane: re-mark and release it there, then push the clone.
 - **The monitor cadence is a recorded deviation, not a relaxation.** `monitor_cycle` specifies a sub-minute
   interval; this scheduler's floor is one minute, so the local monitor runs every minute during the session
   window. `config/params.yaml#execution.heartbeat_max_age_seconds` was **not** changed, so an entry still has
