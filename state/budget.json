@@ -2,7 +2,7 @@
   "account_id": "5829941",
   "account_kind": "SIMULATE",
   "account_label": "Moomoo x Qoder AI Paper Trading Agent Challenge (paper account discovery, 2026-11-18)",
-  "as_of": "2026-11-18T08:32:00-05:00",
+  "as_of": "2026-11-18T08:26:08-05:00",
   "date": "2026-11-18",
   "orders_executed_today": 0,
   "orders_reserved_in_flight": 0,
@@ -10,7 +10,7 @@
   "orders_today_challenge_cap": 200,
   "positions_open": 0,
   "positions_internal_cap": 8,
-  "kill_switch": true,
+  "kill_switch": false,
   "regime": "AMBER",
   "risk_per_trade_pct": 0.5,
   "heat_pct": 0,
@@ -26,7 +26,6 @@
     "The same pinned account has no option open orders via CLI and no orders in today's MCP history.",
     "Re-read 2026-11-18T08:26:08-05:00 through the local CLI against account 5829941: sim account funds balance 100000 / mv 0 / hold 0 / total_asset 100000; sim position --market US_OPTION returned {}; sim order list returned {}; sim order history returned only an empty pagination block. No order has been placed in this account.",
     "Risk/regime/performance fields remain initial values, not measured strategy statistics.",
-    "kill_switch stays true until a human explicitly releases it; refresh again before entries.",
     "",
     "account_id was pinned from the real paper-account discovery artifact on 2026-11-17. Q2c of",
     "probe/moomoo_sim_option_probe.mjs resolves it from the broker rather than from memory;",
@@ -39,6 +38,8 @@
     "",
     "Every field here must be rewritten from the broker, never extrapolated from our own last known",
     "value. On any disagreement between this file and `moomoo sim position`, the broker is right and a",
-    "STATE_MISMATCH violation is logged (config/challenge_rules.yaml#G25)."
+    "STATE_MISMATCH violation is logged (config/challenge_rules.yaml#G25).",
+    "kill_switch released by the operator on 2026-11-18 for the rest of the challenge window (through 27 Nov). Scope: entries permitted only within every existing gate cap. Recorded in docs/runbook.md; re-arm by writing true here or touching state/PAUSE.",
+    "Operator also accepted a local monitor cadence of 60s (cloud spec was PT30S) because Qoder's local scheduler has a 60s floor; heartbeat_max_age_seconds was NOT changed and the gate still demands an in-run completed tick before entry."
   ]
 }

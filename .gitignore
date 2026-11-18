@@ -44,3 +44,6 @@ npm-debug.log*
 
 # Skill packaging: the zip a judge would receive must not carry a git history or a token.
 dist/
+
+# Local runner scratch: lease tokens and per-run env for the local automations. Never committed.
+.run/

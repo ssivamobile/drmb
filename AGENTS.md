@@ -43,6 +43,21 @@ either disqualifies the entry or loses money in a way a later "optimization" can
   account, but a repository rule cannot change Desktop permissions or prove cloud runtime isolation.
   Stop on a permission denial; never bypass it with another tool or transport.
 
+## The working tree is not a run's to rearrange
+
+`state/` and `reports/` are directories in this checkout, and `state/budget.json` is a tracked file here.
+The shared state clone is reached only through `DRMB_STATE`, never by pointing this tree at it. On
+2026-11-18 a scheduled run symlinked `state/` into the clone to make a path resolve; the gate then read the
+clone's `budget.json`, where `kill_switch` was still `true`, so the operator's release was silently undone
+and this repo lost its own copy of the record (`state/violations.jsonl` `V-20261118-090555-01`).
+`scripts/verify_compliance.sh` now asserts the layout structurally, because a sentence in a prompt is not a
+control an agent cannot work around.
+
+**`kill_switch` is operator-only.** A scheduled run may re-mark broker-observed fields in `state/budget.json`
+and may write `state/PAUSE` for flatten-only, but it must never set or clear `kill_switch` — not to "resume"
+after a stop, not to "match" the clone. Flipping it is the one write in this system that authorises new
+risk, and it belongs to a human.
+
 ## Where numbers live
 
 `config/params.yaml` is the only place a threshold may be written. Prompts cite it; they do not restate

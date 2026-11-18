@@ -280,6 +280,31 @@ if [ -f .env ]; then
 fi
 if [ -f .gitignore ]; then
   if grep -q 'probe/out' .gitignore; then ok "probe output gitignored"; else no "probe/out not ignored — it contains account ids"; fi
+  if grep -q '^\.run/\?$' .gitignore; then ok "the local runner scratch (.run/) is gitignored — it holds lease tokens"; else no ".run/ is not gitignored — a lease token in a commit is a second holder"; fi
+fi
+
+echo "== the working-tree layout =="
+
+# 8b. The local lane runs in a checkout, not in a sandbox with mounts. On 2026-11-18 a scheduled run
+# improvised around the missing mount by replacing state/ and reports/ with symlinks into the drmb-state
+# clone and moving the originals to .state.orig. Two things broke at once: the gate then read the clone's
+# budget.json, which still said kill_switch true, so the operator's release was silently undone; and this
+# repo's own copy of that record left the tree it is supposed to live in (handbook 8.1 — the remote copy is
+# never the only one). "Do not restructure the tree" is a sentence in a prompt, and a determined agent can
+# work around a sentence. Assert the layout instead.
+LAYOUT_BAD=""
+for d in state reports; do
+  [ -L "$d" ] && LAYOUT_BAD="$LAYOUT_BAD $d(symlink)"
+done
+if [ -z "$LAYOUT_BAD" ]; then
+  ok "state/ and reports/ are directories, not pointers into another checkout"
+else
+  no "working-tree layout replaced by a symlink:$LAYOUT_BAD — the gate reads state/budget.json, so a pointer decides which record authorises entries"
+fi
+if git ls-files --error-unmatch state/budget.json >/dev/null 2>&1 && [ -f state/budget.json ] && [ ! -L state/budget.json ]; then
+  ok "state/budget.json is a tracked regular file in this repo"
+else
+  no "state/budget.json is not a tracked regular file here — kill_switch would exist only in the state clone"
 fi
 
 echo "== the deterministic gate is wired =="

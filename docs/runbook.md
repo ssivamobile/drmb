@@ -294,17 +294,65 @@ system must fail closed with `AUDIT_UNREACHABLE` rather than trade.
 
 ## The daily loop (what the agents do, for reference)
 
-| ET | Actor | Produces |
+Cron times live only in `config/schedule.json → schedules[].trigger_policy`. This table names the schedule
+key instead of restating a time, because the times this table carried (an execution block, a 16:15 report, a
+21:35 digest) had already drifted from the config they describe, and no validator can catch a prose clock.
+
+| Schedule key | Actor | Produces |
 |---|---|---|
-| 07:00 | orchestrator | `state/budget.json`, regime, freshness of everything downstream |
-| 07:15 | research | `state/candidates.jsonl` + decisions incl. rejects |
-| 08:10 | screening | `state/shortlist.jsonl`, `approved_by_auditor: null` |
-| 08:40 | auditor | approvals/vetoes + `state/rejections.jsonl` |
-| 09:45–15:30 | execution | preflight → `sim order` → `state/orders.jsonl`, `fills.jsonl`, `positions.jsonl` |
-| configured monitor cadence + before entries | monitor | marks, exits, completed-tick heartbeat, `state/PAUSE`, `state/flatten_instruction.json`, violations |
-| 16:15 | reporting | `reports/daily/`, `reports/metrics.json` |
-| 21:35 | reporting | weekly digest, after the organizer's 22:00 Fri cut |
-| 22:05 | orchestrator | self-review, `params.yaml` revision bump |
+| `research_premarket` | research | `state/regime.json`, `state/candidates.jsonl` + decisions incl. rejects |
+| `screening_shortlist` | screening | `state/shortlist.jsonl`, `approved_by_auditor: null` |
+| `auditor_plan_review` | auditor | approvals/vetoes, `state/rejections.jsonl`, completed-tick heartbeat |
+| `orb_open_setup` | research | opening-range levels only — a timing overlay that never opens a position |
+| `intraday_entry_cycle` | orchestrator + execution | preflight → order → `state/orders.jsonl`, `fills.jsonl`, `positions.jsonl` |
+| `monitor_cycle` | monitor | marks, exits, completed-tick heartbeat, `state/PAUSE`, `state/flatten_instruction.json`, violations |
+| `pre_close_review` | auditor | end-of-session rule review; records a required flatten, does not submit it |
+| `daily_report` | reporting | `reports/daily/`, `reports/metrics.json` |
+| `weekly_return_snapshot` | reporting | weekly digest, timed after the organizer's Friday cut |
+| `weekend_recompute` | orchestrator | derived-state rebuild, `params.yaml` revision bump |
+| `heartbeat` | orchestrator | liveness only; never writes `state/budget.json` |
+| `final_day_flatten` | execution | every open position closed before the G22 deadline |
+
+Nothing marks `state/budget.json` on a clock. Each entry and monitor run re-marks it from the broker, and the
+gate refuses a mark older than its own `--max-age-min` window — `scripts/preflight_order.mjs`. A stale
+`budget.json` is therefore a *finding* about the last run, not a value to edit by hand.
+
+## The local lane (Qoder Desktop automations)
+
+The cloud schedules above are the spec. They cannot run yet: three setup-only smokes found no repository
+mount in the sandbox (step 1c), so a hosted run would have no `params.yaml` to read. Until that is fixed,
+each of the twelve keys is mirrored 1:1 by a **Qoder Desktop automation** created with the built-in scheduler:
+same cron and timezone, one conversation per run, working directory this repo, and the operator's Full Access
+permission mode so a run is not stalled on a prompt nobody is watching.
+
+How those runs are built, and what that means for a judge reading a transcript:
+
+- **The prompt is a pointer, not a copy.** Each automation's own text says to open `config/schedule.json`,
+  take the entry with its key, and execute that `initial_events` content. A spec change is one edit; a
+  duplicated spec is two places to be wrong.
+- **Local plumbing replaces the mount.** `DRMB_SRC` is the repo checkout, `DRMB_STATE` is the local
+  `drmb-state` clone, and the lease is taken through `scripts/cloud_state.sh` exactly as the cloud would.
+  Holder and token live in `.run/lease.env`, which is gitignored — a lease token in a commit is a second
+  holder that never existed.
+- **The monitor cadence is a recorded deviation, not a relaxation.** `monitor_cycle` specifies a sub-minute
+  interval; this scheduler's floor is one minute, so the local monitor runs every minute during the session
+  window. `config/params.yaml#execution.heartbeat_max_age_seconds` was **not** changed, so an entry still has
+  to take its own completed tick immediately before the gate. Say this plainly in any write-up: the local lane
+  observes positions less often than the spec, and a fast move can therefore be seen one tick later.
+- **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
+  tools and a repository rule cannot remove them; every run prompt names the permitted families
+  (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of
+  the artifacts, which is the strongest structural claim this repo can honestly make.
+- **The CLI stays out of scheduled runs.** It is used only by the probe and preflight checks, by the
+  operator's scoped local-test authorization. A mirror of that authorization exists in
+  `AGENTS.md`; it does not extend to hosted agents, which have no CLI.
+- **`kill_switch` was released by the operator** on 2026-11-18 for the remainder of the challenge window, and
+  `state/budget.json` records who did it and when. Re-arm by writing `true` there, or touch `state/PAUSE` for
+  flatten-only. Neither needs a code change, which is the point.
+
+An automation that has never completed a run is not a control (step 5). Provisioning the twelve is evidence
+that they fire; it is not evidence that they work. Read their conversations in the Automations view before
+believing any of them, and treat a `research_run_partial` report as exactly that — partial coverage.
 
 ## Flattening, on purpose
 
