@@ -45,7 +45,7 @@ DID='D-20261117-094500-01'
 # ---------------------------------------------------------------- fixtures
 node -e '
   const fs = require("node:fs");
-  const b = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
+  const b = JSON.parse(fs.readFileSync("config/bootstrap_budget.json", "utf8"));
   Object.assign(b, {
     account_id: JSON.parse(fs.readFileSync("config/schedule.json", "utf8")).paper_account.account_id, account_kind: "SIMULATE",
     as_of: process.argv[1], date: process.argv[1].slice(0, 10),

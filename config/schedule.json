@@ -156,6 +156,7 @@
         "quote_history_kline",
         "quote_cur_kline",
         "quote_rt_data",
+        "quote_valuation_index_component_stock_list",
         "quote_capital_flow",
         "quote_capital_flow_history",
         "quote_capital_distribution",

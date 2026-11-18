@@ -40,7 +40,7 @@ done < <(find config -name '*.yaml' -o -name '*.yml' | sort)
 [ "$found_yaml" = 1 ] || note "no YAML files under config/"
 
 echo "== JSON parses =="
-for f in $(find . -name '*.json' -not -path './probe/out/*' -not -path './node_modules/*' -not -path './.git/*' | sort); do
+for f in $(find . -name '*.json' -not -path './probe/out/*' -not -path './.run/*' -not -path './node_modules/*' -not -path './.git/*' | sort); do
   if err=$(node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$f" 2>&1); then
     ok "$f"
   else
@@ -303,8 +303,13 @@ const note = [];
 const submitters = [];
 const paper = s.paper_account;
 if (paper?.account_kind !== "SIMULATE" || typeof paper.account_id !== "string" || !/^\d+$/.test(paper.account_id)) bad.push("paper_account must pin a numeric-string SIMULATE account id");
-const budget = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
-if (paper && (budget.account_id !== paper.account_id || budget.account_kind !== paper.account_kind)) bad.push("budget must match the approved paper_account policy");
+const budget = JSON.parse(fs.readFileSync("config/bootstrap_budget.json", "utf8"));
+if (paper && (budget.account_id !== paper.account_id || budget.account_kind !== paper.account_kind)) bad.push("bootstrap must match the approved paper_account policy");
+if (budget.kill_switch !== true || budget.equity !== 0 || budget.cash !== 0) bad.push("bootstrap must be entries-blocked and unobserved");
+if (fs.existsSync("state/budget.json")) {
+  const live = JSON.parse(fs.readFileSync("state/budget.json", "utf8"));
+  if (live.account_id !== paper.account_id || live.account_kind !== paper.account_kind) bad.push("live budget must match the approved paper_account policy");
+}
 const verbs = s.templates?.mcp_order_verbs ?? [];
 for (const [id, t] of Object.entries(s.templates ?? {})) {
   if (!t || typeof t !== "object" || !t.prompt_file) continue;

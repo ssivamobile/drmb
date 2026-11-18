@@ -53,14 +53,13 @@ clone only the files the clone does not already have — which means **the clone
 gate read, while the source repo's committed copy said the operator had released entries. The release was
 true as a record and false as a behaviour.
 
-So: edit the live file, which is the one the symlink resolves to, and push the clone. Do not "restore" the
-real directory — `pull` will undo it, and on that day an operator session did exactly that, then added a
-`verify_compliance.sh` assertion that failed the designed layout. Both are reverted; the incident and its
-correction are the two `V-20261118-09*` lines in `state/violations.jsonl`. An open question is left
-deliberately un-patched: the source repo still *tracks* `state/budget.json` and `state/universe.json` while
-the working tree resolves them through the symlink, so a `git add -A` in this checkout would commit the
-symlink and delete the seed. No run is authorised to do that, and a fix chosen under pre-open time pressure
-is how the last two control files ended up disagreeing.
+Edit the live file the symlink resolves to, and push the state clone. Do not replace the symlink with a
+real directory. The incident and correction remain in `state/violations.jsonl`.
+
+Source control now owns only `config/bootstrap_budget.json`: an entries-blocked, unobserved seed copied
+only when the state clone has no budget. `/state` and `/reports` are ignored as directories AND symlinks;
+runtime budget and universe are not source files. Existing shared state always wins. Changing the seed
+cannot change the live control or authorize trading. Offline tests use the bootstrap, not mutable funds.
 
 **`kill_switch` is operator-only.** A scheduled run may re-mark broker-observed fields in `state/budget.json`
 and may write `state/PAUSE` for flatten-only, but it must never set or clear `kill_switch` — not to "resume"

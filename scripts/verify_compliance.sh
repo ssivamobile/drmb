@@ -295,7 +295,7 @@ fi
 TMPB=$(mktemp)
 node -e '
   const fs=require("node:fs");
-  const b=JSON.parse(fs.readFileSync("state/budget.json","utf8"));
+  const b=JSON.parse(fs.readFileSync("config/bootstrap_budget.json","utf8"));
   Object.assign(b,{account_id:"VERIFY-1",as_of:new Date().toISOString(),date:new Date().toISOString().slice(0,10),
     kill_switch:false,regime:"GREEN",cash:100000,equity:100000,heat_pct:0});
   delete b.notes; fs.writeFileSync(process.argv[1], JSON.stringify(b));

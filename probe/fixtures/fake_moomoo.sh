@@ -129,6 +129,14 @@ if [ "${1:-}" = "option" ] && [ "${2:-}" = "chain" ]; then
   esac
 fi
 
+if [ "${FIXTURE_CHEAP_QUOTE:-0}" = "1" ]; then
+  now_ms=$(node -e 'process.stdout.write(String(Date.now()))')
+  case "$1" in
+    snapshot) out "{\"snapshot_list\":[{\"code\":\"US.SPY261218C605000\",\"bid_price\":1.49,\"ask_price\":1.51,\"last_price\":1.50,\"delta\":0.64,\"volume\":1450,\"option_open_interest\":3120,\"update_time\":$now_ms}]}" ;;
+    order-book) out "[{\"code\":\"${2:-}\",\"books\":[{\"exchange_data_time_ms\":$now_ms,\"ask_list\":[{\"price\":1.51,\"volume\":49}],\"bid_list\":[{\"price\":1.49,\"volume\":40}]}]}]" ;;
+  esac
+fi
+
 # --- snapshot, batch form. The real CLI switches envelope depending on whether every symbol resolved
 # (docs/cli_surface.md -> "Response shapes", settled against v0.5.0 on 17 Nov 2026): flat
 # `{"snapshot_list":[…]}` when all are known, `{"data":{"snapshot_list":[…]},"skipped":[…]}` the moment one

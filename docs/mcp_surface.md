@@ -9,18 +9,16 @@ This page was written on **2026-11-17** from the **Qoder App connector inventory
 
 When it was first written, no MCP tool on this connector had been invoked from this repository, and the
 connector's tools were not exposed in that Desktop session. Both have since changed: on **2026-11-18** the
-connector's tools were exposed in a later session, and `sim_trade_account_list` was called once (§5,
-the only broker call this page rests on). Everything else here is still the tool *names and input schemas*
-as the App reports them, which is a different claim from "this worked". The 104 total lists 100 here;
+connector's tools were exposed in a later session. Account discovery, positions, index identification
+and paginated constituent reads have since run successfully; the dated sections identify their evidence.
+Other entries remain tool names and input schemas, not proof of successful execution. The 104 total lists 100 here;
 `list_tools` rejected `offset=100`, so the `crypto_account_*` tail may be longer than what is transcribed.
 Treat the family names in §3 as the unit of the rule, not the individual rows.
 
-Also on this machine, unrelated to the connector: `/Applications/moomoo.app` and
-`/Applications/moomoo_OpenD.app` are running, OpenD is listening on `127.0.0.1:11111`, and
-`~/.moomoo/certs/` holds a certificate pair. None of that is the `moomoo` **CLI** this repo's probe and
-`scripts/refresh_universe.sh` shell out to — `/Applications/moomoo.app/Contents/MacOS/moomoo` is the GUI
-executable, and `command -v moomoo` is still empty. The CLI remains uninstalled; the connector does not
-replace it, and runbook step 1b is unchanged.
+The local CLI is installed and has completed read-only research plus two accepted/cancelled paper
+option-order tests. It belongs to the explicitly authorized local probe lane, not scheduled Desktop or
+cloud runs. Those agents use MCP. Neither OpenD nor the GUI application is a substitute CLI or a cloud
+prerequisite; this project does not install OpenD.
 
 ## 1. Why this page exists
 
@@ -28,7 +26,7 @@ Three transports now reach Moomoo, and they do not share a vocabulary:
 
 | Transport | Reach order? | Named by | Status here |
 |---|---|---|---|
-| `moomoo` CLI | yes, `sim order buy/sell` | `docs/cli_surface.md` | not installed; probe settles it on Day 1 |
+| `moomoo` CLI | yes, `sim order buy/sell` | `docs/cli_surface.md` | installed; authorized local capability/research probes only |
 | `moomoo-sim-trading` skill (Cloud Agents) | yes | `config/schedule.json → templates.*.skills` | unwired: every template has `skills: []` (§5) |
 | moomoo MCP connector (this page) | yes — **and it also reaches live** | tool names, snake_case | installed, user-scoped; the cloud transport, granted per template in `templates.*.mcp_allow` |
 
@@ -54,10 +52,9 @@ prompt, config, schema or script for the purpose of transacting.
 Four things on this page change or confirm design decisions, and they belong in `state/` provenance rather
 than in a prompt's prose:
 
-- **`market` is an integer `market_id`, not a string.** The CLI takes `--market US`; the connector takes
-  `market: 100`. A prompt line copied from one transport to the other is wrong in a way that no validator
-  here currently catches, because `config/params.yaml → execution.market` reads `US`. Any executor run
-  through the connector needs an explicit mapping, and the mapping is a parameter, so it goes in params.
+- **`market` is an integer `market_id`, not a string.** The competition CLI path uses `--market US_OPTION`;
+  MCP uses the pinned `paper_account.market_id`. The gate emits both transport forms and tests their
+  account, market and order-side mapping. Do not copy CLI market labels into MCP arguments.
 - **There is no client order id.** `text` is documented as "order notes … stored only, not used in
   logic" — the same conclusion the probe's Q2c was written to test on the CLI. The idempotency design
   (`--text` as a correlation token, never as a dedupe key) survives, but it must not be upgraded to "this
@@ -68,10 +65,9 @@ than in a prompt's prose:
 - **`order_type: 3` (market) exists on the paper surface.** `params.execution.order_type: limit` and
   assertion 5 of `verify_compliance.sh` are what keep it from being used; neither is redundant.
 
-Option symbols are the Moomoo dotted form: `US.AAPL261120C275000` — `US.` + underlying + `YYMMDD` +
-`C`/`P` + strike in thousandths. The symbol builders in `prompts/` must emit that shape, not an OCC-style
-`AAPL261120C00275000`. Unverified against a live chain until the probe or one `quote_option_chain` call
-says otherwise.
+Use the option symbol returned by the broker's chain verbatim; never build one from an expiry or strike.
+CLI order and position rows may omit the `US.` prefix when referring to the same contract. Normalize only
+that observed prefix for reconciliation, not the contract's expiry, right or strike.
 
 ## 3. The out-of-scope families — the rule, not a suggestion
 
@@ -99,6 +95,19 @@ Challenge rules G00/G24 and `AGENTS.md` §1 say paper trading only. The connecto
 or any `scripts/*.mjs` may name a `trading_order_`, `crypto_` or live `account_` tool. That check is
 deliberately a check on the *artifacts the agents read*, because the connector being present in a session
 is not something this repo controls — only what our prompts point at is.
+
+## Index membership and paper market (verified 18 Nov 2026)
+
+`quote_stock_basicinfo` confirms `US..SPX` (S&P 500 Index) and `US..NDX` (Nasdaq 100 Index).
+`quote_valuation_index_component_stock_list` reads constituent securities, with `symbol`, `limit`
+(maximum 50), and `next_key`; follow `pagination.has_more` and validate unique count against `total`.
+Observed totals: 503 and 101 securities respectively. Index membership is reference coverage, not
+proof that every name passes the strategy's liquidity or entry conditions.
+
+`sim_trade_account_list` confirms competition account 5829941 has `market_id=100`. The schema
+identifies this as the US margin-paper market for common stocks, ETFs and options. This is not an
+options-only market; the repository's strategy gate remains options-only. Stock lifecycle tests must
+use a separate bounded test policy and the same account, never another paper account.
 
 ## 4. Cross-check against `docs/cli_surface.md`
 

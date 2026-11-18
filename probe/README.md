@@ -4,9 +4,9 @@
 schedules are built on top of it: **can the competition paper account actually buy and sell single-leg US
 options through this CLI, and what does the data look like when it does?**
 
-The published material supports that assumption without proving it — `moomoo-sim-trading` is documented
-against paper *stock* accounts, and `sim order --market US_OPTION` is accepted by the flag parser without
-anyone claiming the sim backend routes it. An assumption of that size, wrong, costs the whole window.
+Two option limit orders were accepted and cancelled on 18 November 2026; neither produced a verified
+fill. The competition account supports common shares and options, but accepted orders are not a filled
+round trip. Matching-rule evidence and payload fields are recorded in `docs/cli_surface.md`.
 
 ## Run it
 
@@ -23,7 +23,11 @@ this does not enable unattended strategy trading or change Desktop tool permissi
 
 `--execute` needs **both** the flag and the environment variable, and then still asks for a typed
 confirmation code unless `--yes` is passed (the unattended path, for an agent-driven run). It submits at
-most one contract at a time, priced at or below mid, under a premium ceiling.
+most one contract at a time at a fresh quoted ask, subject to spread, slippage and non-increasable
+premium limits. The broker's last trade must be inside the spread and strictly below that buy limit.
+A close uses a fresh bid, never a percentage subtracted from the entry. Every mutation also checks the
+remote lease identified by `DRMB_RUN_ID`, `DRMB_LEASE_TOKEN` and `DRMB_RUNTIME_STATE`; acquire and
+release that lease using the local run contract in `docs/runbook.md`. No lease means no submission.
 
 Exit codes: `0` the run completed; read the individual verdicts, `1` a safety abort or incomplete round
 trip — an order may already have been submitted, `2` Q7a reports a rejected submission — inspect the broker
@@ -31,6 +35,24 @@ response before inferring a capability limit, `3` an environment problem (CLI mi
 
 A rejection is diagnostic evidence, not proof that options are unsupported. An uncertain submission or
 incomplete close requires account reconciliation before repeating the probe; it is never retried here.
+
+## Separate stock lifecycle replay
+
+`node probe/stock_lifecycle.mjs --replay <observations.json>` validates a supplied stock plan, context
+and event sequence without making any broker call or producing executable order arguments. It uses
+shares, stock fees, structural stop/target prices, fee-inclusive reward:risk, actual-fill recalculation,
+monitor-gap detection and time/session exits. Unknown fills, unmatched holdings and partial exits do
+not produce a flat verdict. `probe/selftest.sh` exercises these paths with synthetic observations.
+This is offline lifecycle validation, **not** evidence of a stock order, broker fill or timely real exit.
+The production options gate remains options-only; a broker stock execution lane is still required.
+
+## Research coverage
+
+`node probe/research_coverage.mjs /absolute/path/to/moomoo` is a read-only local collector. It verifies
+all broker index-membership pages, fetches snapshots and resumes completed daily histories within the
+per-run budget. Its same-session cache and coverage summary live under ignored `probe/out/research/`.
+A cached quote is not a fresh entry quote; a developing watchlist is not an approved shortlist. Scheduled
+agents remain MCP-only and must report their own coverage rather than inherit a claim of completion.
 
 ## What each stage asserts
 

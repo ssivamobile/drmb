@@ -1,21 +1,19 @@
 # Universe definition. The DEFAULT path is broker-derived: scripts/refresh_universe.sh walks the US
 # industry plates (moomoo plate --view list/stocks, both READ) and applies the eligibility floors from
 # params.yaml, which satisfies the challenge's >= USD 1 price and >= USD 500M market cap floors by
-# construction. Exact index membership is an OPTIONAL upgrade supplied by an operator (see sets below) —
-# the CLI exposes no index-constituent endpoint, so a file claiming to be the S&P 500 is only as good as
-# whoever put it there, and it is dated for that reason.
+# construction. Exact index membership can be fetched with valuation --view index-stocks.
+# The read-only local coverage probe verifies every page and total before using that reference set.
+# The production builder still performs a plate walk; membership-file integration is not yet implemented.
 meta:
   version: 1.1.1
-  revision: "universe@0000003"
+  revision: "universe@0000004"
   refreshed_at: null            # set by scripts/refresh_universe.sh
   derived_by: "scripts/refresh_universe.sh --refresh"   # plate --view list + --view stocks + snapshot, all READ
   membership_files_are: "operator-supplied, optional, dated when dropped in"
 
 sets:
-  # Operator-supplied only. refresh_universe.sh does NOT write these files and never will: it has no
-  # index-constituent endpoint to read from, and a script that invented one would produce a file whose
-  # provenance is a guess. If a row below points at a path that does not exist, the set is simply absent
-  # and the plate walk is the universe.
+  # Intended membership-file inputs, not currently consumed by the production plate builder.
+  # The local coverage probe independently verifies authoritative membership.
   sp500:
     source: external_membership_file
     path: config/members/sp500.txt        # one ticker per line, placed by an operator, dated by git
@@ -24,7 +22,7 @@ sets:
   nasdaq100:
     source: external_membership_file
     path: config/members/ndx100.txt
-    expected_count: 100
+    expected_count: 101
     if_absent: use_plate_walk
 
 etfs:

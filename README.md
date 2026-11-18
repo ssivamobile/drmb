@@ -1,14 +1,16 @@
 # DRMB — Defined-Risk Momentum Breakout
 
 An agentic options-trading system for the Moomoo × Qoder paper-trading challenge (17–28 Nov 2026).
-Single-leg long calls and puts, ~30 DTE, sized so that a full loss costs 1% of equity, with the risk
+Single-leg long calls and puts, ~30 DTE, sized to the configured stop-risk budget (not a guaranteed
+maximum loss of 1% of equity), with the risk
 controls expressed as code that refuses to produce an order rather than as instructions asking an agent
 to be careful.
 
-**Status of this working copy:** the repo is built and verified offline. The `moomoo` CLI is **not
-installed here**, so no broker call has ever been made and no order has ever been submitted. Everything
-below marked *verified* was verified against fixtures and a stub CLI, not against Moomoo. Read
-[docs/runbook.md](docs/runbook.md) before assuming any of it is live.
+**Status (2026-11-18):** local broker reads and two accepted, subsequently cancelled option orders
+are evidenced on competition SIMULATE account 5829941. No filled round trip is yet verified. Local
+MCP automations exist, but completed-monitor cadence exceeds the freshness ceiling. The cloud lane
+is blocked by missing repository mounts; no cloud schedule is deployed. Offline regression results
+are not broker lifecycle evidence. See [docs/runbook.md](docs/runbook.md).
 
 ---
 
@@ -33,7 +35,7 @@ The choice is deliberate in its constraints: single-leg only, so no spreads and 
 | `config/params.yaml` | Every number the system uses. **Thresholds live here and nowhere else.** |
 | `config/challenge_rules.yaml` | The rule set (G00–G25) with the guard that enforces each one. |
 | `config/macro_calendar.yaml` | Event blackouts. Provisional rows say so and name how to settle them. |
-| `config/universe.yaml` | Index-membership strategy and rank-based fallback. |
+| `config/universe.yaml` | Reference index definitions and broker plate-derived eligibility/sector mapping. |
 | `config/schedule.json` | Qoder Forward Mode templates, identities, crons, skill pins. |
 | `prompts/` | The five agent prompts. They cite `params.yaml`; they do not restate it. |
 | `schema/` | JSON Schemas for every artifact passed between agents, plus examples. |
@@ -45,18 +47,19 @@ The choice is deliberate in its constraints: single-leg only, so no spreads and 
 | `scripts/validate_config.sh` | Parses everything, resolves `$ref`s, checks thresholds agree, finds dangling cites. |
 | `scripts/apply_schedules.sh`, `pin_skills.sh`, `refresh_universe.sh` | Operator actions: schedules, versions, universe. |
 | `tools/bs.mjs` | Black–Scholes IV/greeks fallback for when the broker returns none. |
-| `probe/` | The Day-1 sim-option probe against the broker CLI, its stub CLI, and its offline selftest. |
+| `probe/` | Bounded option capability probe, resumable read-only index research, separate offline stock lifecycle replay, and regression tests. |
 | `docs/cli_surface.md` | Which `moomoo …` commands are verified, which are guessed, which were refuted. `scripts/check_cli_citations.sh` enforces it. |
 | `docs/mcp_surface.md` | The moomoo **MCP connector**: its tool inventory, the `sim_trade_*`-only scope, and where it disagrees with the CLI (`market` is an int, `order_type` is 1/3). |
-| `state/`, `reports/` | Runtime artifacts. Ignored by git except the seed `state/budget.json`. |
+| `state/`, `reports/` | Ignored runtime paths, including symlinks into the authoritative state clone. |
+| `config/bootstrap_budget.json` | Immutable, entries-blocked bootstrap; never overwrites existing shared state. |
 
 ## The load-bearing controls
 
 Four things, and the rest is bookkeeping:
 
-1. **A live order is unreachable.** The probe's allowlist is a set of read-only verbs; `order`, `crypto`
-   and `grid` are not in it, and `verify_compliance.sh` asserts the absence structurally rather than
-   grepping for the word. G00 also requires `account_kind == "SIMULATE"` from the broker, not from us.
+1. **Implemented order paths are paper-only.** The probe permits explicitly guarded simulated orders
+   and read-only verbs; live `order`, `crypto` and `grid` are excluded. This is a code-path guarantee,
+   not proof that Desktop permissions hide every live tool. G00 pins the competition SIMULATE account.
    The moomoo MCP connector is a second route to the same capability and is installed user-wide, so the
    assertion is made about the artifacts the agents read: only `sim_trade_*` and the read-only `quote_*`
    family may appear in a prompt or config (`docs/mcp_surface.md`).
@@ -73,16 +76,17 @@ Four things, and the rest is bookkeeping:
 
 ## Where the design is honest about being weak
 
-- Skill grants are per-skill, not per-verb. The auditor must read live positions and therefore holds the
-  skill that also contains order submission. `docs/runbook.md` step 1a is the Day-1 console check that
-  settles whether the flag is enforced; until then `open_risk.status` says so in the config.
+- Cloud templates declare per-tool MCP grants with order verbs denied to the auditor, but cloud runtime
+  verification is blocked on mounts. Local roles run in one conversation and are not process-isolated;
+  prose role separation is not a platform permission guarantee.
 - `Sharpe` over an 8-session window is not statistically meaningful. The report says that in the same
   section as the number, and leads with max drawdown and expectancy in R instead.
-- Three of the probe's seven questions (Q1, Q5, Q7) cannot be answered by any CLI call; they need the
-  Moomoo UI or the support channel. The probe reports them as `NEEDS_UI` rather than guessing.
-- `state/budget.json` ships with `kill_switch: true` and `regime: "AMBER"`. That is not a bug and not a
-  placeholder to be cleared for convenience: the first run has to demonstrate it can turn those off by
-  reading real broker state.
+- The probe has verified session, quote, depth and sizing reads plus order acceptance/cancellation.
+  Filled option and stock broker lifecycles, measured fees and timely post-fill monitoring remain open;
+  synthetic stock replay tests do not settle them.
+- `config/bootstrap_budget.json` blocks entries and carries no observed funds. The first run must
+  reconcile broker state; only a human may release `kill_switch` in the live state clone. Reading
+  funds never authorizes an agent to release it, and changing the bootstrap cannot release it.
 - The composite score orders a queue; it is not an entry signal. A high score with a failing structural
   condition is a rejection, and the rejection is logged with a reason code — silence is not a valid
   response to a blocked trade.
@@ -90,11 +94,16 @@ Four things, and the rest is bookkeeping:
 ## Running it
 
 ```bash
-bash scripts/validate_config.sh && bash scripts/verify_compliance.sh
-bash probe/selftest.sh                    # offline, no broker
+bash scripts/validate_config.sh
+bash scripts/verify_compliance.sh
+bash scripts/selftest_gate.sh
+bash scripts/selftest_universe.sh
+bash scripts/check_cli_citations.sh
+bash scripts/selftest_cloud_state.sh
+bash probe/selftest.sh
 ```
 
-All four must exit 0. Then install the CLI, run the probe, and work through `docs/runbook.md` in order —
+All seven must exit 0. Then run the bounded local probe and work through `docs/runbook.md` in order —
 the steps are dependencies, not suggestions.
 
 ## Credentials

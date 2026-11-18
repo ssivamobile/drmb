@@ -86,6 +86,27 @@ Observed on order `3115831` in account `5829941`, `--market US_OPTION`, `--forma
   `cum_qty: "0"` and an empty `sim position`, and `5` on the same order after `sim order cancel`. Do not treat
   the enum as known — reconcile against `sim position` and `cum_qty`, not against a status code.
 
+## Verified index membership and paper matching (18 Nov 2026)
+
+`moomoo valuation US..SPX --view index-stocks --limit 50 --sort-type 1 --format json`
+returns `data.stock_list` and `pagination.{total,has_more,next_key}`. Continue with `--next-key`;
+verify unique symbols equal the reported total. The broker currently returns 503 S&P 500 securities
+and 101 Nasdaq-100 securities (`US..NDX`). The previous claim that no constituent endpoint exists was
+wrong. MCP `quote_stock_basicinfo` confirms these index symbols; the equivalent read endpoint is
+`quote_valuation_index_component_stock_list`.
+
+The applicable market is the US margin-paper account (`market_id=100`), including stocks and options.
+Official [margin-paper rules](https://www.moomoo.com/us/support/topic3_966), rule 17, require the last
+trade to be within the bid/ask and a buy limit above the last (sell below it) for queue eligibility.
+A queued order is not a guaranteed fill. The separate stock-paper article describes different matching;
+do not mix the two account models.
+
+The recorded XLU test had bid 1.20, ask 1.34 and last/limit 1.27. Its unchanged midpoint was not above
+the last. The quote timestamp was older than the configured freshness ceiling and spread exceeded
+the strategy limit; this does not establish the broker's sole reason for nonfill. The probe now uses
+fresh quoted ask/bid values without inventing a tick increment, enforces entry spread/slippage and the
+non-increasable capability premium ceiling, and does not price an exit as entry minus a percentage.
+
 ## Verified flat roots (not claimed by any aggregate)
 
 `market-state` (positional **symbols in `MARKET.CODE` form** — `moomoo market-state US.SPY`. A bare market

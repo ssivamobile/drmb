@@ -18,8 +18,9 @@ state/reports/
 state/PAUSE
 state/regime.json
 state/heartbeat.json
-# ...but the schema-valid seed the first run reads MUST be tracked, or nothing can boot.
-!state/budget.json
+# Runtime directories and symlinks are both ignored; the immutable seed lives in config/.
+/state
+/reports
 
 # Probe output is per-run scratch containing live quotes and account ids.
 probe/out/

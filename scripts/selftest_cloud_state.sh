@@ -28,6 +28,25 @@ if run "$T/src1" "$T/st1" pull >"$T/log" 2>&1 && [ -L "$T/src1/state" ] && [ -f 
   ok "first pull seeds budget.json, links state/ and writes merge=union"
 else no "first pull did not seed/link (log: $(tr '\n' ' ' < "$T/log"))"; fi
 
+mkdir -p "$T/bootstrap-src/config"
+q init "$T/bootstrap-src"
+printf '{"account_id":"5829941","kill_switch":true}\n' > "$T/bootstrap-src/config/bootstrap_budget.json"
+printf '/state\n/reports\n' > "$T/bootstrap-src/.gitignore"
+id "$T/bootstrap-src" add config/bootstrap_budget.json .gitignore
+id "$T/bootstrap-src" commit -m seed
+q init --bare "$T/bootstrap-remote.git"
+q clone "$T/bootstrap-remote.git" "$T/bootstrap-state"
+if run "$T/bootstrap-src" "$T/bootstrap-state" pull >"$T/bootstrap.log" 2>&1 \
+   && [ -f "$T/bootstrap-state/state/budget.json" ] \
+   && [ -z "$(git -C "$T/bootstrap-src" status --porcelain)" ]; then
+  ok "immutable bootstrap seeds an empty clone without dirtying the source"
+else no "immutable bootstrap missing or source dirtied"; fi
+printf '{"kill_switch":false,"operator":"preserve"}\n' > "$T/bootstrap-state/state/budget.json"
+if run "$T/bootstrap-src" "$T/bootstrap-state" pull >/dev/null 2>&1 \
+   && grep -q '"operator":"preserve"' "$T/bootstrap-state/state/budget.json"; then
+  ok "a bootstrap never overwrites the live operator control"
+else no "bootstrap replaced live state"; fi
+
 if run "$T/src1" "$T/st1" pull >/dev/null 2>&1 && [ "$(grep -c union "$T/st1/.gitattributes")" = 1 ]; then
   ok "a second pull is idempotent"
 else no "a second pull changed .gitattributes or failed"; fi
@@ -71,14 +90,16 @@ else ok "cloud_state.sh never force-pushes"; fi
 if node --input-type=module - "$ROOT" "$T" <<'NODE'
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 const [root, temp] = process.argv.slice(2);
+const leaseEnv = {};
 const git = (...args) => execFileSync('git', args, { stdio: 'pipe' }).toString().trim();
 const remote = `${temp}/lease-remote.git`;
 git('init', '--bare', remote);
 for (const name of ['lease-a', 'lease-b', 'lease-c']) git('clone', remote, `${temp}/${name}`);
 const command = (repo, op, ...args) => new Promise(resolve => {
   const child = spawn('bash', [`${root}/scripts/cloud_state.sh`, op, ...args], {
-    env: { ...process.env, DRMB_SRC: root, DRMB_STATE: `${temp}/${repo}` },
+    env: { ...process.env, ...leaseEnv, DRMB_SRC: root, DRMB_STATE: `${temp}/${repo}` },
   });
   let stdout = '', stderr = '';
   child.stdout.on('data', data => stdout += data);
@@ -96,6 +117,24 @@ const repo = idx === 0 ? 'lease-a' : 'lease-b';
 const token = JSON.parse(contenders[idx].stdout).token;
 assert.match(token, /^[a-f0-9]{40,64}$/);
 assert.equal((await command(repo, 'lease-check', holder, token)).code, 0, 'holder must verify the remote lease');
+const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+const wrapperDir = `${temp}/lease-git-wrapper`;
+mkdirSync(wrapperDir);
+writeFileSync(`${wrapperDir}/git`, `#!/usr/bin/env node
+const { spawnSync, execFileSync } = require('node:child_process');
+const fs = require('node:fs'), path = require('node:path');
+const real = ${JSON.stringify(realGit)}, args = process.argv.slice(2);
+const result = spawnSync(real, args, { stdio: 'inherit' });
+if (result.status === 0 && args.includes('fetch')) {
+  const dir = execFileSync(real, ['-C', args[1], 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(dir, 'FETCH_HEAD'), 'unrelated-fetch\\n');
+}
+process.exit(result.status ?? 1);
+`, { mode: 0o755 });
+leaseEnv.PATH = `${wrapperDir}:${process.env.PATH}`;
+const concurrentFetch = await command(repo, 'lease-check', holder, token);
+assert.equal(concurrentFetch.code, 0, `lease reads must ignore another fetch overwriting FETCH_HEAD: ${concurrentFetch.stderr}`);
+delete leaseEnv.PATH;
 const other = await command('lease-c', 'lease-acquire', 'run-C');
 assert.notEqual(other.code, 0, 'an occupied lease cannot be stolen or expired');
 assert.match(other.stderr, /EXECUTION_BUSY/);

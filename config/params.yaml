@@ -13,7 +13,7 @@ meta:
   # 0000002: no trading value changed. Added execution.mcp, the code table for the MCP order transport the
   # cloud executor uses (docs/mcp_surface.md §5). The gate emits those arguments; prompts never restate them.
   # Operational cadence now couples to the heartbeat ceiling; no trading threshold changed.
-  revision: "params@0000003"
+  revision: "params@0000004"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -163,13 +163,20 @@ funnel:                               # rate-limit driven; never exceed these lo
   tier2_anomalies_max: 30
   tier3_news_max: 15
   tier4_chains_max: 10
-  request_min_interval_ms: 1000
+  request_min_interval_ms: 2500
   retries: { max: 3, backoff: exponential, jitter: true }
 
 sleeves:
   base:  { enabled: true, budget_share: 0.80, dte_rule: target_30 }
   15dte: { enabled: true, budget_share: 0.20, risk_per_trade: 0.003, dte_max: 18,
            purpose: "one-variable experiment: does the 21-DTE floor improve or degrade expectancy?" }
+
+capability_probe:
+  max_option_premium_usd: 2.00
+  max_option_contracts: 1
+  stock_lifecycle:
+    min_net_reward_risk: 2.0
+    max_hold_seconds: 300
 
 data_quality:
   max_quote_age_seconds: 60

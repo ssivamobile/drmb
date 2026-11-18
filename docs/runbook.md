@@ -332,8 +332,8 @@ How those runs are built, and what that means for a judge reading a transcript:
   duplicated spec is two places to be wrong.
 - **Local plumbing replaces the mount.** `DRMB_SRC` is the repo checkout, `DRMB_STATE` is the local
   `drmb-state` clone, and the lease is taken through `scripts/cloud_state.sh` exactly as the cloud would.
-  Holder and token live in `.run/lease.env`, which is gitignored — a lease token in a commit is a second
-  holder that never existed.
+  Holder and token live in each run's `.run/<run_id>/lease.json`, never a shared env file. A shared file
+  lets overlapping runs overwrite each other's identity; all lease tokens remain gitignored.
 - **After the first `pull`, `state/` and `reports/` are symlinks into the clone — that is the design.** Do
   not "restore" them to real directories; `pull` re-links them, and an operator session that did this on
   2026-11-18 briefly made the tree look corrupted while the real problem was somewhere else. `pull` seeds a
@@ -341,9 +341,10 @@ How those runs are built, and what that means for a judge reading a transcript:
   live record for every lane: re-mark and release it there, then push the clone.
 - **The monitor cadence is a recorded deviation, not a relaxation.** `monitor_cycle` specifies a sub-minute
   interval; this scheduler's floor is one minute, so the local monitor runs every minute during the session
-  window. `config/params.yaml#execution.heartbeat_max_age_seconds` was **not** changed, so an entry still has
-  to take its own completed tick immediately before the gate. Say this plainly in any write-up: the local lane
-  observes positions less often than the spec, and a fast move can therefore be seen one tick later.
+  window. `config/params.yaml#execution.heartbeat_max_age_seconds` was **not** changed. Completed runs on
+  18 November took 81–125 seconds; the one-minute trigger does not establish one-minute protection.
+  A pre-entry reconciliation is not evidence of continued independent monitoring after the fill.
+  Timely monitoring and exits remain an unmet lifecycle acceptance requirement; do not relax the gate.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of
@@ -358,6 +359,32 @@ How those runs are built, and what that means for a judge reading a transcript:
 An automation that has never completed a run is not a control (step 5). Provisioning the twelve is evidence
 that they fire; it is not evidence that they work. Read their conversations in the Automations view before
 believing any of them, and treat a `research_run_partial` report as exactly that — partial coverage.
+
+### Local run contract
+
+Before any shared-state write, acquire a unique run lease with `scripts/cloud_state.sh lease-acquire`
+using `DRMB_SRC` = this checkout and `DRMB_STATE` = the sibling `drmb-state` clone. Save its returned
+holder/token only in `.run/<run_id>/lease.json`; export `DRMB_RUN_ID`, `DRMB_LEASE_TOKEN` and
+`DRMB_RUNTIME_STATE` for the gate. Check ownership before writing, push state before releasing only
+this run's lease, and stop on `EXECUTION_BUSY`. Never read another run's token or expire its lease.
+Research and reporting also need the lease for writes; perform long read-only research before acquiring
+it, then re-read current shared state under the lease before publishing. Never overwrite operator notes
+or `kill_switch`. Routine broker observations belong in the decision log, not budget notes.
+
+Every local automation uses MCP, never the CLI or raw MCP HTTP. Use only its declared quote/paper-read
+role and the pinned competition account. A permission denial stops the operation, with no alternate
+transport. Research never submits. An auditor's decision is not an order. The execution role alone may
+submit the unchanged `mcp.arguments` from `node scripts/preflight_order.mjs`, after the clean-tree,
+lease, holding, approval and applicable entry checks. Uncertain submissions must be reconciled, not
+repeated. A liveness-only job must not overwrite the completed-monitor heartbeat. A pre-entry tick
+cannot prove ongoing monitoring; keep that acceptance gap explicit.
+
+Research uses verified index membership as its reference set, separate from the plate-derived
+eligibility/sector artifact. Reuse same-session completed daily bars from the local read-only probe
+cache when its symbol, date and source match; do not treat cached intraday quotes as fresh. Resume the
+unexamined queue and record developing setups with a recheck condition, never as approved entries.
+A local cache is not a cloud dependency; absent cache data must be obtained through the allowed MCP
+reads within the configured per-run budget. Missing evidence remains a named gap.
 
 ## Flattening, on purpose
 

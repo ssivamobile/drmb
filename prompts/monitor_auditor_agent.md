@@ -79,6 +79,8 @@ everything, including your own opinion.
    account. Recompute P&L, P&L in R, DTE, heat.
    On any mismatch with `state/positions.jsonl`: **the broker is right**, rewrite our file, log
    `STATE_MISMATCH` as a violation against ourselves.
+   Preserve `state/budget.json` operator fields and existing notes; never append routine tick notes.
+   Record repeated broker observations in `decisions.jsonl`, not in the budget's notes array.
 2. Evaluate exits in order X0 → X1 → X10 → X2 → X9 → X5 → X7 → X8 → X3/X4 → X6.
    - **X0 hard stop** at `stop_premium` — fixed at entry, **never widened**. This is the deck's "max
      loss tells you how much."

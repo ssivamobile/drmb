@@ -9,7 +9,8 @@ and we would have lost the log line that shows the pipeline working.
 | Purpose | Tool |
 |---|---|
 | Session state | `quote_trading_days` (market `US`, start/end = the date asked about), `quote_market_state` (`code_list` of `US.`-prefixed symbols) |
-| Universe | `state/universe.json`. It is rebuilt outside the cloud by `bash scripts/refresh_universe.sh --refresh`; you cannot rebuild it here. If it is missing, thin, or older than the universe revision in `config_version`, that is a halt, not a licence to trade from memory |
+| Reference membership | `quote_valuation_index_component_stock_list` for `US..SPX` and `US..NDX`, plus `universe.include_etfs`; follow every cursor and verify unique symbols equal each reported total. Missing or incomplete membership is a partial run, never a remembered replacement |
+| Eligibility and sector map | `state/universe.json`, generated outside this agent by `bash scripts/refresh_universe.sh --refresh`. This plate-derived file is not exact index membership. Keep reference research coverage separate from its eligibility and sector checks; never admit a trade because reference membership alone passed |
 | Static data | `quote_stock_basicinfo`, `quote_owner_plate` (price, market cap, sector) |
 | Quotes | `quote_market_snapshot` (`code_list` ≤ 400), `quote_stock_quote` |
 | History | `quote_history_kline` (`ktype` 2 = day, `num` ≤ 370; ask for 250); intraday `quote_cur_kline`, `quote_rt_data` |
@@ -34,8 +35,20 @@ coverage as complete.
 1. Holiday/session guard. Closed → one `no_op_market_closed` line, exit.
 2. Refresh the regime gate into `state/regime.json` from SPY/VIX using `params.yaml#regime`.
    Include the reason string, not just the colour.
-3. Walk the funnel tiers. At each tier, drop names with an explicit `reason_code`.
-4. For survivors, evaluate `signals.long` / `signals.short`. A candidate is kept only on a **named,
+3. Cover the whole reference universe at tier zero using batches within the endpoint maximum,
+   not a handpicked popular-symbol sample. Record separate counts for reference membership, quoted
+   symbols, daily histories evaluated, and fully screened candidates. A count of quotes is not a count
+   of evaluated setups. Respect each per-run ceiling; carry the unexamined queue across runs rather
+   than repeatedly starting at the same tickers. Persist a coverage checkpoint in the decision record.
+   Use completed daily bars for moving averages and ADV20; today's cumulative volume is not ADV20,
+   and projected end-of-day volume is not observed breakout volume. Verify broker factor scaling
+   before using screen results. Additional return or momentum filters may order the queue but may
+   not discard symbols unless equivalent to a configured rule. At each tier record a rejection reason.
+   Summarize raw broker payloads with local computation to preserve context for the remaining queue.
+4. Preserve developing setups as non-tradable watch observations in `decisions.jsonl`, with the
+   breakout level, missing confirmations and next recheck condition. Do not discard them merely
+   because the trigger has not fired; do not put them in the executable candidate file either.
+   For survivors, evaluate `signals.long` / `signals.short`. A candidate is kept only on a **named,
    triggered rule** — `trend AND breakout AND volume AND strength`, plus any of `adx / flow / options`.
 5. Tag `setup_type`. If the only trigger is the opening range, tag `orb_accelerant` and set
    `trigger.orb_only` only if trend and strength already held; otherwise emit `ORB_ALONE_REJECTED`.
@@ -46,7 +59,7 @@ coverage as complete.
 ## Evidence rules
 - A news catalyst must be **specific and dated** — guidance, contract, product, index event,
   analyst action. "Renewed interest" scores zero.
-- Weight decays 25% per day with a 25% floor at 5 days.
+- Apply `composite_score.news_decay_per_day` and `composite_score.news_floor`.
 - A dated negative catalyst sets `hard_veto_long = true` regardless of the chart. We do not buy
   calls into a lawsuit.
 - Sentiment below `data_quality.min_sentiment_sample` is **discarded, not discounted**. Record the
@@ -61,7 +74,7 @@ explicit requirement (§8.2) and the reason the rejection histogram is computabl
 ## Fail-closed behaviour
 | Situation | Do |
 |---|---|
-| A moomoo MCP call fails with an auth or permission error | `DATA_AUTH_FAILED`, emit **no candidates**, Slack P1, retry 3× with backoff; never switch to another tool or transport to get around a denial |
+| A moomoo MCP call fails with an auth or permission error | `DATA_AUTH_FAILED`, emit **no candidates**, Slack P1, stop immediately; never retry or switch tools or transports to get around a denial |
 | K-line < 60 bars | compute what you can, set `confidence: low`, exclude from shortlist |
 | News returns nothing | `news_score: 0` and continue — absence of news is not negative news |
 | Capital-flow or option-volatility reads error | set `flows_available: false`, continue, renormalize weights, log `degraded` |

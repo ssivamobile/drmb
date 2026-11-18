@@ -43,9 +43,147 @@ const policy = JSON.parse(readFileSync(new URL("../config/schedule.json", pathTo
 const account = { id: policy.account_id, equity: 100000, cash: 100000, positions: [] };
 const contract = { code: "US.SPY261218C605000", type: "call", strike: 605, expiry: "2026-12-18", dte: 30 };
 const reply = (json, ok = true) => ({ ok, json, code: ok ? 0 : 1, stdout: JSON.stringify(json), stderr: "" });
-const probe = () => new Probe(parseArgs(["--account", account.id, "--execute", "--yes", "--max-premium", "20"]));
+const probe = () => {
+  const p = new Probe(parseArgs(["--account", account.id, "--execute", "--yes"]));
+  p.executionQuote = async () => ({ bid: 1.49, ask: 1.51, last: 1.5, quoteAt: Date.now(), bookAt: Date.now() });
+  return p;
+};
 const tests = [];
+const moduleUnderTest = await import(pathToFileURL(process.argv[2]));
 const test = (name, run) => tests.push({ name, run });
+
+test("execution uses fresh executable-side prices and rejects unsafe entries", () => {
+  const now = Date.now();
+  const quote = { bid: 1.49, ask: 1.51, last: 1.50, quoteAt: now, bookAt: now };
+  const price = moduleUnderTest.executionLimit;
+  assert.equal(typeof price, "function", "executionLimit must exist");
+  assert.equal(price(quote, parseArgs([]), "buy", now), 1.51);
+  assert.equal(price(quote, parseArgs([]), "sell", now), 1.49);
+  for (const [patch, reason] of [
+    [{ bookAt: now - 61000 }, /STALE_BOOK/],
+    [{ quoteAt: now - 61000 }, /STALE_QUOTE/],
+    [{ bookAt: now + 1000 }, /STALE_BOOK/],
+    [{ ask: 1.80 }, /SPREAD/],
+    [{ bid: 2.09, ask: 2.11, last: 2.10 }, /PREMIUM/],
+    [{ last: 1.51 }, /QUEUE_PRICE/],
+    [{ bid: 1.52 }, /BOOK/],
+    [{ last: null }, /LAST/],
+  ]) assert.throws(() => price({ ...quote, ...patch }, parseArgs([]), "buy", now), reason);
+  assert.throws(() => price(quote, { ...parseArgs([]), maxPremium: 20 }, "buy", now), /PREMIUM/);
+  assert.equal(price({ ...quote, bid: 0.8, quoteAt: 0 }, parseArgs([]), "sell", now), 0.8,
+    "entry spread, premium and last-trade freshness gates cannot block risk reduction");
+});
+
+test("execution quote parses the exact symbol and exchange timestamp", async () => {
+  const p = new Probe(parseArgs([]));
+  const now = Date.now();
+  p.call = async (label, args) => reply(args[0] === 'snapshot'
+    ? { snapshot_list: [{code:contract.code,last_price:1.5,update_time:now,delta:.64,volume:1000,option_open_interest:3000}] }
+    : [{code:contract.code,books:[{exchange_data_time_ms:now,bid_list:[{price:1.49,volume:40}],ask_list:[{price:1.51,volume:49}]}]}]);
+  const q = await p.executionQuote(contract);
+  assert.equal(q.bookAt,now); assert.equal(q.bid,1.49); assert.equal(q.ask,1.51);
+  p.call = async () => reply({snapshot_list:[]});
+  await assert.rejects(()=>p.executionQuote(contract),/EXECUTION_QUOTE_SHAPE/);
+});
+
+test('execution quote rejects zero-volume and malformed depth levels', async () => {
+  for (const side of [[{price:1.49,volume:0}], [{price:1.49}], 'unknown']) {
+    const p = new Probe(parseArgs([])), now = Date.now();
+    p.call = async (label,args) => reply(args[0]==='snapshot'
+      ? {snapshot_list:[{code:contract.code,last_price:1.5,update_time:now}]}
+      : [{code:contract.code,books:[{exchange_data_time_ms:now,bid_list:side,ask_list:[{price:1.51,volume:2}]}]}]);
+    await assert.rejects(()=>p.executionQuote(contract),/INVALID_BOOK/);
+  }
+});
+
+test("research computes completed-bar ADV20 and resumes without repeating symbols", async () => {
+  const { historyFeatures, selectHistoryQueue } = await import(new URL('./research_coverage.mjs', pathToFileURL(process.argv[2])));
+  const rows = Array.from({length:60}, (_,i) => ({date:20260901+i,close_price:100+i,high_price:101+i,low_price:99+i,volume:3000000}));
+  const expected = historyFeatures(rows,'2026-11-18');
+  assert.equal(expected.adv20,3000000); assert.equal(expected.trend_long,true);
+  assert.deepEqual(historyFeatures([...rows,{date:20261118,close_price:1,high_price:1,low_price:1,volume:0}],'2026-11-18'),expected);
+  assert.throws(()=>historyFeatures([...rows,rows[0]],'2026-11-18'),/DUPLICATE_HISTORY_DATE/);
+  assert.throws(()=>historyFeatures(rows.slice(0,20),'2026-11-18'),/INVALID_HISTORY/);
+  assert.deepEqual(selectHistoryQueue(['US.C','US.A','US.B'],{'US.A':{}},2),['US.B','US.C']);
+});
+
+const { stockRisk, evaluateStockEntry, observeStockLifecycle } = await import(new URL('./stock_lifecycle.mjs', pathToFileURL(process.argv[2])));
+const stockAt = Date.parse('2026-11-18T15:00:00Z');
+const stockPlan = { account_id: account.id, symbol: 'US.TEST', instrument_type: 'STOCK', shares: 20,
+  stop: 95, target: 116, reference_mid: 99.995, market_cap: 50000000000, adv20: 5000000,
+  evaluated_at: new Date(stockAt).toISOString(), setup_confirmed: true, auditor_approved: true,
+  earnings_clear: true, corporate_actions_clear: true, macro_clear: true, session_exit_deadline: '2026-11-18T20:55:00Z' };
+const stockContext = { account_id: account.id, account_kind: 'SIMULATE', market: policy.market_id,
+  kill_switch: false, pause: false, trading_day: true, regular_session: true, positions_open: 0, working_orders: 0,
+  equity: 100000, cash: 100000, regime: 'GREEN',
+  heartbeat: { source: 'monitor_tick', health: 'ok', account_id: account.id, positions_checked: 0, ts: new Date(stockAt).toISOString() },
+  quote: { symbol: 'US.TEST', bid: 99.99, ask: 100, last: 99.995, book_at: stockAt, quote_at: stockAt } };
+const stockEvent = (type, patch = {}) => ({ type, at: stockAt, account_id: account.id, symbol: 'US.TEST', ...patch });
+const stockEntered = () => {
+  let s = evaluateStockEntry(stockPlan, stockContext, stockAt);
+  s = observeStockLifecycle(s, stockEvent('entry_submitted', {order_id:'STOCK-O'}));
+  return observeStockLifecycle(s, stockEvent('entry_observed', {order_id:'STOCK-O',filled:20,terminal:true,held:20,sellable:20,price:99.98}));
+};
+
+test('stock risk uses shares and stock fees, never an option multiplier', () => {
+  const r = stockRisk({shares:20,entry:100,stop:95,target:116});
+  assert.equal(r.notional,2000); assert.equal(r.gross_risk,100);
+  assert.ok(Math.abs(r.fees_modelled - 1.98332) < 1e-9);
+  assert.ok(Math.abs(r.net_reward_risk - (320-1.98332)/(100+1.98332)) < 1e-9);
+  assert.throws(()=>stockRisk({shares:0,entry:100,stop:95,target:116}),/INVALID_SHARES/);
+});
+
+test('stock entry refuses unsafe scope, stale monitoring, weak setup and poor net reward', () => {
+  for (const [plan,context,reason] of [
+    [{account_id:'OTHER'}, {}, /NOT_SIMULATE_ACCOUNT/],
+    [{instrument_type:'OPTION'}, {}, /NOT_STOCK/],
+    [{auditor_approved:false}, {}, /SETUP_OR_AUDIT_MISSING/],
+    [{setup_confirmed:false}, {}, /SETUP_OR_AUDIT_MISSING/],
+    [{target:105}, {}, /NET_REWARD_RISK/],
+    [{shares:1}, {}, /FEE_DRAG/],
+    [{}, {kill_switch:true}, /KILL_SWITCH_ACTIVE/],
+    [{}, {heartbeat:null}, /MONITOR_NOT_READY/],
+    [{}, {working_orders:1}, /BOOK_NOT_FLAT/],
+    [{}, {quote:{...stockContext.quote,book_at:stockAt-61000}}, /STALE_BOOK/],
+    [{}, {quote:{...stockContext.quote,last:100}}, /NO_QUEUE_PRICE/],
+  ]) assert.throws(()=>evaluateStockEntry({...stockPlan,...plan},{...stockContext,...context},stockAt),reason);
+});
+
+test('stock replay covers fill, risk recalculation, target, close and fee reconciliation', () => {
+  let s = stockEntered();
+  assert.equal(s.risk.entry,99.98); assert.equal(s.risk.stop,95);
+  assert.ok(Math.abs(s.risk.notional-1999.6)<1e-9); assert.equal(s.executable,false);
+  s = observeStockLifecycle(s,stockEvent('mark',{at:stockAt+30000,book_at:stockAt+30000,bid:116,ask:116.01}));
+  assert.equal(s.exit_reason,'STOCK_TARGET');
+  s = observeStockLifecycle(s,stockEvent('exit_submitted',{at:stockAt+30001,order_id:'STOCK-C',shares:20,held:20,sellable:20}));
+  assert.throws(()=>observeStockLifecycle(s,stockEvent('exit_submitted',{at:stockAt+30002,order_id:'OTHER',shares:20,held:20,sellable:20})),/DUPLICATE_EXIT/);
+  s = observeStockLifecycle(s,stockEvent('exit_observed',{at:stockAt+30002,order_id:'STOCK-C',filled:20,held:0,working_orders:0,price:116,round_trip_fees:1.99}));
+  assert.equal(s.phase,'flat'); assert.equal(s.evidence_type,'offline_replay');
+  assert.ok(s.realized_R_modelled>3); assert.ok(Math.abs(s.realized_net_observed-318.41)<1e-8);
+});
+
+test('stock stop, time exit and monitor gap are separate explicit decisions', () => {
+  for (const [elapsed,bid,reason] of [[30000,94,'STOCK_STOP'],[300000,100,'TIME_OR_SESSION_EXIT'],[61000,100,'MONITOR_GAP']]) {
+    const s = observeStockLifecycle(stockEntered(),stockEvent('mark',{at:stockAt+elapsed,book_at:stockAt+elapsed,bid,ask:bid+0.01}));
+    assert.equal(s.phase,'exit_required'); assert.equal(s.exit_reason,reason);
+  }
+});
+
+test('stock unfilled and partial exits are never labelled a completed lifecycle', () => {
+  let s = evaluateStockEntry(stockPlan,stockContext,stockAt);
+  s = observeStockLifecycle(s,stockEvent('entry_submitted',{order_id:'O'}));
+  assert.throws(()=>observeStockLifecycle(s,stockEvent('mark',{bid:94,ask:95,book_at:stockAt})),/NO_CONFIRMED_HOLDING/);
+  s = observeStockLifecycle(s,stockEvent('entry_observed',{order_id:'O',filled:0,terminal:true,held:0,sellable:0}));
+  assert.equal(s.phase,'cancelled_unfilled');
+  s = observeStockLifecycle(stockEntered(),stockEvent('mark',{at:stockAt+1,book_at:stockAt+1,bid:94,ask:94.01}));
+  s = observeStockLifecycle(s,stockEvent('exit_submitted',{at:stockAt+2,order_id:'C',shares:20,held:20,sellable:20}));
+  s = observeStockLifecycle(s,stockEvent('exit_observed',{at:stockAt+3,order_id:'C',filled:10,held:10,working_orders:1,price:94}));
+  assert.equal(s.phase,'exit_pending'); assert.equal(s.next_action,'reconcile_exit');
+});
+
+test("zero and negative quantities cannot masquerade as fully filled", () => {
+  for (const qty of [0, -1]) assert.equal(isTerminalOrderRow({ qty, cum_qty: qty, status: 2 }), false);
+});
 
 test("real cash fields and account title are parsed", async () => {
   const p = probe();
@@ -167,9 +305,49 @@ test("cum_qty with a numeric status is a real fill, not an unrecognized one", as
       ? { data: { positions: [{ symbol: contract.code, qty: "1", can_sell_qty: "1" }] } } : {});
     return reply({ orders: [] });
   };
-  const result = await p.stageRoundTrip(account, contract, 1.45, "TEST");
+  const result = await p.stageRoundTrip(account, contract, 1.51, "TEST");
   assert.equal(result.ok, true, "a payload that spells the fill as cum_qty must complete the round trip");
   assert.equal(calls.filter(a => a[2] === "sell").length, 1);
+});
+
+test("a fill racing cancellation is closed using the verified bare-symbol holding", async () => {
+  const p = probe(), calls = [];
+  let polls = 0, closing = false;
+  p.pollFill = async () => ++polls === 1 ? { status: '2', filled: 0 } : { status: '2', filled: 1 };
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === 'buy') return reply({ order_id: 'O1' });
+    if (args[2] === 'cancel') return reply({ order_id: 'O1' });
+    if (args[2] === 'sell') { closing = true; return reply({ order_id: 'C1' }); }
+    if (args[2] === 'max-qty') return reply({ max_sell_qty_round_lot: '1' });
+    if (args[1] === 'position') return reply(closing ? {} : { positions: [{ symbol: contract.code.slice(3), qty: '1' }] });
+    return reply({ orders: [] });
+  };
+  assert.equal((await p.stageRoundTrip(account, contract, 1.51, 'RACE')).ok, true);
+  assert.equal(calls.filter(a => a[2] === 'buy').length, 1);
+  assert.equal(calls.filter(a => a[2] === 'cancel').length, 1);
+  assert.equal(calls.filter(a => a[2] === 'sell').length, 1);
+  const max = calls.find(a => a[2] === 'max-qty');
+  assert.equal(max[max.indexOf('--account') + 1], account.id);
+  assert.equal(max[max.indexOf('--market') + 1], 'US_OPTION');
+  assert.ok(calls.findIndex(a => a[2] === 'cancel') < calls.findIndex(a => a[2] === 'sell'));
+});
+
+test("missing or zero sellable quantity cannot authorize a close", async () => {
+  for (const max of [{}, { max_sell_qty_round_lot: '0' }]) {
+    const p = probe(), calls = [];
+    p.pollFill = async () => ({status:'2',filled:1});
+    p.call = async (label,args) => {
+      calls.push(args);
+      if (args[2] === 'buy') return reply({order_id:'O1'});
+      if (args[2] === 'max-qty') return reply(max);
+      if (args[1] === 'position') return reply({positions:[{symbol:contract.code.slice(3),qty:'1'}]});
+      return reply({});
+    };
+    assert.equal((await p.stageRoundTrip(account,contract,1.51,'SELLABLE')).ok,false);
+    assert.equal(p.findings.find(f=>f.id==='Q7c').verdict,'FAIL');
+    assert.equal(calls.filter(a=>a[2]==='sell').length,0);
+  }
 });
 
 test("an unreadable fill state cancels the working order instead of stranding it", async () => {
@@ -482,12 +660,29 @@ grep -q 'Q3e.*FAIL' /tmp/st_c3.log || fail "C3: the selector, not a later gate, 
 if submitted; then fail "C3 CRITICAL: an order was submitted although the premium ceiling blocked it"; fi
 printf 'ok C3: premium ceiling enforced, nothing reached the submit (exit %s)\n' "$C3"
 
-# C4: the positive control. A probe that refuses everything would pass C1-C3 and be useless, so the
-# fully-authorized path MUST reach the submit. This is the only place an "order" is faked anywhere.
 sentinel
 set +e
-env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" DRMB_PROBE_AUTHORIZE=PAPER_OK \
-  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes --max-premium 20 \
+env -u DRMB_RUN_ID -u DRMB_LEASE_TOKEN -u DRMB_RUNTIME_STATE PATH="$WITH_FIXTURE" \
+  FIXTURE_SENTINEL="$SENTINEL" FIXTURE_CHEAP_QUOTE=1 DRMB_PROBE_AUTHORIZE=PAPER_OK \
+  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes --out "$OUT" >/tmp/st_lease.log 2>&1
+LEASE_CODE=$?
+set -e
+grep -q 'EXECUTION_LEASE' /tmp/st_lease.log || fail "lease absence was not the refusal reason"
+if submitted; then fail "a mutation escaped without a verified lease"; fi
+[ "$LEASE_CODE" -ne 0 ] || fail "missing lease returned success"
+printf 'ok: absent execution lease blocks submission\n'
+
+LEASE_TMP=$(mktemp -d /tmp/drmb-probe-lease.XXXXXX)
+trap 'rm -rf "$LEASE_TMP"' EXIT
+git init --bare -q "$LEASE_TMP/remote.git"
+git clone -q "$LEASE_TMP/remote.git" "$LEASE_TMP/state" 2>/dev/null
+DRMB_SRC="$ROOT" DRMB_STATE="$LEASE_TMP/state" bash "$ROOT/scripts/cloud_state.sh" lease-acquire probe-selftest > "$LEASE_TMP/lease.json"
+LEASE_TOKEN=$(node -e 'console.log(require(process.argv[1]).token)' "$LEASE_TMP/lease.json")
+sentinel
+set +e
+env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" FIXTURE_CHEAP_QUOTE=1 DRMB_PROBE_AUTHORIZE=PAPER_OK \
+  DRMB_RUN_ID=probe-selftest DRMB_LEASE_TOKEN="$LEASE_TOKEN" DRMB_RUNTIME_STATE="$LEASE_TMP/state" \
+  node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes \
   --out "$OUT" >/tmp/st_c4.log 2>&1
 C4=$?
 set -e

@@ -25,6 +25,10 @@ pull() {
   if command -v moomoo >/dev/null 2>&1; then die "a moomoo CLI is on PATH; the cloud transport is MCP only"; fi
   if remote_has_branch; then g pull --rebase --quiet origin "$(branch)"; fi
   mkdir -p "$ST/state" "$ST/reports"
+  if [ ! -e "$ST/state/budget.json" ] && [ -f "$SRC/config/bootstrap_budget.json" ]; then
+    node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(b.kill_switch!==true) process.exit(1)' "$SRC/config/bootstrap_budget.json" || die "bootstrap must block entries"
+    cp "$SRC/config/bootstrap_budget.json" "$ST/state/budget.json"
+  fi
   grep -qxF "$ATTR" "$ST/.gitattributes" 2>/dev/null || printf '%s\n' "$ATTR" >> "$ST/.gitattributes"
   for d in state reports; do
     if [ -L "$SRC/$d" ]; then
@@ -87,9 +91,12 @@ function readLease() {
     if (e.status === 2) return null;
     fail('EXECUTION_LEASE: remote unavailable');
   }
+  // Every fetch in this clone writes one shared FETCH_HEAD, so a concurrent run's fetch can land between
+  // ours and the read. Fetch into a ref owned by this process and read that oid instead.
+  const scratch = `refs/drmb-lease-read/${process.pid}-${randomUUID()}`;
   try {
-    git(['fetch', '--quiet', '--no-tags', 'origin', ref]);
-    const oid = git(['rev-parse', 'FETCH_HEAD']);
+    git(['fetch', '--quiet', '--no-tags', 'origin', `${ref}:${scratch}`]);
+    const oid = git(['rev-parse', scratch]);
     const data = JSON.parse(git(['show', `${oid}:lease.json`]));
     const keys = ['version', 'holder', 'account_id', 'changed_at', 'nonce'];
     if (Object.keys(data).length !== keys.length || keys.some(k => !(k in data)) || data.version !== 1
@@ -100,6 +107,7 @@ function readLease() {
     }
     return { oid, data };
   } catch { fail('EXECUTION_LEASE: remote lease unreadable'); }
+  finally { try { git(['update-ref', '-d', scratch]); } catch { /* a leftover scratch ref is inert */ } }
 }
 const current = readLease();
 if (operation === 'lease-acquire') {

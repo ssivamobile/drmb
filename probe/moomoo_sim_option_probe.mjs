@@ -22,7 +22,7 @@
  * SAFETY
  *   - Read stages run by default. Mutating stages need --execute AND DRMB_PROBE_AUTHORIZE=PAPER_OK
  *     AND a typed confirmation code, and are additionally capped at 1 contract under a premium
- *     ceiling, priced at or below mid.
+ *     ceiling, priced at a fresh ask within the configured spread and slippage bounds.
  *   - It is structurally incapable of touching a live account: `moomoo()` refuses any argv whose
  *     first token is not in the allowlist, and `order` / `crypto` / `auth logout` / anything
  *     resembling a reset or refill are not in it.
@@ -41,7 +41,7 @@
  *   3  environment problem (CLI missing, auth failed, market closed)
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,7 @@ import { dirname, join, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
+const PARAMS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
 const PAPER_ACCOUNT = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
 if (PAPER_ACCOUNT?.account_kind !== 'SIMULATE' || typeof PAPER_ACCOUNT.account_id !== 'string' || !/^\d+$/.test(PAPER_ACCOUNT.account_id)) throw new Error('paper account policy is missing or invalid');
 
@@ -60,8 +61,8 @@ const DEFAULTS = {
   dteMax: 45,
   deltaMin: 0.55,
   deltaMax: 0.75,
-  maxPremium: 2.00,     // probe notional ceiling per contract; 1 contract => <= $200 at risk
-  probeQty: 1,          // never more than 1. This measures capability, not conviction.
+  maxPremium: PARAMS.capability_probe.max_option_premium_usd,
+  probeQty: PARAMS.capability_probe.max_option_contracts,
   account: PAPER_ACCOUNT.account_id,
   accountMustMatch: null, // regex the account label must satisfy, e.g. 'competition|paper|sim'
   outDir: null,
@@ -289,11 +290,31 @@ function daysUntil(dateStr) {
   return Math.round((d.getTime() - Date.now()) / 86_400_000);
 }
 
-function roundTick(p, tick = 0.01) { return Math.round(p / tick) * tick; }
 
 function probeLimit(bid, ask) {
   if (bid == null || ask == null || bid <= 0 || ask < bid) return null;
-  return Number(roundTick(Math.min((bid + ask) / 2, ask)).toFixed(2));
+  return ask;
+}
+
+export function executionLimit(fields, cfg, side, now = Date.now()) {
+  if (!['buy', 'sell'].includes(side)) throw new SafetyAbort('INVALID_SIDE');
+  const bid = num(fields?.bid), ask = num(fields?.ask);
+  if (!(bid > 0 && ask >= bid)) throw new SafetyAbort('INVALID_BOOK');
+  const ageLimit = PARAMS.data_quality.max_quote_age_seconds * 1000;
+  const fresh = ts => Number.isFinite(ts) && ts <= now && now - ts <= ageLimit;
+  if (!fresh(fields.bookAt)) throw new SafetyAbort('STALE_BOOK');
+  // Exits do not inherit entry liquidity, premium or last-trade gates.
+  if (side === 'sell') return bid;
+  if (!fresh(fields.quoteAt)) throw new SafetyAbort('STALE_QUOTE');
+  const cap = PARAMS.capability_probe.max_option_premium_usd;
+  if (!(cfg.maxPremium > 0 && cfg.maxPremium <= cap && ask <= cfg.maxPremium)) throw new SafetyAbort('PREMIUM_CEILING');
+  const mid = (bid + ask) / 2;
+  if ((ask - bid) / mid > PARAMS.contract.liquidity.max_spread_pct_of_mid) throw new SafetyAbort('SPREAD_LIMIT');
+  if (ask > mid * (1 + PARAMS.execution.max_slippage_pct_of_recorded_mid)) throw new SafetyAbort('SLIPPAGE_LIMIT');
+  const last = num(fields.last);
+  if (!(last > 0)) throw new SafetyAbort('INVALID_LAST');
+  if (last < bid || last > ask || ask <= last) throw new SafetyAbort('NO_QUEUE_PRICE');
+  return ask;
 }
 
 // Terminal means "cannot still fill". Only two things are evidenced, both from order 3115831 on
@@ -305,7 +326,7 @@ export function isTerminalOrderRow(row) {
   if (status === '5') return true;
   const cum = num(pick(row, ['cum_qty', 'filled_quantity', 'filled_qty', 'traded_qty']).value);
   const qty = num(pick(row, ['qty', 'quantity']).value);
-  return cum != null && qty != null && cum === qty;
+  return cum != null && qty != null && qty > 0 && cum === qty;
 }
 
 const SNAPSHOT_CANDIDATES_MAX = 20;
@@ -377,6 +398,15 @@ export class Probe {
   }
 
   async call(label, args, opts = {}) {
+    if (opts.mutating) {
+      const { DRMB_RUN_ID: holder, DRMB_LEASE_TOKEN: token, DRMB_RUNTIME_STATE: state } = process.env;
+      if (!holder || !token || !state?.startsWith('/')) throw new SafetyAbort('EXECUTION_LEASE: probe requires its own active lease');
+      try {
+        execFileSync('bash', [join(ROOT, 'scripts/cloud_state.sh'), 'lease-check', holder, token], {
+          env: { ...process.env, DRMB_SRC: ROOT, DRMB_STATE: state }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000,
+        });
+      } catch { throw new SafetyAbort('EXECUTION_LEASE: ownership unverified; no mutation submitted'); }
+    }
     const r = await moomoo(args, opts);
     this.calls.push({ label, argv: r.argv, code: r.code, ms: r.ms, killed: r.killed,
       spawnError: r.spawnError, stdoutHead: (r.stdout || '').slice(0, 4000), stderrHead: (r.stderr || '').slice(0, 2000) });
@@ -676,6 +706,25 @@ export class Probe {
     return { listOk: true };
   }
 
+  async executionQuote(contract) {
+    const snapshot = await this.call('execution snapshot', ['snapshot', contract.code]);
+    const depth = await this.call('execution book', ['order-book', contract.code]);
+    if (!snapshot.ok || !depth.ok) throw new SafetyAbort('EXECUTION_QUOTE_UNREADABLE');
+    const row = snapshot.json?.snapshot_list?.find(r => r.code === contract.code);
+    const books = Array.isArray(depth.json) ? depth.json.find(r => r.code === contract.code)?.books : null;
+    if (!row || !Array.isArray(books) || books.length !== 1) throw new SafetyAbort('EXECUTION_QUOTE_SHAPE');
+    const book = books[0];
+    if (![book.bid_list, book.ask_list].every(side => Array.isArray(side) && side.length > 0
+      && side.every(level => num(level?.price) > 0 && num(level?.volume) > 0))) throw new SafetyAbort('INVALID_BOOK');
+    const bids = book.bid_list.map(r => num(r.price));
+    const asks = book.ask_list.map(r => num(r.price));
+    const fields = { bid: Math.max(...bids), ask: Math.min(...asks), last: num(row.last_price),
+      quoteAt: num(row.update_time), bookAt: num(book.exchange_data_time_ms),
+      delta: num(row.delta), oi: num(row.option_open_interest), vol: num(row.volume) };
+    this.artifacts.execution_quote = { captured_at: new Date().toISOString(), fields };
+    return fields;
+  }
+
   async pollFill(account, orderId, quantity) {
     const deadline = Date.now() + 90_000;
     let status = '', filled = 0;
@@ -688,7 +737,7 @@ export class Probe {
         status = String(pick(order, ['order_status', 'status', 'state']).value ?? '');
         filled = num(pick(order, ['filled_quantity', 'filled_qty', 'traded_qty', 'cum_qty', 'cum_quantity', 'deal_num']).value);
         if (filled == null || filled < 0 || filled > quantity) throw new SafetyAbort(`order ${orderId} filled quantity is unrecognized`);
-        if (filled === quantity || /cancel|reject|fail|fill|completed/i.test(status)) break;
+        if (filled === quantity || status === '5' || /cancel|reject|fail|fill|completed/i.test(status)) break;
       }
       await sleep(3000);
     }
@@ -698,6 +747,10 @@ export class Probe {
   /* ---------------- Stage 7: full round trip + fee reconciliation ---------------- */
   async stageRoundTrip(account, contract, limitPrice, correlationText) {
     log('\n[7] BUY-TO-OPEN → FILL → SELL-TO-CLOSE → FLAT');
+    const current = await this.executionQuote(contract);
+    const refreshedLimit = executionLimit(current, this.cfg, 'buy');
+    if (refreshedLimit > limitPrice) throw new SafetyAbort('ENTRY_PRICE_MOVED; re-evaluate instead of chasing');
+    limitPrice = refreshedLimit;
     const open = await this.call('buy to open', ['sim', 'order', 'buy', contract.code, String(this.cfg.probeQty),
       '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', String(limitPrice),
       '--session', 'RTH', '--text', `${correlationText}-O`], { mutating: true, dump: '07_open' });
@@ -717,30 +770,37 @@ export class Probe {
       // still the right call, but risk reduction comes first: cancel what we submitted, then rethrow.
       const cancel = await this.call('cancel after unreadable fill', ['sim', 'order', 'cancel', orderId,
         '--account', account.id, '--market', 'US_OPTION'], { mutating: true, dump: '07_cancel_abort' });
-      this.note('Q7cleanup', 'Working order cancelled after an unreadable fill state', cancel.ok ? 'INFO' : 'UNKNOWN',
+      this.note('Q7cleanup', 'Cancellation requested after an unreadable fill state', cancel.ok ? 'INFO' : 'UNKNOWN',
         { order_id: orderId, reason: err.message },
         'verify the cancellation and the positions by hand; no sell was submitted');
       throw err;
+    }
+    if (entry.filled !== this.cfg.probeQty && entry.status !== '5') {
+      const cancel = await this.call('cancel unfilled entry', ['sim', 'order', 'cancel', orderId,
+        '--account', account.id, '--market', 'US_OPTION'], { mutating: true, dump: '07_cancel_entry' });
+      entry = await this.pollFill(account, orderId, this.cfg.probeQty);
+      this.note('Q7cleanup', 'Entry reconciled after cancellation request', entry.status === '5' || entry.filled === this.cfg.probeQty ? 'INFO' : 'UNKNOWN',
+        { cancel_requested: cancel.ok, entry }, 'a fill racing cancellation must still be closed');
     }
     this.note('Q7b', 'Entry filled quantity is confirmed', entry.filled === this.cfg.probeQty ? 'PASS' : 'FAIL', entry);
     const pos = await this.call('positions after fill', ['sim', 'position', '--account', account.id, '--market', 'US_OPTION'], { dump: '07_position' });
     if (!pos.ok) throw new SafetyAbort('positions after entry are unreadable; no sell submitted');
     const held = brokerRows(pos.json, 'position');
-    const matching = held.filter((r) => String(pick(r, ['symbol', 'code']).value ?? '') === contract.code);
+    const matching = held.filter((r) => String(pick(r, ['symbol', 'code']).value ?? '').replace(/^US\./, '') === contract.code.replace(/^US\./, ''));
     const quantity = matching.length === 1 ? num(pick(matching[0], ['qty', 'quantity', 'position_qty']).value) : null;
-    const sellable = matching.length === 1 ? num(pick(matching[0], ['can_sell_qty', 'available_qty']).value) : null;
+    let sellable = matching.length === 1 ? num(pick(matching[0], ['can_sell_qty', 'available_qty']).value) : null;
+    if (quantity === this.cfg.probeQty && sellable == null) {
+      const max = await this.call('sellable holding', ['sim', 'order', 'max-qty', contract.code,
+        '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', String(limitPrice)]);
+      if (!max.ok) throw new SafetyAbort('sellable holding is unreadable');
+      sellable = num(pick(max.json, ['max_sell_qty_round_lot']).value);
+    }
     const confirmed = entry.filled === this.cfg.probeQty && quantity === this.cfg.probeQty && sellable >= this.cfg.probeQty;
     this.note('Q7c', 'Long and sellable quantity confirmed in the book', confirmed ? 'PASS' : 'FAIL', { quantity, sellable, matching });
-    if (!confirmed) {
-      if (!/cancel|reject|fail|fill|completed/i.test(entry.status)) {
-        const cancel = await this.call('cancel unfilled entry', ['sim', 'order', 'cancel', orderId, '--account', account.id, '--market', 'US_OPTION'], { mutating: true, dump: '07_cancel_entry' });
-        this.note('Q7cleanup', 'Unfilled entry cancellation requested', cancel.ok ? 'INFO' : 'UNKNOWN', { order_id: orderId },
-          'verify cancellation and positions manually; no sell was submitted');
-      }
-      return { ok: false, orderId };
-    }
+    if (!confirmed) return { ok: false, orderId };
+    const closePrice = executionLimit(await this.executionQuote(contract), this.cfg, 'sell');
     const close = await this.call('sell to close', ['sim', 'order', 'sell', contract.code, String(quantity),
-      '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', roundTick(limitPrice * 0.97).toFixed(2),
+      '--account', account.id, '--market', 'US_OPTION', '--type', 'limit', '--price', String(closePrice),
       '--session', 'RTH', '--text', `${correlationText}-C`], { mutating: true, dump: '07_close' });
     const closeId = String(pick(close.json ?? {}, ['order_id', 'orderId']).value ?? '');
     const closeAccepted = close.ok && closeId && closeId !== '0';
@@ -774,7 +834,7 @@ export class Probe {
   /* ---------------- authorization ---------------- */
   async authorize(account, contract, fields) {
     const fail = (why) => { this.note('QA', 'Mutating stages authorized?', 'FAIL', why, 'read-only findings are complete; nothing was submitted'); throw new SafetyAbort(why); };
-    const limitPrice = probeLimit(fields?.bid, fields?.ask);
+    let limitPrice = probeLimit(fields?.bid, fields?.ask);
     if (!this.cfg.execute) fail('--execute not passed');
     if (process.env.DRMB_PROBE_AUTHORIZE !== 'PAPER_OK') fail('env DRMB_PROBE_AUTHORIZE!=PAPER_OK (two-of-two: a flag and an env var must both agree)');
     if (!account || account.kind !== 'SIMULATE' || account.id !== PAPER_ACCOUNT.account_id || this.cfg.account !== PAPER_ACCOUNT.account_id) fail(`account restricted to verified paper account ${PAPER_ACCOUNT.account_id}`);
@@ -787,6 +847,8 @@ export class Probe {
     const rowsBefore = brokerRows(orders.json, 'order');
     const live = rowsBefore.filter((r) => !isTerminalOrderRow(r));
     if (live.length) fail(`probe requires no working paper order; ${live.length} of ${rowsBefore.length} row(s) are not terminal`);
+    fields = await this.executionQuote(contract);
+    limitPrice = executionLimit(fields, this.cfg, 'buy');
     if (limitPrice > this.cfg.maxPremium) fail(`probe premium ${limitPrice} exceeds --max-premium ${this.cfg.maxPremium}; notional would be ${limitPrice * 100}`);
     const delta = num(fields.delta);
     if (delta == null || delta < this.cfg.deltaMin || delta > this.cfg.deltaMax) fail('probe delta is outside the configured band');
@@ -801,7 +863,7 @@ export class Probe {
     log(`  --text key   ${correlation}`);
     log(`  notional     $${notional.toFixed(2)}   (this is also the maximum possible loss)`);
     log(`  modelled RT fees  $${feeModel(this.cfg.probeQty, limitPrice).round_trip.toFixed(2)}`);
-    log(`  cleanup      a SELL TO CLOSE limit order at -3% only after fill and sellable holdings are confirmed`);
+    log(`  cleanup      SELL TO CLOSE at a freshly observed bid, only after fill and sellable holdings are confirmed`);
     log('──────────────────────────────────────────────────────────────────────────────');
 
     if (!this.cfg.yes) {
