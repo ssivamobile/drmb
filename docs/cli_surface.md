@@ -69,6 +69,23 @@ Note `search` selects with `--type`, not `--view`. Anyone who has used three of 
 Defaults worth repeating, because both are silent: `--account` omitted ⇒ **the first simulated account**;
 `--market` omitted ⇒ **HK**.
 
+## Verified payload fields for the order poll (real run, 18 Nov 2026, CLI v0.5.0)
+
+Observed on order `3115831` in account `5829941`, `--market US_OPTION`, `--format json`:
+
+- `sim order list` returns a **top-level** `{ "orders": [ … ] }`. `sim order history` wraps the same rows in
+  `{ "data": { "orders": [ … ] }, "pagination": { "has_more": false, "next_key": "0" } }`. A parser that only
+  looks under `data` reads the live poll as empty.
+- Each row carries `order_id`, `qty`, **`cum_qty`**, `avg_fill_price`, `price`, `side`, `status`,
+  `order_type`, `order_trade_time_type`, `symbol` (the bare option code, `XLU261218C42500`, with no `US.`
+  prefix), `stock_name`, `text`, and `create_time`/`update_time` in **microseconds**.
+- There is no `filled_quantity`, `filled_qty`, `traded_qty` or `order_status` string on this payload. The
+  filled quantity is `cum_qty`. The probe aborted a healthy, unfilled order on 18 Nov because it looked only
+  for the first four names; `probe/selftest.sh` now has a case for the real shape.
+- `status` is an integer, and only two values are evidenced here: `2` on a submitted limit order with
+  `cum_qty: "0"` and an empty `sim position`, and `5` on the same order after `sim order cancel`. Do not treat
+  the enum as known — reconcile against `sim position` and `cum_qty`, not against a status code.
+
 ## Verified flat roots (not claimed by any aggregate)
 
 `market-state` (positional **symbols in `MARKET.CODE` form** — `moomoo market-state US.SPY`. A bare market

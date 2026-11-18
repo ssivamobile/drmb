@@ -153,6 +153,39 @@ test("zero filled quantity never leads to a sell", async () => {
   assert.equal(p.findings.find(f => f.id === "Q7c")?.verdict, "FAIL");
 });
 
+test("cum_qty with a numeric status is a real fill, not an unrecognized one", async () => {
+  const p = probe(), calls = [];
+  let positions = 0, closing = false;
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === "buy") return reply({ order_id: "3115831" });
+    if (args[2] === "sell") { closing = true; return reply({ order_id: "3115832" }); }
+    if (args[2] === "list") return reply({ orders: [{ order_id: closing ? "3115832" : "3115831",
+      status: 2, order_type: 1, side: closing ? 2 : 1, price: "1.45", qty: "1", cum_qty: "1",
+      avg_fill_price: "1.45", symbol: contract.code, text: "TEST" }] });
+    if (args[1] === "position") return reply(++positions === 1
+      ? { data: { positions: [{ symbol: contract.code, qty: "1", can_sell_qty: "1" }] } } : {});
+    return reply({ orders: [] });
+  };
+  const result = await p.stageRoundTrip(account, contract, 1.45, "TEST");
+  assert.equal(result.ok, true, "a payload that spells the fill as cum_qty must complete the round trip");
+  assert.equal(calls.filter(a => a[2] === "sell").length, 1);
+});
+
+test("an unreadable fill state cancels the working order instead of stranding it", async () => {
+  const p = probe(), calls = [];
+  p.call = async (label, args) => {
+    calls.push(args);
+    if (args[2] === "buy") return reply({ order_id: "O1" });
+    if (args[2] === "cancel") return reply({ order_id: "O1" });
+    if (args[2] === "list") return reply({ data: { orders: [{ order_id: "O1", order_status: "FILLED_ALL", filled_quantity: 99 }] } });
+    return reply({});
+  };
+  await assert.rejects(() => p.stageRoundTrip(account, contract, 12, "TEST"), /filled quantity is unrecognized/);
+  assert.equal(calls.filter(a => a[2] === "cancel").length, 1, "what we submitted must be cancelled, not left working");
+  assert.equal(calls.filter(a => a[2] === "sell").length, 0, "an unrecognized fill is still not a confirmed holding");
+});
+
 test("confirmed fill closes exactly the held contract and verifies flat", async () => {
   const p = probe(), calls = [];
   let positions = 0, closing = false;

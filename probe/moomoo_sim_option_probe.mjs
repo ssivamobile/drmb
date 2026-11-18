@@ -674,7 +674,7 @@ export class Probe {
       const order = rows.find((r) => String(pick(r, ['order_id', 'orderId']).value) === orderId);
       if (order) {
         status = String(pick(order, ['order_status', 'status', 'state']).value ?? '');
-        filled = num(pick(order, ['filled_quantity', 'filled_qty', 'traded_qty', 'deal_num']).value);
+        filled = num(pick(order, ['filled_quantity', 'filled_qty', 'traded_qty', 'cum_qty', 'cum_quantity', 'deal_num']).value);
         if (filled == null || filled < 0 || filled > quantity) throw new SafetyAbort(`order ${orderId} filled quantity is unrecognized`);
         if (filled === quantity || /cancel|reject|fail|fill|completed/i.test(status)) break;
       }
@@ -697,7 +697,19 @@ export class Probe {
       return { ok: false };
     }
     this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', 'PASS', { order_id: orderId, ms: open.ms });
-    const entry = await this.pollFill(account, orderId, this.cfg.probeQty);
+    let entry;
+    try {
+      entry = await this.pollFill(account, orderId, this.cfg.probeQty);
+    } catch (err) {
+      // An unreadable fill state used to abort with the order still working at the broker. Aborting is
+      // still the right call, but risk reduction comes first: cancel what we submitted, then rethrow.
+      const cancel = await this.call('cancel after unreadable fill', ['sim', 'order', 'cancel', orderId,
+        '--account', account.id, '--market', 'US_OPTION'], { mutating: true, dump: '07_cancel_abort' });
+      this.note('Q7cleanup', 'Working order cancelled after an unreadable fill state', cancel.ok ? 'INFO' : 'UNKNOWN',
+        { order_id: orderId, reason: err.message },
+        'verify the cancellation and the positions by hand; no sell was submitted');
+      throw err;
+    }
     this.note('Q7b', 'Entry filled quantity is confirmed', entry.filled === this.cfg.probeQty ? 'PASS' : 'FAIL', entry);
     const pos = await this.call('positions after fill', ['sim', 'position', '--account', account.id, '--market', 'US_OPTION'], { dump: '07_position' });
     if (!pos.ok) throw new SafetyAbort('positions after entry are unreadable; no sell submitted');
