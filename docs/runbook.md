@@ -391,6 +391,16 @@ unexamined queue and record developing setups with a recheck condition, never as
 A local cache is not a cloud dependency; absent cache data must be obtained through the allowed MCP
 reads within the configured per-run budget. Missing evidence remains a named gap.
 
+The monitor tick's scope is decided by `node scripts/monitor_tick_mode.mjs`, not by the run's judgement.
+`fast` is allowed only for a read-verified flat book — no positions, no working orders, no positions-file
+disagreement, no outstanding flatten instruction, no active ladder rung, no equity move beyond half of L1 —
+and it still performs the broker reads, heartbeat, one decision line, push and release. Anything else is
+`full`; unreadable positions, funds or ladder are `halt` (PAUSE + P1). Both the mode and the wall-clock
+duration go into the decision line so tick ages can be measured; if fast ticks still exceed
+`params.execution.heartbeat_max_age_seconds`, that is a reportable deviation, not a reason to raise it.
+`verify_compliance.sh` runs the module's self-test and checks the auditor prompt and the schedule payload
+both cite it.
+
 ## The stock capability path
 
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit

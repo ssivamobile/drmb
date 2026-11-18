@@ -136,6 +136,28 @@ everything, including your own opinion.
    or completed-monitor heartbeat older than `execution.heartbeat_max_age_seconds` disables entries
    immediately. Report actual order latency separately; a timer cannot establish monitoring health.
 
+### Flat-book fast path (tick scope is decided by code)
+
+A tick with nothing to protect still has to be short enough to keep the ceiling honest: on 2026-11-18
+every tick took ~135s, completed ticks landed 105–191s apart, and 125 entries were refused for it. So
+before the protective work, run
+
+`node scripts/monitor_tick_mode.mjs --positions <broker rows> --orders <broker order rows> --budget state/budget.json --cash <c> --equity <e> [--positions-file-rows N] [--flatten-outstanding]`
+
+and obey the answer it prints:
+
+- **`fast`** — returned only when the broker read succeeded, the book is flat, no order is working,
+  `state/positions.jsonl` agrees, no flatten instruction is outstanding, no drawdown rung is active, and
+  equity moved less than half of the L1 trigger. Then you may skip chain quotes, exit evaluation, heat
+  and the ladder, because there is no subject for any of them. You may **not** skip the broker reads, the
+  heartbeat, the decision line, the budget's broker-observed fields, the push, or the release.
+- **`full`** — work the whole ROLE B tick exactly as written above.
+- **`halt`** — a read or the configuration failed: write `state/PAUSE`, raise P1, per the fail-closed table.
+
+Record the returned mode and the tick's wall-clock duration in the decision line, so the next cadence
+claim is measured rather than asserted. `fast` is never permission to skip a check that has a subject,
+and a tick that cannot finish inside `execution.heartbeat_max_age_seconds` says so instead of claiming it.
+
 ### Completed-tick heartbeat
 After broker reconciliation, fresh marks, all exit checks and any flatten instruction have been written,
 write `state/heartbeat.json` conforming to `schema/heartbeat.schema.json`:

@@ -307,6 +307,32 @@ if node scripts/preflight_order.mjs --record schema/examples/shortlist.rejected.
 else ok "preflight refuses schema/examples/shortlist.rejected.json"; fi
 rm -f "$TMPB"
 
+echo "== the flat-book fast path cannot skip protection =="
+
+# 11. The tick-scope rule is code, not prose: a flat book is the only fast case.
+if node scripts/monitor_tick_mode.mjs --selftest >/dev/null 2>&1; then
+  ok "tick scope is decided by monitor_tick_mode.mjs and its self-test passes"
+else no "monitor_tick_mode.mjs self-test failed"; hint "fast is allowed only for a read-verified flat book with no working orders, no flatten instruction, no active rung and no equity move beyond half of L1"
+fi
+
+# 12. And the auditor prompt is where that rule reaches a run, so it must cite it.
+if grep -q 'monitor_tick_mode.mjs' prompts/monitor_auditor_agent.md; then
+  ok "auditor prompt runs monitor_tick_mode.mjs and obeys fast/full/halt"
+else no "auditor prompt never calls scripts/monitor_tick_mode.mjs"; hint "a tick-scope rule the tick does not read is not a control"
+fi
+
+# 13. The scheduled monitor body must carry the same instruction, because a Schedule's
+#     initial_event is what a cloud run actually reads.
+if node -e '
+  const s=require("./config/schedule.json");
+  const mon=(s.schedules||[]).find((x)=>x.key==="monitor_cycle");
+  const text=mon ? (mon.body?.initial_events||[]).map((e)=>e.content||"").join("\n") : "";
+  process.exit(text.includes("monitor_tick_mode.mjs") ? 0 : 1);
+'; then ok "monitor_cycle payload requires monitor_tick_mode.mjs"; else
+  no "config/schedule.json monitor body does not mention monitor_tick_mode.mjs"
+  hint "chat attachments are not copied into a Schedule; the payload text is all the run gets"
+fi
+
 echo
 printf 'verify_compliance: %s PASS / %s FAIL\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ] || echo "These are eligibility assertions. A FAIL here is not a warning to be talked past."

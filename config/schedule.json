@@ -83,7 +83,9 @@
       "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Bash",
         "Read",
@@ -139,7 +141,9 @@
       "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Bash",
         "Read",
@@ -188,7 +192,9 @@
       "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Bash",
         "Read",
@@ -225,7 +231,9 @@
       "transport": "mcp",
       "can_submit_orders": true,
       "order_scope": "open_and_close_sim_only",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Bash",
         "Read",
@@ -260,7 +268,9 @@
       "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Read",
         "Write",
@@ -319,7 +329,9 @@
       "transport": "mcp",
       "can_submit_orders": false,
       "order_scope": "none",
-      "skills": [],
+      "skills": [
+
+      ],
       "builtin_tools": [
         "Bash",
         "Read",
@@ -497,7 +509,7 @@
         "initial_events": [
           {
             "type": "user.message",
-            "content": "Routine monitor_cycle. Acquire the remote execution lease as prompts/orchestrator.md requires, then run scripts/cloud_state.sh pull and the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor); if it writes state/flatten_instruction.json, then the execution child (tmpl_execution) in the same run. Pass the child the task below verbatim. Before entry execution, and only after the audit approves, obtain a completed monitor tick taken immediately before submission (re-take it if it is older than config/params.yaml -> execution.heartbeat_max_age_seconds at that moment); pass execution the parent run id and lease token. Release the lease only after terminal order reconciliation and a successful state push. When the children finish, run scripts/cloud_state.sh push \"monitor_cycle\". TASK: Mark every open position from the broker, evaluate exits in params.yaml priority order (X0 first, X6 last), apply the drawdown ladder, and flag any challenge rule within 80% of its limit. Reconcile against the broker book: on any mismatch the broker is right and our books are rewritten with a violation logged."
+            "content": "Routine monitor_cycle. Acquire the remote execution lease as prompts/orchestrator.md requires, then run scripts/cloud_state.sh pull and the holiday guard, then delegate to: auditor child (tmpl_monitor_auditor); if it writes state/flatten_instruction.json, then the execution child (tmpl_execution) in the same run. Pass the child the task below verbatim. Before entry execution, and only after the audit approves, obtain a completed monitor tick taken immediately before submission (re-take it if it is older than config/params.yaml -> execution.heartbeat_max_age_seconds at that moment); pass execution the parent run id and lease token. Release the lease only after terminal order reconciliation and a successful state push. When the children finish, run scripts/cloud_state.sh push \"monitor_cycle\". TASK: Mark every open position from the broker, evaluate exits in params.yaml priority order (X0 first, X6 last), apply the drawdown ladder, and flag any challenge rule within 80% of its limit. Reconcile against the broker book: on any mismatch the broker is right and our books are rewritten with a violation logged. Choose the tick scope with node scripts/monitor_tick_mode.mjs and record the mode and the wall-clock duration in the decision line: fast is allowed only for a read-verified flat book with no working orders, no outstanding flatten instruction, no active ladder rung and no equity move beyond half of L1; anything else is a full tick, and an unreadable broker read halts it."
           }
         ],
         "trigger_policy": {
