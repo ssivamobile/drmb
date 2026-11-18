@@ -73,9 +73,14 @@ to trade if that tree is dirty.
 ```
 research -> screening -> AUDIT -> execution -> monitor -> reporting
 ```
-Before every execution child that might open a position, delegate a completed monitor tick to
-monitor_auditor, then read its schema-valid heartbeat. After each fill, run another monitor tick before
-any further entry. A stale tick is a rejection, never a reason to renew the heartbeat without monitoring.
+Before every execution child that might open a position, and only after the audit approves, delegate a
+completed monitor tick to monitor_auditor and then read its schema-valid heartbeat. Take that tick
+**immediately before** handing the executor its order: if the completed tick is older than
+`config/params.yaml -> execution.heartbeat_max_age_seconds` at submission, take a new one rather than
+submit. A tick obtained at the start of the run, before research and audit, is not evidence at the
+moment of submission — the gate will refuse it and that refusal is correct. After each fill, run another
+monitor tick before any further entry. A stale tick is a rejection, never a reason to renew the
+heartbeat without monitoring.
 
 For `monitor_cycle`, `pre_close_review` and `final_day_flatten`: delegate to monitor_auditor first; if it
 wrote `state/flatten_instruction.json` this run, delegate to execution in the **same** run with the task

@@ -19,7 +19,10 @@ meta:
   # 0000006: execution.heartbeat_max_age_seconds 180 -> 60. The 0000005 falsifier fired within the hour
   # (completed-tick ages 186s at 11:13:14 ET and 191s at 11:24:44 ET), so the recorded rule -- re-disable
   # entries and revert, do not raise it again -- is executed rather than argued with. No other threshold moves.
-  revision: "params@0000006"
+  # 0000007: no trading threshold changed. Added capability_probe.stock_lifecycle.{max_shares,max_notional_usd},
+  # the two caps the new stock capability probe reads. The stock lane is a mechanics test, not a strategy
+  # entry: it never reaches the options gate and never sets a stop or target of its own.
+  revision: "params@0000007"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -199,6 +202,8 @@ capability_probe:
   stock_lifecycle:
     min_net_reward_risk: 2.0
     max_hold_seconds: 300
+    max_shares: 2                     # capability probe ceiling; a strategy entry is sized by #sizing
+    max_notional_usd: 1000.00         # shares * ask may never exceed this in the probe
 
 data_quality:
   max_quote_age_seconds: 60

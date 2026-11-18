@@ -36,7 +36,8 @@ rm -rf "$OUT"
 printf '=== safety and broker-envelope regressions ===\n'
 node --input-type=module - "$PROBE" <<'JS' || exit 1
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 const { Probe, parseArgs, assertSafeArgv, chainCandidates, selectContract, isTerminalOrderRow } = await import(pathToFileURL(process.argv[2]));
 const policy = JSON.parse(readFileSync(new URL("../config/schedule.json", pathToFileURL(process.argv[2])), "utf8")).paper_account;
@@ -179,6 +180,49 @@ test('stock unfilled and partial exits are never labelled a completed lifecycle'
   s = observeStockLifecycle(s,stockEvent('exit_submitted',{at:stockAt+2,order_id:'C',shares:20,held:20,sellable:20}));
   s = observeStockLifecycle(s,stockEvent('exit_observed',{at:stockAt+3,order_id:'C',filled:10,held:10,working_orders:1,price:94}));
   assert.equal(s.phase,'exit_pending'); assert.equal(s.next_action,'reconcile_exit');
+});
+
+const stockProbe = await import(new URL('./moomoo_sim_stock_probe.mjs', pathToFileURL(process.argv[2])));
+const stockCaps = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
+  'puts JSON.generate(YAML.load_file(ARGV[0])["capability_probe"]["stock_lifecycle"])',
+  fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
+
+test('stock probe refuses a foreign account, market, market order and any reset wording', () => {
+  const shop = stockProbe;
+  assert.doesNotThrow(()=>shop.assertSafeArgv(['sim','position','--account',account.id,'--market','US'],{mutating:false}));
+  assert.doesNotThrow(()=>shop.assertSafeArgv(['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','limit','--price','650','--session','RTH','--text','DRMBSTOCK:1-O'],{mutating:true}));
+  for (const args of [
+    ['sim','position','--account','546005','--market','US'],
+    ['sim','position','--account',account.id,'--market','US_OPTION'],
+    ['sim','position','--account',account.id],
+    ['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','market','--price','650','--session','RTH','--text','x'],
+    ['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','limit','--price','650','--session','RTH'],
+    ['sim','reset'],
+    ['auth','logout'],
+    ['order','buy','US.SPY','1'],
+  ]) assert.throws(()=>shop.assertSafeArgv(args,{mutating:true}),/restricted|market|limit|text|G24|permitted/);
+  assert.throws(()=>shop.assertSafeArgv(['sim','order','buy','US.SPY','1','--account',account.id,'--market','US','--type','limit','--price','650','--text','x'],{mutating:false}),/mutating authorization/);
+});
+
+test('stock probe prices from the book and enforces both capability caps', () => {
+  const shop = stockProbe;
+  assert.equal(shop.stockLimit({bid:99.99,ask:100},'buy'),100);
+  assert.equal(shop.stockLimit({bid:99.99,ask:100},'sell'),99.99);
+  for (const bad of [{bid:100,ask:100},{bid:0,ask:1},{bid:1,ask:0.5},{bid:null,ask:1}]) assert.throws(()=>shop.stockLimit(bad,'buy'),/INVALID_BOOK/);
+  assert.deepEqual(shop.assertCapable(2,500),{shares:2,price:500,notional:1000});
+  assert.throws(()=>shop.assertCapable(stockCaps.max_shares+1,1),/CAP_SHARES/);
+  assert.throws(()=>shop.assertCapable(2,stockCaps.max_notional_usd),/CAP_NOTIONAL/);  assert.throws(()=>shop.assertCapable(0,100),/INVALID_SHARES/);
+});
+
+test('stock probe argument parser holds the pin and the hold ceiling', () => {
+  const shop = stockProbe;
+  const ok = shop.parseArgs(['--symbol','us.spy','--shares','2']);
+  assert.equal(ok.symbol,'US.SPY'); assert.equal(ok.shares,2); assert.equal(ok.account,account.id); assert.equal(ok.execute,false);
+  assert.throws(()=>shop.parseArgs(['--symbol','US.SPY','--account','546005']),/account restricted/);
+  assert.throws(()=>shop.parseArgs(['--symbol','SPY']),/--symbol must look like/);
+  assert.throws(()=>shop.parseArgs(['--symbol','US.SPY','--hold-seconds',String(stockCaps.max_hold_seconds+1)]),/hold-seconds/);
+  assert.throws(()=>shop.parseArgs(['--symbol','US.SPY','--execute','--keep']),/keep cannot accompany/);
+  assert.throws(()=>shop.parseArgs(['--symbol','US.SPY','--reset']),/unknown argument/);
 });
 
 test("zero and negative quantities cannot masquerade as fully filled", () => {
