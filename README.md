@@ -8,9 +8,10 @@ to be careful.
 
 **Status (2026-11-18):** local broker reads and two accepted, subsequently cancelled option orders
 are evidenced on competition SIMULATE account 5829941. No filled round trip is yet verified. Local
-MCP automations complete, but a monitor tick takes 117–146 seconds, so the freshness ceiling was raised
-to 180 seconds on the operator's approval with the experiment record beside the parameter; a tick above
-it disables entries. The cloud lane
+MCP automations complete, but consecutive completed monitor ticks land 113–191 seconds apart, so the
+60-second freshness ceiling refuses every entry. Raising it to 180 was tried under `params@0000005`
+and its pre-registered falsifier fired the same day (tick ages 186s and 191s); it is reverted in
+`params@0000006` and entries stay disabled until the cadence itself is fixed. The cloud lane
 is blocked by missing repository mounts; no cloud schedule is deployed. Offline regression results
 are not broker lifecycle evidence. See [docs/runbook.md](docs/runbook.md).
 

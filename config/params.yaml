@@ -16,7 +16,10 @@ meta:
   # 0000005: execution.heartbeat_max_age_seconds 60 -> 180, approved by the operator on 2026-11-18 after the
   # experiment record beside that parameter was reviewed. It is the first revision here that widens a live
   # risk limit, so it is written down as an experiment rather than a fix.
-  revision: "params@0000005"
+  # 0000006: execution.heartbeat_max_age_seconds 180 -> 60. The 0000005 falsifier fired within the hour
+  # (completed-tick ages 186s at 11:13:14 ET and 191s at 11:24:44 ET), so the recorded rule -- re-disable
+  # entries and revert, do not raise it again -- is executed rather than argued with. No other threshold moves.
+  revision: "params@0000006"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -144,18 +147,23 @@ execution:
   # Both of these lived only in prose — the audit timeout additionally in a schedule's initial_events, so
   # the same number had two homes and no owner. A threshold with two homes is a threshold that drifts.
   audit_timeout_seconds: 120          # no auditor answer within this => AUDIT_UNREACHABLE, take no entry
-  heartbeat_max_age_seconds: 180      # stale watchdog => unmonitored positions => no new entries
-  # Experiment params@0000005, operator-approved 2026-11-18. One variable, recorded because it widens a
-  # live risk limit and a later reader must be able to contradict it:
+  heartbeat_max_age_seconds: 60       # stale watchdog => unmonitored positions => no new entries
+  # params@0000005 raised this to 180 and its pre-registered falsifier fired the same day; kept rather than
+  # deleted so a later reader can see the number was tried, what it was expected to do, and why it is back:
   #   decision:  raise the completed-monitor ceiling from 60s to 180s
-  #   why:       five consecutive completed local monitor ticks took 146, 120, 124, 117 and 144 seconds
-  #              (state/decisions.jsonl, 18 Nov). At 60s every tick recorded WATCHDOG_SILENT, so the entry
-  #              gate could never observe a fresh tick: the limit protected nothing and blocked all entries.
-  #   expected:  entries become possible while every completed tick still lands inside the ceiling; exits
-  #              were never gated by this number and no other threshold moves.
-  #   falsifier: any completed tick above 180s, or an unmonitored gap in which a stop was breached without
-  #              an exit, means the number is too high: re-disable entries and revert, do not raise it again.
-  #   risk:      a position can go up to three minutes without a stop/target evaluation between ticks.
+  #   why:       completed local monitor ticks ran 117-146s of work; at 60s every one recorded WATCHDOG_SILENT,
+  #              so the limit protected nothing and blocked all entries.
+  #   expected:  entries become possible while every completed tick still lands inside the ceiling
+  #   falsifier: any completed tick above 180s, or an unmonitored gap in which a stop was breached without an
+  #              exit, means the number is too high: re-disable entries and revert, do not raise it again.
+  #   outcome:   FIRED on 2026-11-18 while the book was flat. Completed-tick ages of 186s (11:13:14 ET) and
+  #              191s (11:24:44 ET) exceeded 180s; the 11:24:44 tick recorded WATCHDOG_SILENT and entries were
+  #              refused again. Reverted in params@0000006.
+  #   conclusion: the ceiling is not the lever. The monitor schedule fires every 30s with max_concurrent_runs 1,
+  #              but a run takes 49-282s, so consecutive completed ticks land 113-191s apart. Until a tick can
+  #              be completed inside the ceiling -- or an entry run takes its own tick immediately before
+  #              submitting -- entries stay disabled. Raising this number again is forbidden by the record.
+  #   risk that remains accepted at 60: unmonitored positions disable entries rather than exits.
   monitor_tick_interval_seconds: 30
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it

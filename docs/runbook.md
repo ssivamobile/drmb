@@ -339,13 +339,15 @@ How those runs are built, and what that means for a judge reading a transcript:
   2026-11-18 briefly made the tree look corrupted while the real problem was somewhere else. `pull` seeds a
   file into the clone only if the clone lacks it, so once the clone has a `state/budget.json`, that is the
   live record for every lane: re-mark and release it there, then push the clone.
-- **The monitor cadence is now a recorded decision, not a silent deviation.** `monitor_cycle` specifies a
-  sub-minute interval; this scheduler's floor is one minute, and completed runs on 18 November took 117–146
-  seconds. `execution.heartbeat_max_age_seconds` was therefore raised from 60 to 180 in `params@0000005` on
-  the operator's explicit approval, with the statistic, expectation, falsifier and residual risk written
-  beside the parameter. That is not a validator fix: at 60 seconds the gate refused every entry while the
-  system's own record showed the ceiling was unreachable, which is a limit that reads like protection and
-  behaves like a block. A tick above 180 seconds re-disables entries; the number does not rise again.
+- **The monitor cadence is the blocker, and the ceiling experiment has already failed.** `monitor_cycle`
+  specifies a sub-minute interval; this scheduler's floor is one minute, and completed local ticks land
+  113–191 seconds apart while each run takes 49–282 seconds. `execution.heartbeat_max_age_seconds` was raised
+  from 60 to 180 in `params@0000005` on the operator's explicit approval, with the statistic, expectation,
+  falsifier and residual risk written beside the parameter. The falsifier fired within the hour: completed-tick
+  ages of 186s (11:13:14 ET) and 191s (11:24:44 ET) exceeded 180s and the 11:24:44 tick recorded
+  `WATCHDOG_SILENT`. Per the recorded rule the ceiling is back at 60 in `params@0000006` and entries stay
+  disabled; the number is not raised again. The fix is cadence — a completed tick inside the ceiling, or an
+  entry run that takes its own tick immediately before submitting — not a looser gate.
   A pre-entry reconciliation is still not evidence of continued independent monitoring after the fill.
   Timely post-fill monitoring and exits remain an unmet lifecycle acceptance requirement.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
