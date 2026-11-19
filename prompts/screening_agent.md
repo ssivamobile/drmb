@@ -56,8 +56,8 @@ or call a moomoo CLI, and never call the MCP endpoint over HTTP.
 11. **Cost** compute round-trip fees from `challenge_rules.yaml#fees` at the proposed size.
     `FEE_DRAG_TOO_HIGH` if above `sizing.max_fee_drag_pct_of_R`; `CONTRACTS_BELOW_MINIMUM` if the risk
     budget cannot afford `sizing.contracts.min` contracts. The per-order commission floor in
-    `challenge_rules.yaml#fees.options` makes a 1-lot several times more expensive per contract than a
-    10-lot — that is why the floor is `sizing.contracts.min` and not 1.
+    `challenge_rules.yaml#fees.options` makes a 1-lot pay several times the per-contract commission of a
+    10-lot, so the fee guard — not a lot floor — is what rejects a size that is too small to be efficient.
 12. **Score** `SCORE_BELOW_CUT` below `composite_score.shortlist_keep_min`.
 13. **Rank & truncate** to at most `screening.shortlist_size.max` by `score` with liquidity as the
     tie-breaker. `screening.shortlist_size.min` is the size a normal session is expected to reach, not a
@@ -68,13 +68,21 @@ or call a moomoo CLI, and never call the MCP endpoint over HTTP.
 Use `config/params.yaml#sizing` verbatim and show your arithmetic in the record. Every operand below is
 a key in that file — write the name, never the value, so there is one place a number can be wrong:
 ```
-risk_$        = equity * risk_per_trade_pct_of_equity[regime]
+risk_$        = min(equity * risk_per_trade_pct_of_equity[regime],
+                    equity * (max_portfolio_heat_pct_of_equity - heat_pct_at_proposal))
 contracts     = floor(risk_$ / (premium_mid * 100 * stop_fraction_of_premium))
 contracts     = clamp(contracts, contracts.min, contracts.max)
 then reject on: notional > max_position_notional_pct_of_equity of equity,
                 contracts    > max_order_qty_fraction_of_strike_volume of the strike's volume,
-                heat + this_R > max_portfolio_heat_pct_of_equity of equity
+                this position's premium + the premium of every open position
+                             > max_portfolio_premium_pct_of_equity of equity,
+                this underlying's premium + this one > max_single_underlying_notional_pct of equity,
+                this sector's risk + this_R > max_sector_heat_pct_of_equity of equity
 ```
+**The lot floor is not a size.** One contract is permitted when one contract fits the remaining budget;
+`contracts.min` is a floor on the arithmetic, not a reason to buy more risk than the budget allows. If
+even `contracts.min` cannot be afforded, the answer is `CONTRACTS_BELOW_MINIMUM` — the trade is too
+expensive for the budget, not the budget too small for the trade.
 Emit `stop_premium`, `target1` (the X3 trigger), `target2` (the X4 trigger) and `structural_stop_level` in
 the same record, so entry and invalidation are born together and reference one number.
 

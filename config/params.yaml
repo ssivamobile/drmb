@@ -22,7 +22,20 @@ meta:
   # 0000007: no trading threshold changed. Added capability_probe.stock_lifecycle.{max_shares,max_notional_usd},
   # the two caps the new stock capability probe reads. The stock lane is a mechanics test, not a strategy
   # entry: it never reaches the options gate and never sets a stop or target of its own.
-  revision: "params@0000007"
+  # 0000008: the aggregate budget becomes the binding control, and a single trade stops being one.
+  #   decision:  sizing.contracts.min 2 -> 1; add sizing.max_portfolio_premium_pct_of_equity 0.20
+  #   why:       in AMBER (53 of the 18 Nov records) risk is $500/trade, so a 2-contract floor demanded
+  #              premium <= $5.56. Every triggered candidate that day sat above it (CRM P210 mid $25.48,
+  #              DDOG P185 mid $22.28), so the lane could not trade at all — a lot floor was deciding
+  #              position size instead of the risk budget. It also surfaced that the gate's per-position
+  #              notional and sector caps read record fields the schema rejects, so they never fired.
+  #   expected:  one lot is permitted when one lot fits the budget; >1 lot still sized by
+  #              floor(risk_$ / (premium * 100 * stop_fraction)); total premium across open positions is
+  #              capped at 20% of equity, so the book cannot exceed a stated worst case.
+  #   falsifier: any entry whose risk_pct_equity exceeds risk_per_trade_pct_of_equity[regime], or any
+  #              open book whose premium exceeds the 20% budget without a refusal, means this was a
+  #              loosening rather than a re-parameterisation: revert and re-disable entries.
+  revision: "params@0000008"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -95,9 +108,15 @@ contract:
 sizing:
   risk_per_trade_pct_of_equity: { green: 0.0100, amber: 0.0050, red: 0.0 }
   stop_fraction_of_premium: 0.45      # exit at 55% of fill. NEVER widened.
-  contracts: { min: 2, max: 10 }      # min=2 amortizes the $1.99 commission floor
+  contracts: { min: 1, max: 10 }      # min=1: one lot is allowed when one lot fits the budget. The fee
+                                      # floor that argued for 2 is already enforced by max_fee_drag_pct_of_R
   max_position_notional_pct_of_equity: 0.040
   max_portfolio_heat_pct_of_equity: 0.120
+  # Total premium across open positions + the one being proposed. Planned heat counts the stop, so it
+  # understates the book's worst case (a gap through X0 loses the whole premium = heat / stop_fraction).
+  # This is the capital-at-risk budget that bounds that tail, and it is a backstop: at 8 concurrent
+  # positions sized by risk it sits at ~17.8%, so it fires only on a book sized outside the budget.
+  max_portfolio_premium_pct_of_equity: 0.20
   heat_stop_reduce_to_pct: 0.100
   max_sector_heat_pct_of_equity: 0.060
   max_single_underlying_notional_pct: 0.25   # vs 40% challenge cap

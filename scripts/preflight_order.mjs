@@ -346,13 +346,73 @@ if (MODE === 'open') {
     blockers.push(`portfolio heat ${Number(budget.heat_pct ?? 0)} + ${newHeat} = ${(Number(budget.heat_pct ?? 0) + newHeat).toFixed(2)}% > internal cap ${heatCap}%`);
   }
 
-  // Concentration, using the challenge's own denominator (single-stock 40%, we self-cap lower).
-  const notionalCap = Number(params.sizing?.max_position_notional_pct_of_equity ?? 0.04) * 100;
-  const notionalPct = Number(record.notional_pct_of_equity ?? 0);
-  if (notionalPct > notionalCap + 1e-9) blockers.push(`notional ${notionalPct}% of equity > ${notionalCap}% cap`);
-  const sectorCap = Number(params.sizing?.max_sector_heat_pct_of_equity ?? 0.06) * 100;
-  const sectorHeat = Number(record.sector_heat_pct ?? 0);
-  if (sectorHeat > sectorCap + 1e-9) blockers.push(`sector ${record.sector} heat ${sectorHeat}% > ${sectorCap}%`);
+  // Concentration. Derived here from the ledger and the record's own dollars, never read from the record:
+  // `notional_pct_of_equity` and `sector_heat_pct` are not fields the shortlist schema carries (it is
+  // additionalProperties:false, so they are rejected rather than ignored). Reading them with `?? 0` made
+  // both caps inert for every proposal that could validate. A proposer must not choose its own denominator
+  // either, so every measure below is dollars / budget.equity.
+  const equity = Number(budget.equity ?? 0);
+  const thisNotional = Number(record.premium_notional ?? 0);
+  if (!(equity > 0)) blockers.push(`budget.equity is ${budget.equity} — concentration cannot be measured against it`);
+  if (!(thisNotional > 0)) blockers.push(`premium_notional is ${record.premium_notional} — the dollars at risk must be stated`);
+
+  const openRows = [];
+  const posPathOpen = resolve(ROOT, flags.positions ?? 'state/positions.jsonl');
+  if (existsSync(posPathOpen)) {
+    // Append-only, last line wins — the same rule the close path uses, so a position halved at X3 is
+    // counted once at its current qty rather than twice.
+    const byId = new Map();
+    for (const line of readFileSync(posPathOpen, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      let p; try { p = JSON.parse(line); } catch { blockers.push(`unparseable line in ${posPathOpen} — the ledger is corrupt, stop and reconcile`); continue; }
+      if (p?.position_id) byId.set(p.position_id, p);
+    }
+    for (const p of byId.values()) if (Number(p.qty ?? 0) > 0 && String(p.state ?? 'open') !== 'closed') openRows.push(p);
+  } else if (Number(budget.positions_open ?? 0) > 0) {
+    blockers.push(`budget says ${budget.positions_open} position(s) are open but ${posPathOpen} does not exist — concentration is unmeasurable, fail closed`);
+  }
+
+  if (equity > 0 && thisNotional > 0) {
+    const pct = (n) => (n / equity) * 100;
+    const stopFrac = Number(params.sizing?.stop_fraction_of_premium ?? 0);
+    const up = (s) => String(s ?? '').toUpperCase();
+
+    const notionalCap = Number(params.sizing?.max_position_notional_pct_of_equity ?? 0) * 100;
+    if (pct(thisNotional) > notionalCap + 1e-9) {
+      blockers.push(`notional ${pct(thisNotional).toFixed(2)}% of equity > ${notionalCap}% cap`);
+    }
+
+    const unpriced = openRows.filter((p) => !(Number(p.premium_notional) > 0));
+    if (unpriced.length) blockers.push(`${unpriced.length} open position(s) carry no premium_notional — concentration is unmeasurable, fail closed`);
+    const openPremium = openRows.reduce((s, p) => s + Number(p.premium_notional ?? 0), 0);
+    const premiumCap = Number(params.sizing?.max_portfolio_premium_pct_of_equity ?? 0) * 100;
+    if (premiumCap > 0 && pct(openPremium + thisNotional) > premiumCap + 1e-9) {
+      blockers.push(`premium at risk ${pct(openPremium + thisNotional).toFixed(2)}% of equity > ${premiumCap}% budget (${openRows.length} open)`);
+    }
+
+    // G12: the challenge caps one stock at 40% of assets; we self-cap lower. A long option's exposure is
+    // the premium paid, which is the same denominator the organizer uses.
+    const symCap = Number(params.sizing?.max_single_underlying_notional_pct ?? 0) * 100;
+    if (symCap > 0) {
+      const sameSym = openRows.filter((p) => up(p.symbol) === up(record.symbol));
+      const symNotional = sameSym.reduce((s, p) => s + Number(p.premium_notional ?? 0), 0) + thisNotional;
+      if (pct(symNotional) > symCap + 1e-9) {
+        blockers.push(`G12: ${record.symbol} exposure ${pct(symNotional).toFixed(2)}% of equity > internal cap ${symCap}%`);
+      }
+    }
+
+    // Sector heat is planned stop risk: an open long option's planned risk is its premium times the stop
+    // fraction — the same arithmetic the proposal used when it was sized.
+    const sectorCap = Number(params.sizing?.max_sector_heat_pct_of_equity ?? 0) * 100;
+    if (sectorCap > 0) {
+      const thisRisk = Number(record.risk_pct_equity ?? 0) * equity;
+      const sectorRisk = openRows.filter((p) => up(p.sector) === up(record.sector))
+        .reduce((s, p) => s + Number(p.premium_notional ?? 0) * stopFrac, 0) + thisRisk;
+      if (pct(sectorRisk) > sectorCap + 1e-9) {
+        blockers.push(`sector ${record.sector} heat ${pct(sectorRisk).toFixed(2)}% > ${sectorCap}% cap`);
+      }
+    }
+  }
 
   // Blackout windows: no NEW entry inside one, but a blackout never blocks risk reduction.
   const cal = readYaml(resolve(ROOT, 'config/macro_calendar.yaml'));

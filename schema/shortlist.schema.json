@@ -55,7 +55,7 @@
     "stop_premium": { "type": "number", "exclusiveMinimum": 0, "description": "= premium_at_approval * (1 - sizing.stop_fraction_of_premium). Fixed at entry. Widening it is prohibited (challenge_rules G19 note, params exits X0)." },
     "target1": { "type": "number", "description": "+1.0R -> sell 50%, stop to breakeven" },
     "target2": { "type": "number", "description": "+2.0R -> sell 25%, trail 2xATR(14) on the underlying" },
-    "contracts": { "type": "integer", "minimum": 2, "maximum": 10 },
+    "contracts": { "type": "integer", "minimum": 1, "maximum": 10 },
     "premium_notional": { "type": "number", "exclusiveMinimum": 0 },
     "risk_R": { "type": "number", "exclusiveMinimum": 0, "description": "Equals premium at risk exactly, because the instrument is a long option. This identity is why the sizing arithmetic is checkable rather than estimated." },
     "risk_pct_equity": { "type": "number", "minimum": 0, "maximum": 0.01 },

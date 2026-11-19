@@ -69,6 +69,7 @@ node -e '
     decision_id: process.argv[2], contract: process.argv[3],
     symbol: "US.NVDA", sector: "TECHNOLOGY", side: "long_call",
     qty: 4, qty_opened: 4, fill_price: 7.39, fill_ts: "2026-11-17T14:30:00Z",
+    premium_notional: 2956,
     stop_premium: 4.06, target1: 10.4, target2: 15.0,
     authorized_by_auditor_ts: "2026-11-17T14:20:00Z",
     expiry: "2026-12-18", dte: 31, earnings_date: "2027-02-24",
@@ -332,7 +333,7 @@ run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; ec
   local ma="${3:-$MAXAGE}"
   [ "$ma" = "-" ] && ma=""
   node scripts/preflight_order.mjs --record "$1" --budget "${2:-$TMP/budget.json}" --mode open \
-    --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" $ma ${OPEN_LIVE-$LIVE} > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
+    --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" --positions "${OPEN_POS-$POS}" $ma ${OPEN_LIVE-$LIVE} > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
 }
 
 # These three cases used to assert only the verdict. That is the bug AGENTS.md names: "it refused" is
@@ -366,6 +367,47 @@ CASES=$((CASES+1))
 BAD=$(mcp_shape "$TMP/out.json" 1 3 'DRMB:D-20261117-094512-01')
 if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, buy, limit, intraday, decision correlation\n' "MCP arguments of an authorized entry"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized entry" "$BAD"; fi
+echo "== concentration is measured in dollars, not taken from the record =="
+# The gate used to read `record.notional_pct_of_equity` and `record.sector_heat_pct` — fields the shortlist
+# schema rejects (additionalProperties:false) — so `?? 0` left both caps unreachable for every proposal that
+# could validate. Each case below changes exactly one dollar figure, in the record or in the ledger, and
+# expects the named cap to fire: a refusal asserted only by verdict would be satisfied by any bug at all.
+mkrec() { # mkrec <out> <js statement mutating r>
+  node -e 'const fs=require("node:fs");
+    const r=JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"));
+    (new Function("r", process.argv[2]))(r);
+    fs.writeFileSync(process.argv[1], JSON.stringify(r));' "$1" "$2"
+}
+mkpos() { # mkpos <out> <premium-per-row> <rows>
+  node -e 'const fs=require("node:fs");
+    const prem=Number(process.argv[2]), n=Number(process.argv[3]), rows=[];
+    for (let i=1;i<=n;i++) rows.push({position_id:`P-20261118-100000-0${i}`,
+      decision_id:"D-20261117-094500-01",contract:`US.NVDA261218C21${i}000`,symbol:"US.NVDA",
+      sector:"TECHNOLOGY",side:"long_call",qty:4,qty_opened:4,fill_price:7.39,
+      fill_ts:"2026-11-17T14:30:00Z",premium_notional:prem,stop_premium:4.06,target1:10.4,target2:15.0,
+      authorized_by_auditor_ts:"2026-11-17T14:20:00Z",expiry:"2026-12-18",dte:31,
+      earnings_date:"2027-02-24",risk_R:40,state:"open",
+      mark:{ts:"2026-11-18T19:59:00Z",pnl_R:-0.8}});
+    fs.writeFileSync(process.argv[1], rows.map((r)=>JSON.stringify(r)).join("\n")+"\n");' "$1" "$2" "$3"
+}
+
+mkrec "$TMP/open.9pct.json" 'r.premium_notional=9000'
+expect_open refuse "one position at 9% of equity is refused by the 4% notional cap" "$TMP/open.9pct.json" "notional 9.00% of equity"
+
+mkpos "$TMP/pos.19000.json" 9500 2
+OPEN_POS="$TMP/pos.19000.json"; expect_open refuse "a book already at 19% premium is refused by the 20% budget" "$TMP/open.good.json" "premium at risk 21.22% of equity"; unset OPEN_POS
+
+mkpos "$TMP/pos.26000.json" 13000 2
+OPEN_POS="$TMP/pos.26000.json"; expect_open refuse "a second NVDA entry over 25% exposure is refused (G12)" "$TMP/open.good.json" "G12: US.NVDA exposure 28.22% of equity"; unset OPEN_POS
+
+mkpos "$TMP/pos.sector.json" 6000 2
+OPEN_POS="$TMP/pos.sector.json"; expect_open refuse "sector heat above its own cap is refused" "$TMP/open.good.json" "sector Technology heat"; unset OPEN_POS
+
+# One lot is a size, not a violation: the point of params@0000008 is that the budget decides, not a lot
+# floor. 1 x 7.39 x 100 = $739 premium, $332.55 at the 45% stop, which is inside AMBER's $500 budget.
+mkrec "$TMP/open.1lot.json" 'r.contracts=1; r.premium_notional=739; r.max_loss_premium_paid=739; r.risk_pct_equity=0.003325; r.est_fees_round_trip=4.60; r.fee_pct_of_R=1.38'
+expect_open authorize "a one-contract entry that fits the budget is authorized" "$TMP/open.1lot.json" -
+
 echo "== entry liveness cannot be assumed =="
 OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
 expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat missing"
@@ -480,7 +522,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "close at 23:30 ET with 
 mk_budget "$TMP/budget.d17.json" "$ET_EVE_DATE" "$NOW"
 CASES=$((CASES+1))
 node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.d17.json" --mode open \
-  --date "$ET_EVE_DATE" --now "$NOW" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+  --date "$ET_EVE_DATE" --now "$NOW" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="is not the ET trading date"
 if [ "$rc" != 0 ] && entry_why | grep -qF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "--date from another session used on an entry (entry)"
@@ -545,7 +587,7 @@ SUMMER_OPEN='2026-07-06T14:00:00Z'
 mk_budget "$TMP/budget.summer.open.json" "2026-07-06" "$SUMMER_OPEN"
 CASES=$((CASES+1))
 node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.open.json" --mode open \
-  --now "$SUMMER_OPEN" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+  --now "$SUMMER_OPEN" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "entry at 10:00 EDT (inside the window at the real offset)"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "entry at 10:00 EDT (inside the window at the real offset)" "$rc"
@@ -557,7 +599,7 @@ SUMMER_LATE='2026-07-06T19:45:00Z'
 mk_budget "$TMP/budget.summer.late.json" "2026-07-06" "$SUMMER_LATE"
 CASES=$((CASES+1))
 node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.late.json" --mode open \
-  --now "$SUMMER_LATE" --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+  --now "$SUMMER_LATE" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="entry window"
 if [ "$rc" != 0 ] && entry_why | grep -qiF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "entry at 15:45 EDT (past the window end, -5 said 14:45)"
@@ -573,7 +615,7 @@ echo "== the settled calendar binds entries, and only entries =="
 mk_budget "$TMP/budget.fomc.json" "2026-11-18" '2026-11-18T19:30:00Z'
 CASES=$((CASES+1))
 node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.fomc.json" --mode open \
-  --now '2026-11-18T19:30:00Z' --pause "$TMP/PAUSE" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
+  --now '2026-11-18T19:30:00Z' --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="blackout FOMC_MINUTES 14:00 ET"
 if [ "$rc" != 0 ] && entry_why | grep -qF -- "$why"; then PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' "entry at 14:30 ET on minutes day hits the FOMC blackout"

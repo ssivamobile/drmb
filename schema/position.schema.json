@@ -15,7 +15,7 @@
     "symbol": { "type": "string" },
     "sector": { "type": "string", "description": "grouping key for the 6% sector heat cap - correlation, not rule compliance, is the real concentration risk here" },
     "side": { "enum": ["long_call", "long_put"] },
-    "qty_opened": { "type": "integer", "minimum": 2, "maximum": 10 },
+    "qty_opened": { "type": "integer", "minimum": 1, "maximum": 10 },
     "qty": { "type": "integer", "minimum": 0 },
     "fill_price": { "type": "number", "exclusiveMinimum": 0 },
     "fill_ts": { "type": "string", "format": "date-time" },

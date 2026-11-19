@@ -30,7 +30,8 @@ as % of R · MFE/MAE capture rate · sector and single-name concentration vs `G1
   statistically meaningless. Lead with max drawdown, expectancy in R and the violation count; show
   Sharpe with the sample size printed next to it. Saying this first is worth more than being asked.
 - Fees are not noise: state them per round trip and as a % of R, and note that the $1.99 minimum
-  commission makes sub-2-contract trades structurally uneconomic.
+  commission makes a one-contract round trip pay a disproportionate share of R — report
+  `fee_pct_of_R` per trade rather than assuming a lot floor took care of it.
 - A no-trade day is a result. Report it with its rejection histogram rather than leaving a gap.
 
 ## Compliance statement (the section the judges will read first)

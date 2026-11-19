@@ -19,7 +19,10 @@ meta:
   # guard is enforced by an agent reading this file. See docs/cli_surface.md (which carries the refuted
   # form) and scripts/check_cli_citations.sh, which now rejects a bare market label so this claim cannot
   # come back through a prompt edit.
-  revision: "rules@0000003"
+  # 0000004: no organizer or internal limit moved. fees.consequences dropped the claim that a 2-contract
+  # minimum is what makes a small order affordable, because params@0000008 removed that floor and the fee
+  # guard does the job. The file a judge reads about how sizing is policed changed, so the revision moves.
+  revision: "rules@0000004"
   account_type_required: SIMULATE
   start_equity_usd: 100000
   warning_ratio: 0.80      # warn at 80% of any internal limit, hard-reject at the internal limit
@@ -202,6 +205,9 @@ fees:
     per_side(N) = max(1.99, rate * N) + 0.30*N [+ 0.00279*N + 0.015*N on the sell side]
     round_trip  = per_side_open + per_side_close
   consequences:
-    - "The $1.99 floor binds whenever N <= 3, so 1-3 contract trades pay up to 4x the commission rate of a 10-lot -> min_contracts = 2."
+    - "The $1.99 floor binds whenever N <= 3, so a 1-3 lot pays up to 4x the per-contract commission of a
+       10-lot. The control for that is params.sizing.max_fee_drag_pct_of_R, not a lot floor: a size too
+       small to be efficient is refused on cost, and a size the risk budget can afford is not refused
+       for being small (params@0000008)."
     - "The $0.15 tier for premium <= $0.10 flatters far-OTM lottery tickets; rejected by the delta band, not the fee model."
     - "Reject any trade whose round-trip fee exceeds 2% of R (params.sizing.max_fee_drag_pct_of_R)."
