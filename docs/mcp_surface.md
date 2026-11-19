@@ -109,6 +109,35 @@ identifies this as the US margin-paper market for common stocks, ETFs and option
 options-only market; the repository's strategy gate remains options-only. Stock lifecycle tests must
 use a separate bounded test policy and the same account, never another paper account.
 
+## 3b. The greeks read the L3 gates on (verified 20 Nov 2026)
+
+`quote_market_snapshot` is the **only** connector surface that returns a contract's greeks and its book in
+the same row, so it is what `scripts/select_contracts.mjs` is fed. One call, `code_list` ≤ 400, dated
+contract symbols (`US.NOW261218P95000`, not `US.NOWP95000` — the abbreviated form is refused and, in a
+batch, takes the valid codes' rows down with it). Per option row it returns `delta` (**signed**: `-0.585` on
+a put, so a delta-band test must compare `abs(delta)` or the short leg can never pass), `gamma`, `theta`,
+`vega`, `rho`, `bid_price`/`ask_price` with sizes, `volume`, `option_open_interest`,
+`option_implied_volatility`, `option_expiry_date_distance`, `option_strike_price`, `option_type`,
+`option_contract_multiplier`, `premium` and `data_date`/`update_time`.
+
+Two units this page exists to record, because both silently invert a gate:
+
+- **`option_implied_volatility` is a percentage, not a fraction** — NOW's December 95 put reads `52.927`
+  for 52.9%. `params.yaml#contract.iv.absolute_fallback_iv_reject` is `0.90`, so a run that compares raw
+  broker IV rejects every contract in the book; `select_contracts.mjs` divides by 100 and says so in its
+  header.
+- **A row outside the session is still returned, still filled in, and still dated.** `data_date` plus
+  `update_time` are the only signal that a bid/ask is a memory rather than a market: on 20 Nov 00:15 SGT the
+  reads looked dead but were live (`data_date: 2026-11-19`, `update_time` 11:08 **ET**, `market_state`
+  `AFTERNOON`) because this host runs on SGT and New York was mid-session. Any gate on
+  `contract.liquidity.max_spread_pct_of_mid` therefore has to check the date against the **New York**
+  calendar day, not the local clock — `select_contracts.mjs`'s `bookStaleness` does, and prints
+  `WARNING stale_book` rather than reporting a closed market as illiquid.
+
+The MCP `quote_option_chain` surface was **not** used and its greek fields remain unverified on this
+transport; the CLI's chain carries static metadata only (see `docs/cli_surface.md`), and the two routes
+agree on every field this repo has compared between them.
+
 ## 4. Cross-check against `docs/cli_surface.md`
 
 The flat tool names are evidence for the refuted-as-a-command table there, and they corroborate rather than

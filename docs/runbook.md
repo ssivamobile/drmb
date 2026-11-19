@@ -444,8 +444,42 @@ stock capability test's buy leg is refused outside `challenge_rules.yaml#G16`'s 
 (09:45–15:30 ET) by `probe/stock_mcp_plan.mjs` itself; the sell leg is deliberately exempt, because a
 close that the entry window can block is a position the system cannot get out of.
 
-## The stock capability path
+### First reproducible L3 evidence (19 Nov 2026 session, operator-scoped read)
 
+The question "why is the shortlist empty" had no answer until the funnel had an L3. It does now:
+`node scripts/select_contracts.mjs --screen screen_short.json --chain-dir l3 --snap-dir l3 --side short`
+over the seven short-side L2 passes printed **`considered=7 pass=0`** with
+`SPREAD_TOO_WIDE:4` (UNH mid $27.98 spread 5.18% of mid, FCX 9.35%, KGC 7.71%, ITUB 50% at a $0.40 mid),
+`OPTION_VOLUME_TOO_LOW:2` (NOW vol 31, CCJ vol 38 against the 200-contract floor) and
+`PREMIUM_OUT_OF_BAND:1` (COIN $13.98 above the $8.00 ceiling). Every operand is on the printed line, so a
+judge can check the arithmetic instead of the claim.
+
+Three things have to be said about it, because two of them were got wrong here first:
+
+- **It is a live-book measurement.** The snapshots carry `data_date: 2026-11-19` with `update_time`
+  11:08 ET and `moomoo market-state` said `AFTERNOON` — mid-session. That is what licenses reading the
+  histogram as an answer about the market rather than about the plumbing, and it is the reason the host
+  clock is not enough: the machine is on SGT, so 20 Nov locally was still the 19 Nov session. The command
+  now prints `book_date=… matches the … session` or `WARNING stale_book: …` (`bookStaleness`, self-tested
+  against a 04:00 UTC timestamp, where UTC and ET dates disagree) so a pre-open run cannot be filed as a
+  market result.
+- It is not the automated lane. The reads were made with the `moomoo` CLI under the operator's scoped
+  capability-test authorization; the scheduled local lane is MCP-only and must not cite this run as
+  licence to shell out.
+- It is not a sizing problem. The gate's own case — a $4.90 mid against the AMBER risk budget
+  (`--selftest`: budget $500, per-contract risk $220.50) — sizes **2 contracts** with a 1.18% fee drag, and
+  live equity of $99,997.86 rounds to the same answer. That retires the working theory that the premium
+  band plus the risk budget left nothing affordable.
+
+What it does establish is the shape of the remaining gap: a 0.55–0.75 delta put at 28+ DTE on a name with a
+200-contract/day floor and a 5% spread ceiling is a narrow intersection, and the funnel currently reaches
+it through seven names per run. Widening that cohort is task #26, not a parameter change.
+
+What it does establish is the shape of the remaining gap: a 0.55–0.75 delta put at 28+ DTE on a name with a
+200-contract/day floor and a 5% spread ceiling is a narrow intersection, and the funnel currently reaches
+it through seven names per run. Widening that cohort is task #26, not a parameter change.
+
+## The stock capability path
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit
 buy, fill confirmation, confirmed holding, flatten, fee reconciliation — on something whose price needs
 no option chain. It is not a strategy entry: it sets no stop and no target, and it never reaches

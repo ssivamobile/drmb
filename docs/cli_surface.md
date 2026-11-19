@@ -199,6 +199,47 @@ ceiling is ever exceeded; `has_more` must be read either way.
 No endpoint here returns a 20-day average volume. `snapshot.volume` is *today's* traded volume, which is not
 the `params.universe.min_adv20_shares` floor and must not be used as a substitute for it.
 
+### Option surfaces — verified by real run, v0.5.0, 19-20 Nov 2026
+
+This is the layer `scripts/select_contracts.mjs` gates on, so the field names are load-bearing rather than
+incidental.
+
+| Call | Rows live at | What it actually carries |
+|---|---|---|
+| `option chain <SYM> --start --end` | `option_chain` — **an array from the CLI, an object keyed by index from the REST passthrough**; parse both | strike, expiry, contract code, `option_expiry_date_distance`. **Static metadata only: no greeks, no bid/ask, no OI.** A parser that assumes one container reads a zero-strike chain, which the L3 then reports as `CONTRACT_NOT_IN_CHAIN` instead of "I could not read you" |
+| `snapshot <OPTION_CODE...>` | `snapshot_list` (top level) or `data.snapshot_list` | **the batch greeks-and-book surface**: `delta`, `bid_price`, `ask_price`, `option_open_interest`, `option_implied_volatility`, `volume`, `option_expiry_date_distance`. Off-session, `bid`/`ask` arrive as strings and `delta` as a number; both need coercion before arithmetic |
+| `quote <OPTION_CODE>` | `option_ex_data` | `delta`, `open_interest`, `implied_volatility`, `premium` — **no bid/ask**, so it cannot price the spread gate |
+| `option-chain-statistic <SYM>` | per-expiry rows | `expected_move`, `iv`, `call_volume`, `put_volume`. Expiry-level: fine for a term-structure sanity check, too coarse for a per-contract gate |
+| `option-iv-smile <SYM>` | per-strike rows | IV only. No delta, no book |
+| `option-earnings-screener` | `data` — **object-keyed**, not an array | 5507 optionable US names with next `earnings_timestamp`, `iv_rank`, `expected_move_ratio`. This is the earnings-date source for the L3, not the calendar below |
+
+**`snapshot` is all-or-nothing on a code it cannot resolve.** A 59-code batch containing the abbreviated
+contract forms (`US.COINP300000`) returned `[INVALID_SYMBOL] none of the provided codes resolve to a known
+security` and **zero rows for the valid codes as well** — the failure is not per-symbol, so the whole
+chain's greeks disappear. The form that resolves is the dated one the chain prints:
+`US.COIN261211P100000` → one row, `delta: -0.248240504` (signed: negative on puts, so a delta-band check
+must take the absolute value or the short leg never passes), `bid_price`/`ask_price`, `gamma`, `lot_size`,
+`option_open_interest`, `option_implied_volatility`, `data_date`. Two rules follow: use the dated form, and
+chunk per expiry (12 calls + 12 puts) so one dead strike cannot erase a whole chain.
+
+**`moomoo option chain … --include-greeks` does not exist.** `unknown flag` on v0.5.0; it is an MCP-tool
+concept that the citation checker saw past. Greeks come from `snapshot` or `quote`, never from the chain.
+
+**Two transports, and `moomoo check` only proves one of them.** OpenD is running here
+(`moomoo_OpenD` listening on `127.0.0.1:11111`, verified 20 Nov 2026) and serves the **MCP connector**; the
+**CLI** talks to `https://webapi.moomoo.com` (`moomoo config get api_base`) and `moomoo check` reports that
+route only — it has no gateway field, so its output says nothing about OpenD. Both transports return the
+same option greeks, which is why they were cross-checked against each other on 20 Nov:
+`US.NOW261218P95000` → `delta -0.585193316`, `open_interest 3362`, `implied_volatility 52.927` from the CLI
+and identical figures from MCP. A `connection refused` or `[INVALID_SYMBOL]` on the CLI is therefore not
+"start OpenD" — check the symbol form first, then the endpoint.
+
+**`earnings-calendar` cannot answer "does this name report soon".** `--start`/`--end` are enforced at
+≤ 7 days (`BAD_REQUEST begin_date and end_date must span at most 7 days`), and a weekly scan of eight
+weeks returned 341 US rows — a hot subset, not the listing. **Absence from that endpoint is not evidence of
+no earnings**; the fail-closed reading (`EARNINGS_DATE_UNKNOWN`, drop) belongs to
+`prompts/research_agent.md` and is why the L3 prefers the screener's `earnings_timestamp`.
+
 **The plate endpoints rate-limit well below `params.funnel.request_min_interval_ms`.** The first full
 145-plate walk at exactly that spacing (17 Nov 2026, v0.5.0) answered
 

@@ -343,6 +343,20 @@ else no "the fast tick has no code executor, or the prompt does not call scripts
   hint "a heartbeat computed from transcript numbers is not monitoring evidence; the script exits 2 and writes nothing unless the mode is fast"
 fi
 
+# 13c. The funnel stages that are arithmetic must also be executed by code. This is the same rule as 13b
+#      applied one stage earlier: through 19 Nov the L1/L2 screen and the L3 contract gates existed only as
+#      prompt prose, so each run hand-wrote the math over whatever it had already fetched. The first
+#      reproducible L3 run (7 short-side passes, 0 contracts) landed on a rejected leg whose denominator
+#      came from the option's own premium — circular by construction, and it rejects every ATM leg.
+if node scripts/screen_signals.mjs --selftest >/dev/null 2>&1 \
+   && node scripts/select_contracts.mjs --selftest >/dev/null 2>&1 \
+   && grep -q 'scripts/screen_signals.mjs' prompts/research_agent.md \
+   && grep -q 'scripts/select_contracts.mjs' prompts/screening_agent.md; then
+  ok "L1/L2 and L3 gates run from scripts/*.mjs, both selftests pass, and both prompts call them"
+else no "a screening stage has no code executor, or its prompt does not call it"
+  hint "screen_signals.mjs must publish structural_move_pct; select_contracts.mjs divides by it"
+fi
+
 echo "== the ET date rollover has an owner =="
 
 # 14. preflight refuses entries while budget.date is stale, so something has to move it.

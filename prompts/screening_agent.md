@@ -26,6 +26,26 @@ or call a moomoo CLI, and never call the MCP endpoint over HTTP.
 > field you need is absent, use the Black-Scholes fallback in `tools/` and set `iv_basis:
 > black_scholes_fallback`; if that also fails, reject with `NO_GREEKS`.
 
+## Gates 3–11 are executed by code, not written per run
+
+`node scripts/select_contracts.mjs --screen <screen.json> --chain-dir <dir> --snap-dir <dir> [--side
+short] [--out f] [--emit-candidates]` applies term structure, delta band, premium band, spread, OI, today's
+option volume, the IV gate (absolute fallback until `state/iv_cache.jsonl` has
+`contract.iv.fallback_min_history_observations`), the expected-move gate, earnings distance and the sizing
+arithmetic to every screened pass, and prints the operand each decision used. Exit 0 ran (including
+"nothing qualified"), 2 a required input is missing, 3 its own selftest failed.
+
+Three rules follow from that and are not negotiable:
+- The chain and snapshot payloads are **saved as fetched** into the directories the script reads
+  (`SYMBOL.json`, `SYMBOL.snap.json`), raw envelope included. Do not retype a greek into a proposal, and
+  do not re-derive a gate by hand for one name while the script holds the rule for all of them.
+- `--emit-candidates` writes `entry_eligible: false` rows. An entry-eligible record is this agent's own
+  output after it has added the evidence and score legs the script cannot see (steps 12–13), and nothing
+  becomes `approved_by_auditor: true` without the auditor.
+- A `NO_GREEKS` whose `needed` field names `structural_move_pct` means Research ran the screen without
+  `scripts/screen_signals.mjs`; the expected-move gate has no denominator of its own, and inventing one
+  from the option's premium makes the gate circular — it then rejects every ATM leg it is shown.
+
 ## Gate sequence — first failure terminates (fail fast, fail cheap, log the numbers)
 1. **Challenge eligibility** `G15` US-listed · `G13` price ≥ internal floor · `G14` market cap ≥
    internal floor · `G16` session window · `G10`/`G11` budgets remain in `state/budget.json`.

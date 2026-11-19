@@ -48,7 +48,14 @@ coverage as complete.
 4. Preserve developing setups as non-tradable watch observations in `decisions.jsonl`, with the
    breakout level, missing confirmations and next recheck condition. Do not discard them merely
    because the trigger has not fired; do not put them in the executable candidate file either.
-   For survivors, evaluate `signals.long` / `signals.short`. A candidate is kept only on a **named,
+   For survivors, evaluate `signals.long` / `signals.short`. The signal arithmetic is executed by
+   `node scripts/screen_signals.mjs --cohort <universe-rows.json> --kl-dir <dir-of-kline-payloads> --side long|short [--out f] [--emit-candidates]`,
+   not re-derived per run: it applies `params.yaml#signals` to the saved kline payloads and publishes,
+   with each trigger, the `breakout_level`/`breakdown_level` and the `structural_move_pct` that
+   Screening's expected-move gate divides by. `structural_move_pct` must come from these candles — a
+   value inferred from an option's premium makes that gate circular and rejects every ATM leg it is
+   shown. Exit 0 considered the cohort, 2 a required input was missing (an empty cohort is never
+   silently a "no candidates" answer), 3 its own selftest failed. A candidate is kept only on a **named,
    triggered rule** — `trend AND breakout AND volume AND strength`, plus any of `adx / flow / options`.
 5. Tag `setup_type`. If the only trigger is the opening range, tag `orb_accelerant` and set
    `trigger.orb_only` only if trend and strength already held; otherwise emit `ORB_ALONE_REJECTED`.
