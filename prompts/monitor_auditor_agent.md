@@ -156,11 +156,19 @@ and obey the answer it prints:
 
 - **`fast`** — returned only when the broker read succeeded, the book is flat, no order is working,
   `state/positions.jsonl` agrees, no flatten instruction is outstanding, no drawdown rung is active, and
-  equity moved less than half of the L1 trigger. Then you may skip chain quotes, exit evaluation, heat
-  and the ladder, because there is no subject for any of them. You may **not** skip the broker reads, the
-  heartbeat, the decision line, the budget's broker-observed fields, the push, or the release.
-- **`full`** — work the whole ROLE B tick exactly as written above.
+  equity moved less than half of the L1 trigger. Then run **`node scripts/monitor_tick.mjs`** and let it
+  perform the fast tick: it does the four broker reads itself, re-checks the pin and the reconciliation,
+  re-marks the budget's broker-observed fields, publishes the heartbeat and writes the decision line, in
+  ~2s instead of the ~63s an authored tick takes. It refuses to publish unless the code verdict is `fast`.
+  Do not hand-write a tick script and do not paste broker figures into one: a heartbeat whose numbers came
+  from the transcript rather than the account is not evidence, which is the reason that file exists.
+  You may **not** skip the broker reads, the heartbeat, the decision line, the budget's broker-observed
+  fields, the push, or the release — the script does the first four, you do the push and the release.
+- **`full`** — work the whole ROLE B tick exactly as written above. `monitor_tick.mjs` exits 2 and writes
+  nothing here, on purpose: an unfinished tick must not publish a heartbeat that enables entries.
 - **`halt`** — a read or the configuration failed: write `state/PAUSE`, raise P1, per the fail-closed table.
+  `monitor_tick.mjs` exits 3 on a disagreement and publishes nothing; `halt` from the mode module still
+  means you write `state/PAUSE`.
 
 Record the returned mode and the tick's wall-clock duration in the decision line, so the next cadence
 claim is measured rather than asserted. `fast` is never permission to skip a check that has a subject,

@@ -187,6 +187,9 @@ two `github_repository` rows with the correct URLs and mount paths for all three
 with no status or error field. The platform assigns the mount to the Session record, the sandbox never
 receives it, and no error appears in the event log. Treat that as a Qoder defect report and a
 Forward-versus-Managed layer question, not a repository fix; `verify_compliance.sh` must not be relaxed to
-accommodate it, and no fourth retry or cloud state-write is authorized by these failures.
-Cloud state-write tests remain conditional on a passing smoke; no Schedule exists and
-`kill_switch` remains true. Vault credential changes and Skill uploads use supported console paths.
+accommodate it. A fourth authorized smoke on 19 Nov 2026, after the operator installed a fine-grained PAT
+on both bindings, failed identically (`srun_3c9e267f4bb6fb2356466026`, template v10, `checkout: null`), so
+the repository token is ruled out and no further retry is warranted — a fifth run buys no new information.
+The one Forward Schedule that exists ("DRMB Heartbeat & Liveness") is **paused**; there are no trading
+Schedules. `kill_switch` was released by the operator on 18 Nov and the live lane is local.
+Vault credential changes and Skill uploads use supported console paths.

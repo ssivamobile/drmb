@@ -194,8 +194,24 @@ the mounts, the sandbox never receives them, and no error is surfaced anywhere i
 is a defect report for Qoder, not a repository fix, and `verify_compliance.sh` must not be relaxed to
 accommodate it.
 
+**Fourth smoke, 19 Nov 2026, after a fine-grained PAT.** The operator replaced the token on both
+repository bindings and authorized one heartbeat-schedule smoke. `get_forward_template` read back
+`tmpl_33baefdef8c69224e33433c2` with `updated_at` `2026-11-19T19:23:16+08:00` and
+`authorization_token_configured: true` on both bindings. Run `srun_3c9e267f4bb6fb2356466026`
+(session `sess_00vynztkiyo00ogbyapk`, template v10, 0.18 credits, 25.8s) reproduced the signature exactly:
+the first `Read` of `/data/workspace/drmb/prompts/orchestrator.md` returned "File not found", `ls -la
+/data/workspace/` showed an empty root-owned directory, `/mnt` held only `memory`/`session`/`skills`,
+`list_session_resources` returned both `github_repository` rows with the correct URLs and `checkout: null`,
+and `get_forward_session` returned `resources: []`. No clone attempt, and no error, appears in the event
+list. **The token is now ruled out as the cause**: this run exercised a credential typed by hand into the
+binding fields on the same template version the schedule uses, and the failure did not change. The count is
+now four identical failures across three credential configurations (none, two earlier tokens, one
+fine-grained PAT) and two creation paths (API, console). The schedule was re-paused afterwards so a
+deterministic failure is not retried every 30 minutes at ~0.2 credits. Do not retry again on a timer; the
+next step is a Qoder-side fix or a Forward-versus-Managed answer, not a repository change.
+
 Do not retry the Session, substitute a CLI/HTTP transport, or run the conditionally authorized cloud
-state-write tests on the strength of these three failures. The authentication repair is recorded above, and
+state-write tests on the strength of these four failures. The authentication repair is recorded above, and
 the mount-delivery cause is still unproved: `authorization_token_configured: true` proves only that a token
 string is stored, and a session-resource row with `checkout: null` proves only that the platform intended a
 mount. Obtain
@@ -350,6 +366,21 @@ How those runs are built, and what that means for a judge reading a transcript:
   entry run that takes its own tick immediately before submitting — not a looser gate.
   A pre-entry reconciliation is still not evidence of continued independent monitoring after the fill.
   Timely post-fill monitoring and exits remain an unmet lifecycle acceptance requirement.
+- **The cadence was fixed by code on 2026-11-19, not by the ceiling.** The measured morning was 18 completed
+  local ticks landing 95.7–183.7 s apart (median 108.5) with each tick taking 34.3–91.6 s (median 63.1).
+  The cost was not the broker: each of the four CLI reads is sub-second. The cost was that every tick was a
+  fresh scratch script under `.run/` with the broker figures pasted into a literal, so the "reconciliation"
+  compared `state/budget.json` against numbers copied out of it, and an agent had to author it.
+  `scripts/monitor_tick.mjs` executes a completed fast tick itself: it pins the account, runs the four reads,
+  rolls the date, reconciles, asks `monitor_tick_mode.mjs`, and only then publishes the heartbeat and the
+  `MONITOR_TICK_OK` decision line with its own duration and gap. Six isolated runs gave
+  **1.5–2.4 s per tick and 14.3–15.3 s between completed ticks, `cadence_ok: true`, inside the unchanged
+  60 s ceiling.** The entry gate's response moved from `WATCHDOG_SILENT` to
+  `EXECUTION_LEASE: run id and remote lease token are required` — the watchdog blocker is gone, and the
+  remaining one is the lease a real scheduled run supplies. It exits 2 and writes nothing unless the mode is
+  `fast`, and exits 3 on a broker/ledger disagreement: an unfinished or unreconciled tick cannot enable an
+  entry. `scripts/verify_compliance.sh` (13b) now asserts the script passes its own selftest and that the
+  auditor prompt calls it.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of

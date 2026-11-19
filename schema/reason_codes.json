@@ -75,6 +75,7 @@
     { "code": "KILL_SWITCH_ACTIVE", "emitted_by": ["orchestrator", "execution", "watchdog"], "group": "system", "meaning": "state/PAUSE present - risk-reducing actions only" },
     { "code": "DRAWDOWN_LADDER", "emitted_by": ["monitor"], "group": "risk", "meaning": "a drawdown rung fired; see metrics.rung" },
     { "code": "WATCHDOG_SILENT", "emitted_by": ["orchestrator", "execution", "monitor"], "group": "system", "meaning": "completed-monitor heartbeat missing, invalid, mismatched or beyond the configured freshness ceiling; entries are disabled, exits remain available" },
+    { "code": "MONITOR_TICK_OK", "emitted_by": ["monitor"], "group": "accepted", "meaning": "scripts/monitor_tick.mjs completed a fast tick on real broker reads and published the heartbeat; no exit, heat or ladder subject existed" },
     { "code": "EXECUTION_BUSY", "emitted_by": ["orchestrator"], "group": "system", "meaning": "remote execution lease already occupied; skip the cycle, never expire or steal it" },
     { "code": "EXECUTION_LEASE", "emitted_by": ["orchestrator", "execution"], "group": "system", "meaning": "remote run/token ownership could not be verified; no submit or duplicate close is authorized" },
     { "code": "CONCURRENCY_LIMIT_REACHED", "emitted_by": ["orchestrator"], "group": "system", "meaning": "a schedule tick was skipped because the previous run is still going. Skipped, never backfilled." },

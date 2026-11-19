@@ -333,6 +333,16 @@ if node -e '
   hint "chat attachments are not copied into a Schedule; the payload text is all the run gets"
 fi
 
+# 13b. The fast tick must be executed by code, not authored per run. On 18-19 Nov every tick was a fresh
+#      scratch script under .run/ with the broker figures pasted into a literal, which reconciles
+#      state/budget.json against numbers copied out of it — and cost a median 63.1s per tick.
+if node scripts/monitor_tick.mjs --selftest >/dev/null 2>&1 \
+   && grep -q 'scripts/monitor_tick.mjs' prompts/monitor_auditor_agent.md; then
+  ok "monitor_tick.mjs executes the fast tick on real reads and the auditor prompt calls it"
+else no "the fast tick has no code executor, or the prompt does not call scripts/monitor_tick.mjs"
+  hint "a heartbeat computed from transcript numbers is not monitoring evidence; the script exits 2 and writes nothing unless the mode is fast"
+fi
+
 echo "== the ET date rollover has an owner =="
 
 # 14. preflight refuses entries while budget.date is stale, so something has to move it.

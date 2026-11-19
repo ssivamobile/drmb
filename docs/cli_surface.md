@@ -56,10 +56,10 @@ Note `search` selects with `--type`, not `--view`. Anyone who has used three of 
 |---|---|---|
 | `sim account list` | no flags | `--account`/`--market` here is an unknown-flag error |
 | `sim account funds` | `--account` | no `--market` |
-| `sim position` | `--account`, `--market` | book of record; `--market US_OPTION` for option legs |
+| `sim position` | `--account`, `--market` | book of record. **`--market US_OPTION` does not filter the list**: on 19 Nov it returned `pstn_id 719735 symbol SPY qty "0" mv "0"`, the residue of the stock round trip, identically to `--market US`. Count exposure (`qty` or `mv` non-zero), never rows |
 | `sim order buy\|sell <symbol> <qty>` | `--account`, `--market`, `--type`, `--price`, `--text`, `--session` | **submits immediately**; no dry-run gate on this path |
 | `sim order place <qty>` | as buy/sell plus required `--symbol`, `--side` | the generic form; we do not use it |
-| `sim order list` | `--account`, `--market` | open orders — this is the poll endpoint, there is no `sim order status <id>` |
+| `sim order list` | `--account`, `--market` | **not only open orders** — the 19 Nov read returned `3117912`/`3117916` at `status 4, qty 1, cum_qty 1` (filled) and `3115997` at `status 5, cum_qty 0` (cancelled). It is the poll endpoint for *today's* orders; there is no `sim order status <id>`. Deriving "nothing in flight" from this list requires the `cum_qty === qty` / cancelled-with-no-fill tests, not an empty list |
 | `sim order history` | `--account`, `--market`, `--start`, `--end`, `--page-size`, `--next-key` | `--start`/`--end` are **microsecond timestamps**, not dates |
 | `sim order modify <order-id>` | `--account`, `--market`, required `--qty`, `--price` | |
 | `sim order cancel <order-id>` | `--account`, `--market` | |
