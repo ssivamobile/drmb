@@ -381,6 +381,21 @@ How those runs are built, and what that means for a judge reading a transcript:
   `fast`, and exits 3 on a broker/ledger disagreement: an unfinished or unreconciled tick cannot enable an
   entry. `scripts/verify_compliance.sh` (13b) now asserts the script passes its own selftest and that the
   auditor prompt calls it.
+- **`--read-from` closed the gap between that claim and a real scheduled run.** The 19 Nov ledger gave 39
+  completed ticks, each taking 41–84 s and landing 104–155 s apart, with 33 entries refused
+  `WATCHDOG_SILENT` while the ceiling stayed 60. The arithmetic was never the cost: with the payloads already
+  saved, `monitor_tick.mjs` measures its own tick at 0.1 s, and 26.3 s end to end on one real run's saved MCP
+  bytes. What is left inside the ceiling is the four connector round trips, the state pull/push around the
+  lease, and the model turns spent authoring a wrapper the engine could have run — which is why the engine can
+  now read the saved envelopes itself. A scheduled run that creates a `*tick*.mjs` has reintroduced the defect
+  rather than worked around it.
+- **A heartbeat can be starved by the entry that needs it.** On 19 Nov a tick published at 16:34:30Z, the entry
+  run acquired the lease at 16:35:47Z, the next monitor tick answered `EXECUTION_BUSY`, and that same entry's
+  preflight at 16:37:21Z saw a 171 s heartbeat and refused it. The refusal is correct fail-closed behaviour;
+  the sequencing rule it implies is what was missing. An entry either holds the lease for less than
+  `execution.heartbeat_max_age_seconds` or takes its own completed tick immediately before submitting, and a
+  refused entry releases the lease at once rather than sitting on it. Raising the ceiling is not the answer:
+  `params@0000005` is the only ceiling experiment here and its falsifier fired.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of
@@ -423,6 +438,12 @@ A local cache is not a cloud dependency; absent cache data must be obtained thro
 reads within the configured per-run budget. Missing evidence remains a named gap.
 
 The monitor tick's scope is decided by `node scripts/monitor_tick_mode.mjs`, not by the run's judgement.
+For a `fast` tick a local run issues the four pinned `sim_trade_*` reads in one parallel block, saves each
+returned envelope verbatim under `.run/<run_id>/`, and then runs
+`node scripts/monitor_tick.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>` under the
+lease. The engine unwraps the envelope, treats a non-zero `ret_code` as `BROKER_READ_FAILED` rather than an
+empty book, re-checks the account pin inside the saved rows, and records the transport it actually read
+through. Writing a per-tick script to hold pasted figures is not an alternative to that path.
 `fast` is allowed only for a read-verified flat book — no positions, no working orders, no positions-file
 disagreement, no outstanding flatten instruction, no active ladder rung, no equity move beyond half of L1 —
 and it still performs the broker reads, heartbeat, one decision line, push and release. Anything else is

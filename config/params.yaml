@@ -186,6 +186,12 @@ execution:
   #              be completed inside the ceiling -- or an entry run takes its own tick immediately before
   #              submitting -- entries stay disabled. Raising this number again is forbidden by the record.
   #   risk that remains accepted at 60: unmonitored positions disable entries rather than exits.
+  # Measured 19 Nov, the day the conclusion above was tested rather than argued: 39 completed ticks, median
+  # duration 41-63s, median gap 104-155s, and 33 entries refused WATCHDOG_SILENT with the ceiling unchanged.
+  # The arithmetic is not what takes the time -- scripts/monitor_tick.mjs measures its own tick at 0.1s when
+  # the payloads are already saved (--read-from). What is left in the ceiling is the broker round trips, the
+  # state pull/push around the lease, and the model turns spent writing a wrapper, which is the part this
+  # file exists to remove. No value here moved; the ceiling stays 60 and raising it is still forbidden.
   monitor_tick_interval_seconds: 30
   idempotency:
     remark_field: "--text"            # sim API has no client_order_id; text carries it

@@ -156,12 +156,23 @@ and obey the answer it prints:
 
 - **`fast`** — returned only when the broker read succeeded, the book is flat, no order is working,
   `state/positions.jsonl` agrees, no flatten instruction is outstanding, no drawdown rung is active, and
-  equity moved less than half of the L1 trigger. Then run **`node scripts/monitor_tick.mjs`** and let it
-  perform the fast tick: it does the four broker reads itself, re-checks the pin and the reconciliation,
-  re-marks the budget's broker-observed fields, publishes the heartbeat and writes the decision line, in
-  ~2s instead of the ~63s an authored tick takes. It refuses to publish unless the code verdict is `fast`.
+  equity moved less than half of the L1 trigger. Then let the engine complete the tick:
+  1. Make the four account-scoped reads through the connector and save each payload verbatim under
+     `.run/<run_id>/`: `sim_trade_account_list` → `accounts.json`, `sim_trade_cash_info` → `funds.json`,
+     `sim_trade_position_list` → `positions.json`, `sim_trade_history_order_list` → `orders.json`, each
+     with `acc_id` = `config/schedule.json → paper_account.account_id` and the market from the same pin
+     (see `docs/mcp_surface.md` §2 for the arguments). Send them in one parallel block — the ceiling is
+     spent on serial round trips, not on the arithmetic.
+  2. Acquire the lease, then run
+     `node scripts/monitor_tick.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>`,
+     where `--tick-started` is the instant step 1 began. The engine re-checks the pin against the saved
+     accounts row, reconciles the position count, re-marks the budget's broker-observed fields, publishes
+     the heartbeat and writes the decision line, and it records the transport it actually read through.
+     It refuses to publish unless the code verdict is `fast`.
   Do not hand-write a tick script and do not paste broker figures into one: a heartbeat whose numbers came
-  from the transcript rather than the account is not evidence, which is the reason that file exists.
+  from the transcript rather than the account is not evidence, which is the reason that file exists. Every
+  wrapper written for this lane so far existed because the engine had no way to read saved payloads; it
+  has one now, so a run that creates a `*tick*.mjs` has reintroduced the defect rather than worked around it.
   You may **not** skip the broker reads, the heartbeat, the decision line, the budget's broker-observed
   fields, the push, or the release — the script does the first four, you do the push and the release.
 - **`full`** — work the whole ROLE B tick exactly as written above. `monitor_tick.mjs` exits 2 and writes

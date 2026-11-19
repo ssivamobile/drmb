@@ -28,7 +28,11 @@
  *   node scripts/monitor_tick.mjs --selftest
  *   node scripts/monitor_tick.mjs --dry-run
  *   node scripts/monitor_tick.mjs
- *   node scripts/monitor_tick.mjs --fixture-dir DIR --now ISO [--state-dir DIR]   (tests only)
+ *   node scripts/monitor_tick.mjs --read-from DIR [--run-id ID] [--tick-started ISO] [--now ISO] [--state-dir DIR]
+ *
+ * --read-from is how the MCP-only local lane uses this file: the run saves the four sim_* payloads it read
+ * (accounts.json, funds.json, positions.json, orders.json) into its own directory and the tick is executed
+ * here. --fixture-dir is the same reader under its original test name.
  *
  * Exits 0 published a heartbeat, 2 the code said full or halt (state untouched), 3 a mismatch or an
  * unreadable read, 4 the account pin failed.
@@ -110,13 +114,33 @@ function cli(args) {
   try { return JSON.parse(r.stdout); } catch { throw new Error(`CLI_JSON ${args.join(' ')}: ${String(r.stdout).trim().slice(0, 120)}`); }
 }
 
-export function makeReader(pin, fixtureDir) {
-  if (fixtureDir) {
-    const at = (n) => JSON.parse(readFileSync(join(fixtureDir, n), 'utf8'));
-    return { accounts: () => at('accounts.json'), funds: () => at('funds.json'), positions: () => at('positions.json'), orders: () => at('orders.json') };
+const CLI_READS = ['sim account list', 'sim account funds', 'sim position US_OPTION', 'sim order list US_OPTION'];
+const MCP_READS = ['sim_trade_account_list', 'sim_trade_cash_info', 'sim_trade_position_list', 'sim_trade_history_order_list'];
+
+function unwrapEnvelope(payload, name) {
+  if (payload && typeof payload === 'object' && 'ret_code' in payload) {
+    if (Number(payload.ret_code) !== 0) throw new Error(`BROKER_READ_FAILED ${name} ret_code=${payload.ret_code} ${String(payload.ret_msg).slice(0, 80)}`);
+    return payload.data ?? {};
+  }
+  return payload;
+}
+
+export function makeReader(pin, readsDir) {
+  if (readsDir) {
+    const at = (n) => unwrapEnvelope(JSON.parse(readFileSync(join(readsDir, n), 'utf8')), n);
+    // The names recorded in the decision line are the calls that produced these payloads. On this lane
+    // that is the MCP connector (docs/mcp_surface.md §3b), never the CLI — a decision that claimed
+    // `sim account list` would be claiming a read the local run contract forbids.
+    return {
+      via: 'mcp-payload-dir',
+      reads: MCP_READS,
+      accounts: () => at('accounts.json'), funds: () => at('funds.json'), positions: () => at('positions.json'), orders: () => at('orders.json'),
+    };
   }
   const fmt = ['--format', 'json'];
   return {
+    via: 'cli',
+    reads: CLI_READS,
     accounts: () => cli(['sim', 'account', 'list', ...fmt]),
     funds: () => cli(['sim', 'account', 'funds', '--account', pin.account_id, ...fmt]),
     positions: () => cli(['sim', 'position', '--account', pin.account_id, '--market', 'US_OPTION', ...fmt]),
@@ -145,6 +169,7 @@ export function observe(reader, pin) {
     account: row, positions: openPositionsOf(positionRows), positionRows,
     ghostPositionRows: positionRows.length - openPositionsOf(positionRows).length,
     orders, workingOrders: workingOrdersOf(orders), cash, equity,
+    read_via: reader.via || 'cli', broker_reads: reader.reads || CLI_READS,
   };
 }
 
@@ -218,7 +243,8 @@ export function buildTick({ pin, obs, budget, ladder, nowMs, startedMs, priorHea
       cash: obs.cash,
       equity: obs.equity,
       budget_rolled: rolled.reason,
-      broker_reads: ['sim account list', 'sim account funds', 'sim position US_OPTION', 'sim order list US_OPTION'],
+      broker_reads: obs.broker_reads || CLI_READS,
+      broker_read_transport: obs.read_via || 'cli',
     },
   };
   const budgetPatch = { cash: obs.cash, equity: obs.equity, positions_open: obs.positions.length, as_of: ts };
@@ -273,7 +299,12 @@ function configVersion(root = ROOT) {
 
 function run(argv) {
   const flag = (n) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
-  const fixtureDir = flag('fixture-dir');
+  // `--read-from` is the production input on this lane: a directory of the broker payloads the run itself
+  // fetched over MCP. `--fixture-dir` is the same reader under its original test name. The default reader
+  // shells out to the moomoo CLI, which the local run contract forbids, so before this flag existed every
+  // monitor tick wrote its own wrapper (`.run/monitor-20261119T1626Z-local-49166/fast_tick.mjs`) around
+  // `buildTick` — the scratch-script cost this file exists to remove, back again by another door.
+  const readsDir = flag('read-from') ?? flag('fixture-dir');
   const stateDir = resolve(flag('state-dir') ?? join(ROOT, 'state'));
   const dry = argv.includes('--dry-run');
   const startedMs = flag('tick-started') ? Date.parse(flag('tick-started')) : Date.now();
@@ -284,7 +315,7 @@ function run(argv) {
   const ladder = params.drawdown_ladder;
   const ceilingS = params.execution.heartbeat_max_age_seconds;
 
-  const obs = observe(makeReader(pin, fixtureDir), pin);
+  const obs = observe(makeReader(pin, readsDir), pin);
   // Completion is sampled after the reads, not before them: `tick_duration_seconds` is the number the
   // cadence question turns on, and stamping it from the same instant that starts the clock reports 0s for a
   // tick that spent two seconds in the broker.
@@ -444,6 +475,63 @@ function selftest() {
     e = '';
     try { observe(wrongShape, pin); } catch (err) { e = err.message; }
     if (!/ACCOUNT_PIN_MISMATCH/.test(e)) throw new Error(`type/market drift accepted: ${e}`);
+  });
+  // The production input path, end to end: MCP payloads on disk in, heartbeat and decision line out.
+  // Everything above tests buildTick as a library; the runs that improvised wrappers were working around
+  // the *absence* of a tested command, so the command itself is what this case has to prove.
+  check('--read-from publishes a heartbeat from saved broker payloads', () => {
+    const reads = mkdtempSync(join(tmpdir(), 'drmb-tick-reads-'));
+    const state = mkdtempSync(join(tmpdir(), 'drmb-tick-state-'));
+    // Mixed on purpose: the connector's `data` object is what the 19 Nov runs saved, the full
+    // `{ret_code, ret_msg, data}` envelope is what a run gets if it dumps the tool result verbatim, and
+    // every numeric arrives as a string. Accepting only one of the three sends the run back to a wrapper.
+    const acc = { accounts: [{ account_id: '5829941', account_type: 2, market_id: 100 }, { account_id: '546005', account_type: 1, market_id: 1 }] };
+    writeFileSync(join(reads, 'accounts.json'), JSON.stringify(acc));
+    writeFileSync(join(reads, 'funds.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { balance: '99000.00', total_asset: '99997.86' } }));
+    writeFileSync(join(reads, 'positions.json'), JSON.stringify([{ symbol: 'SPY', qty: '0', mv: '0', cur_price: '728.31', today_profit: '-0.15' }]));
+    writeFileSync(join(reads, 'orders.json'), JSON.stringify({ orders: [{ order_id: '3117916', status: 4, qty: '1', cum_qty: '1', create_time: '1795099628000000' }] }));
+    writeFileSync(join(state, 'budget.json'), JSON.stringify({ ...flatBudget, cash: 99000, equity: 99997.86 }, null, 1));
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/monitor_tick.mjs'), '--read-from', reads, '--state-dir', state,
+      '--now', new Date(nowMs).toISOString(), '--tick-started', new Date(nowMs - 5000).toISOString(), '--run-id', 'monitor-selftest-run'], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`exit ${r.status}: ${(r.stderr || r.stdout).slice(0, 200)}`);
+    const hb = JSON.parse(readFileSync(join(state, 'heartbeat.json'), 'utf8'));
+    eq(hb.source, 'monitor_tick', 'heartbeat source');
+    eq(hb.account_id, '5829941', 'heartbeat account');
+    eq(hb.positions_checked, 0, 'positions checked');
+    const line = JSON.parse(readFileSync(join(state, 'decisions.jsonl'), 'utf8').trim());
+    eq(line.reason_code, 'MONITOR_TICK_OK', 'decision reason');
+    if (line.decision_id === hb.run_id) throw new Error('decision_id must come from the ledger, not the run id');
+    eq(line.metrics.broker_read_transport, 'mcp-payload-dir', 'transport recorded');
+    eq(line.metrics.broker_reads, MCP_READS, 'the reads recorded are the MCP calls, not CLI argv');
+    if (line.metrics.broker_reads.some((s) => s.includes(' '))) throw new Error('a payload-dir tick recorded a CLI invocation it did not make');
+    const budget = JSON.parse(readFileSync(join(state, 'budget.json'), 'utf8'));
+    eq(budget.kill_switch, false, 'the tick never touches the operator control');
+    eq(budget.notes, ['keep me'], 'operator notes survive a production tick');
+    eq(budget.equity, 99997.86, 'equity comes from the payload');
+    eq(budget.as_of, hb.ts, 'the re-mark timestamp is the tick timestamp');
+  });
+  check('a broker read that reports failure is not read as a flat book', () => {
+    const reads = mkdtempSync(join(tmpdir(), 'drmb-tick-reads-'));
+    const state = mkdtempSync(join(tmpdir(), 'drmb-tick-state-'));
+    writeFileSync(join(reads, 'accounts.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { accounts: [{ account_id: '5829941', account_type: 2, market_id: 100 }] } }));
+    writeFileSync(join(reads, 'funds.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { balance: '100000', total_asset: '100000' } }));
+    writeFileSync(join(reads, 'positions.json'), JSON.stringify({ ret_code: 301101, ret_msg: 'quota exceeded, retry after 60s', data: {} }));
+    writeFileSync(join(reads, 'orders.json'), JSON.stringify({ orders: [] }));
+    writeFileSync(join(state, 'budget.json'), JSON.stringify({ ...flatBudget, cash: 100000, equity: 100000 }, null, 1));
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/monitor_tick.mjs'), '--read-from', reads, '--state-dir', state,
+      '--now', new Date(nowMs).toISOString(), '--tick-started', new Date(nowMs - 5000).toISOString()], { encoding: 'utf8' });
+    if (!/BROKER_READ_FAILED/.test(r.stderr) || r.status === 0) throw new Error(`a failed position read published anyway: exit ${r.status} ${r.stderr.slice(0, 120)}`);
+    if (existsSync(join(state, 'heartbeat.json'))) throw new Error('a failed read published a heartbeat');
+  });
+  check('a payload set for another account stops the production tick', () => {
+    const reads = mkdtempSync(join(tmpdir(), 'drmb-tick-reads-'));
+    const state = mkdtempSync(join(tmpdir(), 'drmb-tick-state-'));
+    writeFileSync(join(reads, 'accounts.json'), JSON.stringify({ accounts: [{ account_id: '546005', account_type: 1, market_id: 1 }] }));
+    writeFileSync(join(state, 'budget.json'), JSON.stringify(flatBudget, null, 1));
+    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/monitor_tick.mjs'), '--read-from', reads, '--state-dir', state,
+      '--now', new Date(nowMs).toISOString(), '--tick-started', new Date(nowMs - 5000).toISOString()], { encoding: 'utf8' });
+    if (r.status !== 4 && !/ACCOUNT_PIN/.test(r.stderr)) throw new Error(`foreign account accepted: exit ${r.status} ${r.stderr.slice(0, 120)}`);
+    if (existsSync(join(state, 'heartbeat.json'))) throw new Error('a rejected tick published a heartbeat');
   });
   check('empty broker payloads parse as flat rather than as one phantom row', () => {
     eq(rowsFrom({}, 'positions'), [], 'empty object');

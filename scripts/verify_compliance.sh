@@ -336,11 +336,15 @@ fi
 # 13b. The fast tick must be executed by code, not authored per run. On 18-19 Nov every tick was a fresh
 #      scratch script under .run/ with the broker figures pasted into a literal, which reconciles
 #      state/budget.json against numbers copied out of it — and cost a median 63.1s per tick.
+#      The flag is part of the assertion, not decoration: without an input path for saved payloads the
+#      engine could only read through the CLI, which the local run contract forbids, so the wrapper came
+#      straight back. Asserting the filename alone was satisfied by a prompt that called an unusable path.
 if node scripts/monitor_tick.mjs --selftest >/dev/null 2>&1 \
-   && grep -q 'scripts/monitor_tick.mjs' prompts/monitor_auditor_agent.md; then
-  ok "monitor_tick.mjs executes the fast tick on real reads and the auditor prompt calls it"
-else no "the fast tick has no code executor, or the prompt does not call scripts/monitor_tick.mjs"
-  hint "a heartbeat computed from transcript numbers is not monitoring evidence; the script exits 2 and writes nothing unless the mode is fast"
+   && grep -q 'monitor_tick.mjs --read-from' prompts/monitor_auditor_agent.md \
+   && grep -q 'sim_trade_position_list' prompts/monitor_auditor_agent.md; then
+  ok "monitor_tick.mjs executes the fast tick from saved MCP payloads, and the auditor prompt uses --read-from"
+else no "the fast tick has no code executor, or the prompt still has no MCP-only input path"
+  hint "a heartbeat computed from transcript numbers is not monitoring evidence; --read-from is what lets this lane run the engine at all, and the script exits 2 and writes nothing unless the mode is fast"
 fi
 
 # 13c. The funnel stages that are arithmetic must also be executed by code. This is the same rule as 13b

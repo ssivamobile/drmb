@@ -134,6 +134,15 @@ function adxWilder(bars, period = 14) {
 // ---------------------------------------------------------------- cohort
 
 function cohortSymbols(payload) {
+  // The L0 eligibility artifact is `{names:[{symbol, price, market_cap, adv20}]}`; the live screener
+  // payload is `data.items[].results[]`. Both describe the same cohort, and the funnel hands this file the
+  // first one, so accepting only the screener shape would make the `--cohort state/universe.json` citation
+  // in prompts/research_agent.md a fiction and push the run back to hand-building a list.
+  if (Array.isArray(payload?.names)) {
+    return payload.names.filter((n) => n && n.symbol).map((n) => ({
+      symbol: n.symbol, last: n.price ?? null, mktcap: n.market_cap ?? null, adv20: n.adv20 ?? null, chgRate20: null,
+    }));
+  }
   const items = payload?.data?.items ?? payload?.items ?? (Array.isArray(payload) ? payload : []);
   const rows = [];
   for (const it of items) {
@@ -433,6 +442,16 @@ function main() {
   for (const r of results) counts[`${r.verdict}:${r.reason_code}`] = (counts[`${r.verdict}:${r.reason_code}`] || 0) + 1;
   console.log(`side=${side} considered=${results.length} of cohort=${cohort.length} pass=${passes.length} developing=${developing.length}`);
   console.log(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${v}`).join('  '));
+  // A cohort that fails 520 for 520 on history is a fetch-count problem, not a market answer, and the
+  // histogram alone does not say what to ask for. On 19 Nov a 70-bar cohort fetch cost a full cycle to
+  // discover it was one bar short of the requirement; the number belongs in the output, not in a comment.
+  const histFails = results.filter((r) => r.reason_code === 'INSUFFICIENT_HISTORY').length;
+  if (results.length && histFails === results.length) {
+    const sg = cfg.params.signals.long;
+    console.log(`NOTE every name failed INSUFFICIENT_HISTORY — the candles in ${klDir} are shorter than `
+      + `${sg.trend.slow_sma}+${sg.breakout.lookback_days}+1 completed sessions plus the one in progress. `
+      + 'Re-fetch the cohort with that many bars; this is not a market verdict.');
+  }
   for (const r of results.sort((a, b) => (b.metrics.score ?? -1) - (a.metrics.score ?? -1)).slice(0, 15)) {
     const mt = r.metrics;
     console.log([r.verdict.padEnd(4), r.symbol.padEnd(10), r.reason_code.padEnd(22),
@@ -549,6 +568,17 @@ function selftest() {
   const cs = cohortSymbols(sample);
   ok('screener rows decode last price and 20-day average volume', cs[0].last === 1433.48 && cs[0].adv20 === 33927386, JSON.stringify(cs[0]));
   ok('an empty screener payload yields an empty list the caller refuses', cohortSymbols({ data: { items: [] } }).length === 0);
+  // The L0 artifact is a `{names:[…]}` eligibility record, not a screener page. It is what the research
+  // prompt hands this file, so the citation and the reader have to agree or the run improvises again.
+  const uni = cohortSymbols({ fetched_at: '2026-11-19T12:00:00Z', names: [
+    { symbol: 'US.AAPL', sector: 'Consumer Electronics', price: 352.46, market_cap: 5.12e12, adv20: null },
+    { symbol: 'US.NOW', sector: 'Software', price: 816.75, market_cap: 9.9e11 },
+    { symbol: null, price: 1 },
+  ] });
+  ok('the eligibility artifact is a cohort: symbols, price and market cap come through, a null row is dropped',
+    uni.length === 2 && uni[0].symbol === 'US.AAPL' && uni[0].last === 352.46 && uni[1].mktcap === 9.9e11, JSON.stringify(uni));
+  ok('a universe artifact with no names is still the empty cohort the caller refuses',
+    cohortSymbols({ names: [] }).length === 0);
 
   const kenv = normalize(barsFrom({ kline_list: [
     { time_key: 2, date: 20260102, close_price: '10', high_price: '11', low_price: '9', open_price: '9.5', volume: '1000' },
