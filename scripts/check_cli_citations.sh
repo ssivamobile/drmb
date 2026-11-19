@@ -18,7 +18,11 @@ node -e '
   const AGGREGATES = ["broker","capital","company","corporate-actions","economic-calendar","financials",
     "ipo-list","option-data","plate","research","search","shareholders","short","watchlist","valuation"];
   const FLAT_ROOTS = ["market-state","trading-days","stock-screen","option-screen","warrant-screen",
-    "combo-option-quote","future-info","referencefuture-list","order-book"];
+    "combo-option-quote","future-info","referencefuture-list","order-book",
+    // Proven callable 20 Nov 2026: `moomoo option-earnings-screener --option-market US_SECURITY
+    // --page-size 200 --format json` returned data.items[] and pagination.total 5548, and 28 pages were
+    // walked to pagination.completed=true. It reads like a variant of an aggregate but is its own root.
+    "option-earnings-screener"];
   // unusual: tree read from `moomoo unusual --help`, v0.5.0, 17 Nov 2026 (docs/cli_surface.md).
   const OTHER_TREES = ["sim","option","auth","account","unusual"];
   // Not in the extracted sources; load-bearing in the prompts. Q0e was to confirm each one, and on 17 Nov

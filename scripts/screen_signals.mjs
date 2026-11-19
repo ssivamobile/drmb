@@ -292,7 +292,7 @@ export function screenOne(sym, bars, spyBars, cfg, opts = {}) {
     return fail('NO_BREAKOUT', `composite ${metrics.score.toFixed(2)} below research_keep_min ${p.composite_score.research_keep_min}`);
   }
 
-  return { ...m, verdict: 'PASS', reason_code: 'CANDIDATE_PASS', developing: false, metrics };
+  return { ...m, verdict: 'PASS', reason_code: 'CANDIDATE_PASS', side: 'long', developing: false, metrics };
 }
 
 
@@ -514,6 +514,9 @@ function selftest() {
     ? `rsi=${base.metrics.rsi14.toFixed(1)} adx=${base.metrics.adx14.toFixed(1)} vol=${base.metrics.vol_multiple.toFixed(2)}x rs=${(base.metrics.rs_vs_spy_20d * 100).toFixed(1)}%`
     : base.reason;
   ok('a rising, breakout, volume-confirmed name passes', base.verdict === 'PASS', measured);
+  // L3 has to know which option type to quote. A PASS row with no side was read as a put, so a long
+  // candidate was screened against calls it never received and reported NO_GREEKS (19 Nov).
+  ok('a long PASS row labels its side for the contract selector', base.side === 'long', `side=${base.side}`);
   ok('the fixture lands inside the published strength band, not above it',
     base.metrics.rsi14 >= sg.strength.rsi_min && base.metrics.rsi14 <= sg.strength.rsi_max, `rsi ${base.metrics.rsi14?.toFixed?.(1)}`);
 

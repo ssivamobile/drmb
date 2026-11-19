@@ -139,6 +139,13 @@ export function roundTripFees(contracts, premiumMid, fees) {
   return r4(perSide(contracts) + perSide(contracts) + sellExtras);
 }
 
+// A long candidate must be judged on calls and a short one on puts, so the side has to survive the trip
+// from the screener to here. `--side both` cannot invent one: on 19 Nov a long row with no label was
+// silently judged as a put, every call quote went unmatched, and the book was told NO_GREEKS.
+export function resolveSide(row, want) {
+  return row.side || (want === 'both' ? null : want);
+}
+
 // Returns {verdict, reason_code, ...numbers}. Every reject carries the number that caused it, which is
 // the whole point of the file: a reason without a value is not auditable.
 export function selectOne(c, snaps, cfg, o = {}) {
@@ -345,9 +352,15 @@ function main() {
     const uniRow = universe && (Array.isArray(universe.universe) ? universe.universe : universe.rows || []).find
       ? (Array.isArray(universe.universe) ? universe.universe : universe.rows || []).find((u) => String(u.symbol || u.code).endsWith(bare)) : null;
     const earn = earnings && (earnings[bare] || earnings[bare.toUpperCase()] || null);
+    const rowSide = resolveSide(r, want);
+    if (!rowSide) {
+      out.push({ verdict: 'REJECT', reason_code: 'SIDE_UNSTATED', symbol: r.symbol,
+        note: 'the screen row carries no side and --side both cannot invent one' });
+      continue;
+    }
     const days = earn && earn.date ? Math.round((Date.parse(`${earn.date}T00:00:00-05:00`) - Date.parse(now)) / 86400000) : null;
     out.push(selectOne({ symbol: r.symbol, chain, metrics: r.metrics }, snapList, cfg, {
-      side: r.side, now, regime, equity: num(budget.equity), heat_pct: num(budget.heat_pct) || 0,
+      side: rowSide, now, regime, equity: num(budget.equity), heat_pct: num(budget.heat_pct) || 0,
       spot: num(spotMap[bare] != null ? spotMap[bare] : r.metrics && r.metrics.close),
       structuralMovePct: r.metrics && r.metrics.structural_move_pct,
       earnings_date: earn && earn.date ? earn.date : null, earnings_days: days,
@@ -476,6 +489,19 @@ function selftest(cfg) {
   ok('a PUT row whose delta is positive is a data contradiction, not a leg', wrongSign.reason_code === 'NUMBERS_DONT_RECONCILE', wrongSign.reason_code);
   const callOnly = run([{ ...put('US.X261218C100000', 100, EXPIRY), option_type: 'CALL' }], [gq]);
   ok('a call-only chain cannot screen a short side', callOnly.reason_code === 'NO_CHAIN', callOnly.reason_code);
+  // The 19 Nov defect: an unlabelled screen row left `side` undefined, selectOne defaulted to 'short', and
+  // a book of calls was judged against put quotes. The reject must name the missing input, not NO_GREEKS.
+  const goodCall = { ...put('US.X261218C100000', 100, EXPIRY), option_type: 'CALL' };
+  const cq = { ...gq, code: 'US.X261218C100000', option_type: 'CALL', delta: 0.65 };
+  const longOk = run([goodCall], [cq], { side: 'long' });
+  ok('a long side is judged on calls and passes', longOk.verdict === 'PASS' && longOk.contract === 'US.X261218C100000',
+    longOk.reason_code);
+  const crossedSide = run([goodCall], [gq], { side: 'long' });
+  ok('calls quoted against put rows -> NO_GREEKS naming the unmatched count',
+    crossedSide.reason_code === 'NO_GREEKS' && crossedSide.unmatched === 1, `unmatched=${crossedSide.unmatched}`);
+  ok('an unlabelled row with --side both is SIDE_UNSTATED, never a silent put', resolveSide({}, 'both') === null);
+  ok('--side long labels an unlabelled row', resolveSide({}, 'long') === 'long');
+  ok("the row's own side beats the flag", resolveSide({ side: 'short' }, 'long') === 'short');
   const noChain = run([], []);
   ok('empty chain -> NO_CHAIN, never a silent zero', noChain.reason_code === 'NO_CHAIN', noChain.reason_code);
   const unknown = run([good], [gq], { earnings_date: null, earnings_days: null });

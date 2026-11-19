@@ -396,6 +396,23 @@ How those runs are built, and what that means for a judge reading a transcript:
   `execution.heartbeat_max_age_seconds` or takes its own completed tick immediately before submitting, and a
   refused entry releases the lease at once rather than sitting on it. Raising the ceiling is not the answer:
   `params@0000005` is the only ceiling experiment here and its falsifier fired.
+- **The funnel runs end to end, and on 19 Nov it ended with no entry.** At 17:2xZ: L0 520 names (100% of the
+  universe considered), L1/L2 18 passers (17 short, 1 long), L3 priced all 18 — 0 PASS. The shorts rejected as
+  `SPREAD_TOO_WIDE` 12, `PREMIUM_OUT_OF_BAND` 3, `NO_STRIKE_IN_DELTA_BAND` 1, `EARNINGS_DATE_UNKNOWN` 1; the
+  long (VIK 2026-12-18 95 call) is quoted 25.2% wide. The twelve spread rejects measured 6.8%–19% of mid
+  against a 5% ceiling on premiums of $0.45–$18.30, so the book is asking for 0.55–0.75-delta single-name puts
+  quoted tight and the tape is not offering them. Nothing was submitted. Widening
+  `contract.liquidity.max_spread_pct_of_mid` is an experiment with a revision bump and a falsifier at the
+  day's close, not a mid-session reaction to an empty histogram.
+- **Full coverage exposed two defects that 2.7% coverage had hidden.** `screen_signals.mjs` stamped `side` on
+  its short PASS rows only, so `select_contracts.mjs` judged the one long candidate as a put, joined nine call
+  quotes against nine put codes, matched nothing, and reported `NO_GREEKS` — a wrong answer wearing the cost
+  of a data problem. Both files now carry the label, `--side both` refuses an unlabelled row as
+  `SIDE_UNSTATED` rather than inventing one, and each file has a test that fails without the fix. The
+  earnings row in `docs/cli_surface.md` was wrong about its own surface: `data.items[]`, not object-keyed;
+  `--option-market US_SECURITY`, not `--market`; paging by `--page-flag` until `pagination.completed`. Run
+  whole (5548 rows, 28 pages) it answers with **no `earnings_timestamp` at all for 7 of the 10 priced names**,
+  so `EARNINGS_DATE_UNKNOWN` is what the fail-closed reading is for, not a parser bug.
 - **The tool deny-list is prose here.** On this machine the connector exposes live `trading_*`/`account_*`
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of

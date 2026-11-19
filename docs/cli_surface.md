@@ -211,7 +211,7 @@ incidental.
 | `quote <OPTION_CODE>` | `option_ex_data` | `delta`, `open_interest`, `implied_volatility`, `premium` — **no bid/ask**, so it cannot price the spread gate |
 | `option-chain-statistic <SYM>` | per-expiry rows | `expected_move`, `iv`, `call_volume`, `put_volume`. Expiry-level: fine for a term-structure sanity check, too coarse for a per-contract gate |
 | `option-iv-smile <SYM>` | per-strike rows | IV only. No delta, no book |
-| `option-earnings-screener` | `data` — **object-keyed**, not an array | 5507 optionable US names with next `earnings_timestamp`, `iv_rank`, `expected_move_ratio`. This is the earnings-date source for the L3, not the calendar below |
+| `option-earnings-screener` | `data.items[]` | optionable US names with next `earnings_timestamp`, `iv_rank`, `expected_move_ratio`. This is the earnings-date source for the L3, not the calendar below. Required flag `--option-market US_SECURITY` (verified 20 Nov: without it the API answers `[BAD_REQUEST] missing required parameter: option_market`, and `--market` is not a flag of this command — it is `earnings-calendar`'s); page with `--page-size`/`--page-flag`, and `pagination.completed` is the only end-of-list signal. 20 Nov 2026: 5548 rows over 28 pages, and **7 of the 10 L2-priced names carry no `earnings_timestamp` at all** — the field is absent, not null-zero, so `EARNINGS_DATE_UNKNOWN` is an expected outcome and not a parser bug |
 
 **`snapshot` is all-or-nothing on a code it cannot resolve.** A 59-code batch containing the abbreviated
 contract forms (`US.COINP300000`) returned `[INVALID_SYMBOL] none of the provided codes resolve to a known
@@ -234,7 +234,9 @@ same option greeks, which is why they were cross-checked against each other on 2
 and identical figures from MCP. A `connection refused` or `[INVALID_SYMBOL]` on the CLI is therefore not
 "start OpenD" — check the symbol form first, then the endpoint.
 
-**`earnings-calendar` cannot answer "does this name report soon".** `--start`/`--end` are enforced at
+**`earnings-calendar` cannot answer "does this name report soon".** The flags are
+`--market US --begin-date --end-date` (verified 20 Nov: `--market` is required, and `--start/--end` are not
+accepted — they answer `unknown flag`), the span is enforced at
 ≤ 7 days (`BAD_REQUEST begin_date and end_date must span at most 7 days`), and a weekly scan of eight
 weeks returned 341 US rows — a hot subset, not the listing. **Absence from that endpoint is not evidence of
 no earnings**; the fail-closed reading (`EARNINGS_DATE_UNKNOWN`, drop) belongs to
