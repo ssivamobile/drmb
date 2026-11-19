@@ -73,6 +73,14 @@ decision line. Approvals and rejections both get numbers.
 Priority order from `params.yaml#exits`; **first match wins**; X0 and the expiry guards outrank
 everything, including your own opinion.
 
+0. **Roll the date before you mark anything.** `preflight_order.mjs` refuses every entry while
+   `state/budget.json → date` is not the ET date, and nothing else writes it on a schedule. Under the
+   lease, run `node scripts/budget_rollover.mjs --budget state/budget.json --now <UTC ISO-8601> --apply`.
+   It resets exactly `date`, `orders_executed_today`, `orders_reserved_in_flight` and `day_pnl_pct`, and it
+   refuses a file dated ahead of the clock or one it cannot parse. It never touches `kill_switch`, notes,
+   equity or a rung. A refusal here is a P1: do not hand-edit the date. `ALREADY_CURRENT` is the normal
+   answer on every tick after the first of the day.
+
 1. **Mark from the broker**, never from your own books: `sim_trade_position_list` and
    `sim_trade_cash_info`, with `acc_id` = `state/budget.json → account_id` and `market` =
    `config/schedule.json → paper_account.market_id`; quotes from `quote_market_snapshot`. Use no other

@@ -401,6 +401,18 @@ duration go into the decision line so tick ages can be measured; if fast ticks s
 `verify_compliance.sh` runs the module's self-test and checks the auditor prompt and the schedule payload
 both cite it.
 
+`state/budget.json → date` is moved by `node scripts/budget_rollover.mjs --now <UTC ISO> --apply`, run under
+the lease by the first monitor tick of each ET day. The gate refuses every entry while that date is stale, and
+nothing else in the tree writes it on a schedule. The rollover resets exactly four fields and refuses a file
+dated ahead of the clock.
+
+Two environment facts bite the local lane. `scripts/cloud_state.sh pull` refuses whenever a `moomoo` CLI is
+on PATH, which it is in an interactive shell (`.zshrc`), so a run that needs to seed or link state must not
+inherit that PATH — the selftest strips it for every case and injects it only to prove the refusal. And the
+stock capability test's buy leg is refused outside `challenge_rules.yaml#G16`'s internal entry window
+(09:45–15:30 ET) by `probe/stock_mcp_plan.mjs` itself; the sell leg is deliberately exempt, because a
+close that the entry window can block is a position the system cannot get out of.
+
 ## The stock capability path
 
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit
@@ -421,9 +433,10 @@ no option chain. It is not a strategy entry: it sets no stop and no target, and 
   or refuses with the name of the control it enforced. The caller submits the printed object verbatim;
   nothing assembles order arguments by hand.
 
-The 2026-11-19 09:36 ET one-shot runs that planner for a single 1-share US.SPY round trip, before the
-first entry cycle at 10:00. Caps: `max_shares` 2 and `max_notional_usd` 1000, so one SPY share fits and
-two do not. A refusal is the test result; it is never overridden.
+The 2026-11-19 09:46 ET one-shot runs that planner for a single 1-share US.SPY round trip, after the
+09:45 open of `G16`'s internal entry window and before the first entry cycle at 10:00. Caps: `max_shares`
+2 and `max_notional_usd` 1000, so one SPY share fits and two do not. A refusal is the test result; it is
+never overridden.
 
 ## Flattening, on purpose
 

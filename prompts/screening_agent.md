@@ -59,8 +59,10 @@ or call a moomoo CLI, and never call the MCP endpoint over HTTP.
     `challenge_rules.yaml#fees.options` makes a 1-lot several times more expensive per contract than a
     10-lot — that is why the floor is `sizing.contracts.min` and not 1.
 12. **Score** `SCORE_BELOW_CUT` below `composite_score.shortlist_keep_min`.
-13. **Rank & truncate** to `screening.shortlist_size.min..max` by `score` with liquidity as the
-    tie-breaker.
+13. **Rank & truncate** to at most `screening.shortlist_size.max` by `score` with liquidity as the
+    tie-breaker. `screening.shortlist_size.min` is the size a normal session is expected to reach, not a
+    gate that voids what you have: if one candidate clears every gate, it is the shortlist and the decision
+    line says so. Never pad a shortlist to reach the minimum.
 
 ## Sizing (propose; the auditor confirms)
 Use `config/params.yaml#sizing` verbatim and show your arithmetic in the record. Every operand below is

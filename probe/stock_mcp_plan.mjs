@@ -35,6 +35,10 @@ const PIN = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8
 const POLICY = PARAMS.capability_probe.stock_lifecycle;
 const FRESH_MS = PARAMS.data_quality.max_quote_age_seconds * 1000;
 const CASH_FLOOR_USD = RULES.limits.find((r) => r.id === 'G21')?.internal_cash_floor_usd;
+const ENTRY_WINDOW = RULES.limits.find((r) => r.id === 'G16')?.internal_entry_window_et;
+
+const etHHMM = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+const clock = (s) => String(s ?? '').replace(/_ET$/, '');
 
 const finite = (n) => typeof n === 'number' && Number.isFinite(n);
 const fail = (reason) => { throw new Error(reason); };
@@ -66,11 +70,23 @@ export function planStockOrder(request, book, now = Date.now()) {
   if (r.side !== 'buy' && r.side !== 'sell') fail('INVALID_SIDE');
   if (!Number.isInteger(r.shares) || r.shares < 1) fail('INVALID_SHARES');
   if (r.shares > POLICY.max_shares) fail(`CAP_SHARES: ${r.shares} > ${POLICY.max_shares}`);
+  // Session before book, and entry-side only: the window is a property of the request, so a test refused
+  // here needs no live quote to explain itself, and a stale book can never mask an out-of-session order.
+  // The SELL leg is exempt on purpose — it is the leg that closes the test position, and a capability
+  // check that can open at 15:44 but is refused at 15:46 has manufactured the exact risk it measures.
+  if (r.side === 'buy') {
+    if (!finite(now)) fail('INVALID_CLOCK');
+    if (!ENTRY_WINDOW?.start || !ENTRY_WINDOW?.end) fail('SESSION_WINDOW_UNCONFIGURED');
+    const hhmm = etHHMM(now);
+    if (hhmm < clock(ENTRY_WINDOW.start) || hhmm > clock(ENTRY_WINDOW.end)) {
+      fail(`OUT_OF_SESSION: ${hhmm} ET is outside the G16 internal entry window ${ENTRY_WINDOW.start}-${ENTRY_WINDOW.end}`);
+    }
+  }
+  if (!finite(now)) fail('INVALID_CLOCK');
   if (!book) fail('NO_TWO_SIDED_BOOK');
   if (book.symbol && book.symbol !== r.symbol) fail('QUOTE_SYMBOL_MISMATCH');
   if (![book.bid, book.ask].every(finite) || book.bid <= 0 || book.ask <= book.bid) fail('INVALID_BOOK');
   if (!finite(book.book_at_ms) || now - book.book_at_ms > FRESH_MS || book.book_at_ms > now) fail('STALE_BOOK');
-  if (!finite(now)) fail('INVALID_CLOCK');
 
   const price = r.side === 'buy' ? book.ask : book.bid;
   const notional = r.shares * price;

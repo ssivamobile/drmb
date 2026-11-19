@@ -333,6 +333,21 @@ if node -e '
   hint "chat attachments are not copied into a Schedule; the payload text is all the run gets"
 fi
 
+echo "== the ET date rollover has an owner =="
+
+# 14. preflight refuses entries while budget.date is stale, so something has to move it.
+if node scripts/budget_rollover.mjs --selftest >/dev/null 2>&1; then
+  ok "budget_rollover.mjs resets exactly date/counters/P&L and refuses everything else"
+else no "scripts/budget_rollover.mjs self-test failed"; hint "the gate refuses on a stale budget.date; a rollover that guesses is worse than none"
+fi
+
+# 15. Both places a run reads the monitor rules must name it.
+for f in prompts/monitor_auditor_agent.md config/schedule.json; do
+  if grep -q 'budget_rollover.mjs' "$f"; then ok "$f names the date rollover"; else
+    no "$f never calls scripts/budget_rollover.mjs"; hint "a stale budget.date blocks every entry silently at 09:45"
+  fi
+done
+
 echo
 printf 'verify_compliance: %s PASS / %s FAIL\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ] || echo "These are eligibility assertions. A FAIL here is not a warning to be talked past."

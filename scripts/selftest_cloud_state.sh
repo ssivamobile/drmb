@@ -17,7 +17,17 @@ mksrc() {
   printf '{"account_id":"5829941","kill_switch":true}\n' > "$1/state/budget.json"
   id "$1" add -A; id "$1" commit -m seed
 }
-run() { DRMB_SRC="$1" DRMB_STATE="$2" bash "$ROOT/scripts/cloud_state.sh" "${@:3}"; }
+# pull() refuses whenever a `moomoo` CLI is on PATH, and the operator's own shell puts one there
+# (.zshrc -> ~/.moomoo/bin). That guard is the point of the last test in this file, so every other
+# case runs on a PATH with the CLI removed — otherwise the first pull dies of the guard and eight
+# unrelated cases fail downstream. The guard itself is exercised explicitly below.
+_parts=(); IFS=: read -r -a _parts <<< "$PATH"
+_no_cli=()
+for _p in "${_parts[@]}"; do
+  [ -n "$_p" ] && [ ! -x "$_p/moomoo" ] && _no_cli+=("$_p")
+done
+NOMOOMOO=$(IFS=:; printf '%s' "${_no_cli[*]}")
+run() { PATH="${DRMB_TEST_PATH:-$NOMOOMOO}" DRMB_SRC="$1" DRMB_STATE="$2" bash "$ROOT/scripts/cloud_state.sh" "${@:3}"; }
 
 q init --bare "$T/remote.git"
 q clone "$T/remote.git" "$T/st1"
@@ -77,7 +87,7 @@ if [ "$rc" = 2 ] && [ ! -d "$T/st2/.git/rebase-merge" ] && [ ! -d "$T/st2/.git/r
 else no "conflict handling: exit $rc, rebase dir present: $(ls -d "$T"/st2/.git/rebase-* 2>/dev/null)"; fi
 
 mkdir -p "$T/bin"; printf '#!/bin/sh\nexit 0\n' > "$T/bin/moomoo"; chmod +x "$T/bin/moomoo"
-OUT=$(PATH="$T/bin:$PATH" run "$T/src1" "$T/st1" pull 2>&1)
+OUT=$(DRMB_TEST_PATH="$T/bin:$NOMOOMOO" run "$T/src1" "$T/st1" pull 2>&1)
 if printf '%s' "$OUT" | grep -q 'MCP only'; then ok "pull refuses when a moomoo CLI is on PATH"
 else no "pull ran with a moomoo CLI on PATH: $OUT"; fi
 

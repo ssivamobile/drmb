@@ -242,6 +242,10 @@ test('stock MCP planner emits a bounded limit order and refuses everything else'
     { acc_id: pin.account_id, market: 100, symbol: 'US.SPY', order_type: 1, order_side: 1, qty: '1', price: '600.02', order_trade_time_type: 1, text: 'STOCK-1234-O' });
   const sell = plan.planStockOrder({ ...buy, side: 'sell', held: 1, sellable: 1, text: 'STOCK-1234-C' }, book, now);
   assert.equal(sell.args.order_side, 2); assert.equal(sell.args.price, '600.00');
+  // ...but the close leg is never blocked by the entry window: 16:30 ET still flattens.
+  const late = Date.parse('2026-11-19T21:30:00Z');
+  assert.equal(plan.planStockOrder({ ...buy, side: 'sell', held: 1, sellable: 1, text: 'STOCK-1234-C' },
+    { ...book, book_at_ms: late - 2000 }, late).args.order_side, 2);
   const cases = [
     [{ ...buy, account_id: '546005' }, book, now, /NOT_SIMULATE_ACCOUNT/],
     [{ ...buy, market: 1 }, book, now, /WRONG_MARKET_ID/],
@@ -257,6 +261,10 @@ test('stock MCP planner emits a bounded limit order and refuses everything else'
     [{ ...buy, text: 'refill funds' }, book, now, /G24/],
     [{ ...buy, text: '' }, book, now, /TEXT_REQUIRED/],
     [{ ...buy, cash: 5002 }, book, now, /CASH_FLOOR/],
+    // The capability test may not open a position outside G16's internal entry window (09:45-15:30 ET):
+    // 08:00 ET is before the open of that window, 16:30 ET is after the entry side has stopped.
+    [buy, book, Date.parse('2026-11-19T13:00:00Z'), /OUT_OF_SESSION/],
+    [buy, book, Date.parse('2026-11-19T21:30:00Z'), /OUT_OF_SESSION/],
   ];
   for (const [req, bk, at, re] of cases) assert.throws(() => plan.planStockOrder(req, bk, at), re);
   assert.equal(plan.bestBook([{ code: 'US.SPY', books: [
