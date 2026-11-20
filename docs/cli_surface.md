@@ -130,8 +130,16 @@ seven days**: `--begin-date 2026-11-20 --end-date 2027-01-04` exits 1 with
 why an earnings map for a 21–45 DTE band is built by walking consecutive windows rather than in one call.
 The payload is `{items: […]}` with `code`, `earnings_date` (`YYYY-MM-DD`), `earnings_timestamp`
 (microseconds), `name`, `period_text`, `pub_type` (`BEFORE`/`AFTER`), `published` and the
-`eps_predict`/`revenue_predict`/`ebit_predict` estimates — note that this command *does* carry a timestamp,
-unlike `option-earnings-screener`, which is the only reason it is the source for `state/earnings.json`. A
+`eps_predict`/`revenue_predict`/`ebit_predict` estimates. The claim that it carries a timestamp *unlike*
+`option-earnings-screener` was wrong and is corrected here: the screener carries `earnings_timestamp` too
+(microseconds on both surfaces), so the two are alternatives rather than a source and a fallback, and
+`state/earnings.json` is now the union of both. 20 Nov 2026, real runs: 15 consecutive 7-day calendar
+windows 2026-11-20..2027-02-28 returned 304 US rows and dated 99 of the 520 cohort names; the screener's 28
+pages returned 5596 rows and dated 96; the two agree on 95 shared names and differ by one day on AVGO, MU
+and TAK, which is why the published map takes the **earlier** date (a one-day error must shorten
+`screening.earnings_min_calendar_days`, never lengthen it). Two calendar windows — 2026-12-25..2026-12-31
+and 2027-01-01..2027-01-07 — printed `{}`: a valid empty answer, not a failure, so a walker that treats
+empty stdout-or-`{}` as an error will report a fetch failure for a holiday week. A
 name's absence from every window is not evidence it has no earnings date; it means this endpoint did not
 return it, and `select_contracts.mjs` refuses with `EARNINGS_DATE_UNKNOWN` rather than inferring safety.
 `stock-screen`, `option-screen`, `warrant-screen`, `combo-option-quote`, `future-info`,
@@ -256,9 +264,12 @@ and identical figures from MCP. A `connection refused` or `[INVALID_SYMBOL]` on 
 `--market US --begin-date --end-date` (verified 20 Nov: `--market` is required, and `--start/--end` are not
 accepted — they answer `unknown flag`), the span is enforced at
 ≤ 7 days (`BAD_REQUEST begin_date and end_date must span at most 7 days`), and a weekly scan of eight
-weeks returned 341 US rows — a hot subset, not the listing. **Absence from that endpoint is not evidence of
+weeks returned 341 US rows — a hot subset, not the listing (20 Nov, fifteen windows: 304 rows, 99 of 520
+cohort names dated; the screener's full walk dated 96, so neither surface alone covers even a quarter of the
+eligibility list). **Absence from either endpoint is not evidence of
 no earnings**; the fail-closed reading (`EARNINGS_DATE_UNKNOWN`, drop) belongs to
-`prompts/research_agent.md` and is why the L3 prefers the screener's `earnings_timestamp`.
+`prompts/research_agent.md` and is why `state/earnings.json` is the union of the two surfaces rather than a
+choice between them.
 
 **The plate endpoints rate-limit well below `params.funnel.request_min_interval_ms`.** The first full
 145-plate walk at exactly that spacing (17 Nov 2026, v0.5.0) answered

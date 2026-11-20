@@ -606,10 +606,12 @@ spread and open-interest caps above were not widened, and widening them is not w
 ### The G17 order-size guard was not a control (20 Nov, found by the citation checker)
 
 Writing `docs/architecture.md` put every L3 clause against its owning key, and `scripts/validate_config.sh`
-rejected one citation — `sizing.max_order_qty_fraction_of_strike_volume` — because that key is not in the
-`sizing` section. Following it into the code found the worse half: `scripts/select_contracts.mjs` had the same
-wrong path in the comparison itself, so G17 evaluated `contracts > undefined * volume`, i.e. `contracts >
-NaN`, which is false forever. The guard refused nothing on any book. It was invisible because a gate that
+rejected one citation because its section was wrong: the order-size fraction is a `contract` key, and the
+prose had filed it under `sizing`. That section name is deliberately not repeated here in the backticked
+dotted-path form — the checker reads every such token as a citation, and an example of a broken one is not
+one. Following it into the code found the worse half: `scripts/select_contracts.mjs` had the same wrong path
+in the comparison itself, so G17 evaluated `contracts > undefined * volume`, i.e. `contracts > NaN`, which
+is false forever. The guard refused nothing on any book. It was invisible because a gate that
 never fires looks exactly like a market that never violates it — the 19 Nov reject histogram above has no
 `ORDER_SIZE_UNREALISTIC` row, and at the time that read as "no name was too thin to size", which was not
 information G17 had supplied.
