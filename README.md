@@ -53,6 +53,7 @@ The choice is deliberate in its constraints: single-leg only, so no spreads and 
 | `probe/` | Bounded option capability probe, resumable read-only index research, separate offline stock lifecycle replay, and regression tests. |
 | `docs/cli_surface.md` | Which `moomoo …` commands are verified, which are guessed, which were refuted. `scripts/check_cli_citations.sh` enforces it. |
 | `docs/mcp_surface.md` | The moomoo **MCP connector**: its tool inventory, the `sim_trade_*`-only scope, and where it disagrees with the CLI (`market` is an int, `order_type` is 1/3). |
+| `docs/architecture.md` | **The gate stack.** Every filter from L0 to L4 with the key that owns its threshold and the reason code it emits, plus the clauses that are load-bearing and the ones that are not yet proven. |
 | `state/`, `reports/` | Ignored runtime paths, including symlinks into the authoritative state clone. |
 | `config/bootstrap_budget.json` | Immutable, entries-blocked bootstrap; never overwrites existing shared state. |
 

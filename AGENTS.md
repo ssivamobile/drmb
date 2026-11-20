@@ -73,6 +73,11 @@ it. If you find a number in a prompt that also lives in params, delete it from t
 not tidiness: an agent that reads `delta <= 0.75` in prose and `0.65..0.80` in config will follow the
 looser one, and nothing downstream will look wrong.
 
+The code-side form of that failure is quieter and was found on 20 Nov: `scripts/select_contracts.mjs` read
+`contract.max_order_qty_fraction_of_strike_volume` as a sizing key, so G17's order-size guard compared against
+`NaN` and refused nothing, while every case around it kept passing. `docs/architecture.md` maps each gate to
+the clause that owns it; when you fix one there, add the case that can only pass when the key resolves.
+
 `scripts/validate_config.sh` checks the params↔schema coupling and fails on a dangling citation, so a new
 reference to a file must come with the file.
 

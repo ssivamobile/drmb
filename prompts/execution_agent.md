@@ -70,9 +70,9 @@ The gate builds the order; you supply the record. Its `mcp.arguments` has this s
   is the only durable link between our log and the broker's record. Never omit it, never reuse it.
 - Limit price: start at `min(ask, reference_mid * (1 + max_slippage))`. Chase at most
   `execution.price_chase_ticks` ticks inside `parent_order_lifetime_seconds`.
-- Size: `qty <= execution.max_order_qty_fraction_of_strike_volume * strike_volume` (`G17`). If the
-  approved size violates this, **cut the size and log `sized_down_for_liquidity`** — do not submit an
-  order the challenge's matching model will only partially fill.
+- Size: the order qty may never exceed `contract.max_order_qty_fraction_of_strike_volume` of the strike's
+  volume (`G17`). If the approved size violates this, **cut the size and log `sized_down_for_liquidity`** — do
+  not submit an order the challenge's matching model will only partially fill.
 - Never: a market order, `SELL_TO_OPEN`, `BUY_TO_CLOSE`, an exercise, a scale-in, an average-down.
 
 ## Sequence per order

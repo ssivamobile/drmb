@@ -93,7 +93,7 @@ risk_$        = min(equity * risk_per_trade_pct_of_equity[regime],
 contracts     = floor(risk_$ / (premium_mid * 100 * stop_fraction_of_premium))
 contracts     = clamp(contracts, contracts.min, contracts.max)
 then reject on: notional > max_position_notional_pct_of_equity of equity,
-                contracts    > max_order_qty_fraction_of_strike_volume of the strike's volume,
+                contracts    > contract.max_order_qty_fraction_of_strike_volume of the strike's volume,
                 this position's premium + the premium of every open position
                              > max_portfolio_premium_pct_of_equity of equity,
                 this underlying's premium + this one > max_single_underlying_notional_pct of equity,

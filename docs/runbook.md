@@ -603,6 +603,31 @@ raised for one bounded lifecycle moved as its own revision, params@0000010, rath
 one; `funnel.tier4_chains_max` stays as measured. Neither is a response to a liquidity reject — the
 spread and open-interest caps above were not widened, and widening them is not what the experiment tests.
 
+### The G17 order-size guard was not a control (20 Nov, found by the citation checker)
+
+Writing `docs/architecture.md` put every L3 clause against its owning key, and `scripts/validate_config.sh`
+rejected one citation — `sizing.max_order_qty_fraction_of_strike_volume` — because that key is not in the
+`sizing` section. Following it into the code found the worse half: `scripts/select_contracts.mjs` had the same
+wrong path in the comparison itself, so G17 evaluated `contracts > undefined * volume`, i.e. `contracts >
+NaN`, which is false forever. The guard refused nothing on any book. It was invisible because a gate that
+never fires looks exactly like a market that never violates it — the 19 Nov reject histogram above has no
+`ORDER_SIZE_UNREALISTIC` row, and at the time that read as "no name was too thin to size", which was not
+information G17 had supplied.
+
+Fixed in `params@0000011` with no threshold moved. Two prompts cited the key too: `prompts/execution_agent.md`
+put it under `execution.` inside a longer backticked expression, which is the form the citation checker does
+not parse — so the doc-level control has a blind spot for expressions, and the durable fix is a scan of the
+gate scripts' own parameter reads, not written yet. That is why this fix shipped with a constructed case
+instead of a new checker: the L3 selftest raises `sizing.contracts.max` so the comparison becomes reachable,
+and asserts the refusal names `ORDER_SIZE_UNREALISTIC`. It fails against the old read and passes against the
+new one.
+
+What this does *not* change: at the shipped pair of values the guard still cannot bind, because
+`sizing.contracts.max` is far below one tenth of `contract.liquidity.min_option_volume_today`. It is now a
+backstop that will fire if a cap moves, rather than a sentence in a rule file. No entry behaviour differs
+tonight because of this fix, and no entry should be attributed to it — the revision moves so a judge can tell
+the two parameter sets apart, which is the whole purpose of the stamp.
+
 ## The stock capability path
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit
 buy, fill confirmation, confirmed holding, flatten, fee reconciliation — on something whose price needs

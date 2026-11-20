@@ -274,7 +274,13 @@ export function selectOne(c, snaps, cfg, o = {}) {
   if (notional > sz.max_position_notional_pct_of_equity * eq) {
     return reject('EXPOSURE_CAP', { notional_usd: r2(notional), cap_usd: r2(sz.max_position_notional_pct_of_equity * eq) });
   }
-  if (chosen.volume != null && contracts > sz.max_order_qty_fraction_of_strike_volume * chosen.volume) {
+  // G17's partial-fill guard, read from the section that publishes it. This operand stood as `sz.*` while the
+  // key lives under `contract`, so it evaluated `contracts > undefined * volume` — `contracts > NaN`, which is
+  // false forever. A gate that cannot fire is invisible: every case around it still passed. It is a backstop
+  // rather than a routine reject, because with `sizing.contracts.max` at 10 and the volume floor at 200 the
+  // comparison can only bind once the cap rises past one tenth of that floor — which is exactly the case the
+  // selftest constructs, so a future widening of the cap meets a live gate instead of a dead one.
+  if (chosen.volume != null && contracts > ct.max_order_qty_fraction_of_strike_volume * chosen.volume) {
     return reject('ORDER_SIZE_UNREALISTIC', { contracts, strike_volume: chosen.volume });
   }
   const riskR = perContractRisk * contracts;
@@ -429,9 +435,10 @@ function selftest(cfg) {
   const base = { side: 'short', now, regime: 'AMBER', equity: 100000, heat_pct: 0, spot: 100,
     structuralMovePct: 0.10, earnings_date: '2027-02-03', earnings_days: 76 };
   const EXPIRY = '2026-12-18';
-  const run = (rows, snapRowsIn, over = {}) => selectOne({ symbol: 'US.X', chain: chain(rows),
+  const runWith = (c, rows, snapRowsIn, over = {}) => selectOne({ symbol: 'US.X', chain: chain(rows),
     metrics: { structural_move_pct: over.structuralMovePct === undefined ? base.structuralMovePct : over.structuralMovePct } },
-    snapRows(snapRowsIn), cfg, { ...base, ...over });
+    snapRows(snapRowsIn), c, { ...base, ...over });
+  const run = (rows, snapRowsIn, over = {}) => runWith(cfg, rows, snapRowsIn, over);
   const ok = (name, cond, detail) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${detail ? `  ${detail}` : ''}`); if (!cond) process.exitCode = 1; };
 
   // A clean, fully-quoted 0.65-delta put with 1200 OI: must pass and size from params, not from a guess.
@@ -515,6 +522,16 @@ function selftest(cfg) {
   const tiny = run([good], [gq], { equity: 1000 });
   ok('risk budget too small for contracts.min -> CONTRACTS_BELOW_MINIMUM', tiny.reason_code === 'CONTRACTS_BELOW_MINIMUM',
     `budget=${tiny.risk_budget_usd} per=${tiny.per_contract_risk_usd}`);
+  // G17, exercised at the only place it is reachable. At the shipped values the volume floor and the contract
+  // cap make this comparison unable to bind (10 is never over a tenth of 200), so the cap is raised here --
+  // that is the condition the backstop exists for, and the only way to learn whether its operand resolves.
+  // Every case above passes whether this gate is live or a NaN, which is how the wrong section went unseen.
+  const wideCap = { ...cfg, params: { ...P, sizing: { ...P.sizing, contracts: { ...P.sizing.contracts, max: 30 } } } };
+  const crowd = runWith(wideCap, [good], [quote('US.X261218P100000', { bid: 4.85, ask: 4.95, delta: -0.65,
+    oi: 1200, volume: ct.liquidity.min_option_volume_today, iv: 40, expiryDistance: 29 })], { equity: 2000000 });
+  ok('order size over a tenth of the strike volume -> ORDER_SIZE_UNREALISTIC',
+    crowd.reason_code === 'ORDER_SIZE_UNREALISTIC',
+    `n=${crowd.contracts} strike_volume=${crowd.strike_volume} fraction=${ct.max_order_qty_fraction_of_strike_volume}`);
   // Half-dollar strike grid keeps a $0.01 strike contract out of the book.
   const odd = run([put('US.X261218P100001', 100.01, EXPIRY), good], [quote('US.X261218P100001', { bid: 4.85, ask: 4.95, delta: -0.66, oi: 900, volume: 900, iv: 40, expiryDistance: 29 }), gq]);
   ok('strike_rounding rejects a 0.01 strike grid', odd.contract === 'US.X261218P100000', `chose=${odd.contract}`);

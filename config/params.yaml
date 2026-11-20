@@ -66,7 +66,23 @@ meta:
   #              cannot complete the exit, the ceiling bought an exposure this lane cannot unwind: set it
   #              back to 2.00 and do not raise it again. A PREMIUM_CEILING refusal after this change means
   #              the leg was above 5.00, not that the control went missing.
-  revision: "params@0000010"
+  # 0000011: no threshold moved, and no cap was widened. The key below stopped being decorative.
+  #   decision:  scripts/select_contracts.mjs read contract.max_order_qty_fraction_of_strike_volume from the
+  #              sizing section, so G17's order-size guard compared against NaN; it is read from `contract`
+  #              now, and scripts/selftest_gate.sh runs a constructed case that fails against the old path.
+  #              The two prompts that cite it name the section that publishes it.
+  #   why:       found on 20 Nov by scripts/validate_config.sh, which rejects a citation to a key that does
+  #              not exist -- the doc citation was wrong, and the code path was wronger because it was silent.
+  #              Sample: 19 Nov L3 refused 11 of 11 candidates, none of them with ORDER_SIZE_UNREALISTIC; the
+  #              reason code had never been producible at the shipped caps, so that count carried no
+  #              information about G17 at all.
+  #   expected:  nothing changes about which trades pass, because at sizing.contracts.max the comparison
+  #              cannot bind against contract.liquidity.min_option_volume_today. What changes is that a
+  #              future widening of either cap meets a gate that fires. The selftest case is the observable.
+  #   falsifier: any strategy entry refused ORDER_SIZE_UNREALISTIC while contracts stayed at or below
+  #              sizing.contracts.max and volume at or above the liquidity floor means the arithmetic is
+  #              wrong, not the market: revert to the pre-0000011 read and re-open the question.
+  revision: "params@0000011"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
