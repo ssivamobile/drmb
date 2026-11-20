@@ -52,7 +52,21 @@ meta:
   #              OPTION_VOLUME_TOO_LOW still on top. Then the pattern is not the missing leg, set both
   #              `enabled` keys back to false and revert, and do NOT answer a liquidity reject by widening
   #              a liquidity cap — that is the move this experiment exists to make unnecessary.
-  revision: "params@0000009"
+  # 0000010: capability_probe.max_option_premium_usd 2.00 -> 5.00, for one bounded paper lifecycle.
+  #   decision:  raise the probe ceiling only. `max_option_contracts` stays 1, and no strategy cap moves:
+  #              contract.premium_usd.*, contract.liquidity.*, delta, DTE and sizing are exactly as 0000008.
+  #   why:       the 19 Nov measurement priced two legs that pass the production gate end to end at mids
+  #              $2.41 (BAC 2026-12-18 $50 put) and $4.08 (NKE 2026-12-18 $37.5 put). The ceiling refused
+  #              both, so the transport had been exercised only on a leg the strategy would never pick.
+  #              Sample: 2 priced passes, 0 completed lifecycles.
+  #   expected:  one entry-monitor-exit lifecycle completes in SIMULATE 5829941 at ask <= 5.00, with the
+  #              fill and fee reconciliation agreeing to the ledger. It is a capability test, not a
+  #              position size, and the ceiling does not rise again for a second one.
+  #   falsifier: if the entry fills and the existing confirmed-holding and reconcile-before-retry controls
+  #              cannot complete the exit, the ceiling bought an exposure this lane cannot unwind: set it
+  #              back to 2.00 and do not raise it again. A PREMIUM_CEILING refusal after this change means
+  #              the leg was above 5.00, not that the control went missing.
+  revision: "params@0000010"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -277,7 +291,7 @@ sleeves:
            purpose: "one-variable experiment: does the 21-DTE floor improve or degrade expectancy?" }
 
 capability_probe:
-  max_option_premium_usd: 2.00
+  max_option_premium_usd: 5.00        # params@0000010, one bounded lifecycle; not increasable from a run
   max_option_contracts: 1
   stock_lifecycle:
     min_net_reward_risk: 2.0

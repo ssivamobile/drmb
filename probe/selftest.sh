@@ -51,6 +51,10 @@ const probe = () => {
 };
 const tests = [];
 const moduleUnderTest = await import(pathToFileURL(process.argv[2]));
+// The ceiling is read from the parameter, never written here. When the operator raised it for one bounded
+// lifecycle, a fixture hard-coded at the old number would have kept "passing" by refusing a leg the control
+// now allows — a test that cannot see the change is not the control's regression test.
+const cap = parseArgs([]).maxPremium;
 const test = (name, run) => tests.push({ name, run });
 
 test("execution uses fresh executable-side prices and rejects unsafe entries", () => {
@@ -65,12 +69,19 @@ test("execution uses fresh executable-side prices and rejects unsafe entries", (
     [{ quoteAt: now - 61000 }, /STALE_QUOTE/],
     [{ bookAt: now + 1000 }, /STALE_BOOK/],
     [{ ask: 1.80 }, /SPREAD/],
-    [{ bid: 2.09, ask: 2.11, last: 2.10 }, /PREMIUM/],
+    [{ bid: cap * 1.01, ask: cap * 1.02, last: cap * 1.015 }, /PREMIUM/],
     [{ last: 1.51 }, /QUEUE_PRICE/],
     [{ bid: 1.52 }, /BOOK/],
     [{ last: null }, /LAST/],
   ]) assert.throws(() => price({ ...quote, ...patch }, parseArgs([]), "buy", now), reason);
-  assert.throws(() => price(quote, { ...parseArgs([]), maxPremium: 20 }, "buy", now), /PREMIUM/);
+  assert.throws(() => price(quote, { ...parseArgs([]), maxPremium: cap * 4 }, "buy", now), /PREMIUM/,
+    `a --max-premium above capability_probe.max_option_premium_usd (${cap}) cannot buy back the ceiling`);
+  // The boundary itself, from both sides: an ask exactly at the ceiling is inside it, and one cent over is
+  // not. Without these two the only evidence would be that some unrelated number still refuses.
+  assert.equal(price({ bid: cap * 0.99, ask: cap, last: cap * 0.995, quoteAt: now, bookAt: now },
+    parseArgs([]), "buy", now), cap, `an ask exactly at the ceiling is allowed`);
+  assert.throws(() => price({ bid: cap * 0.99, ask: cap + 0.01, last: cap, quoteAt: now, bookAt: now },
+    parseArgs([]), "buy", now), /PREMIUM/, `an ask one cent over the ceiling is refused`);
   assert.equal(price({ ...quote, bid: 0.8, quoteAt: 0 }, parseArgs([]), "sell", now), 0.8,
     "entry spread, premium and last-trade freshness gates cannot block risk reduction");
 });
@@ -629,8 +640,12 @@ test("invalid premium limits cannot bypass the ceiling", () => {
 });
 
 const expiry = new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10);
+// Deep enough in the money that its intrinsic value alone exceeds the ceiling, whatever the ceiling is:
+// at the old $2.00 this is the $9 strike, at $5.00 it is $5.43. The exclusion below is the filter's claim,
+// so it has to stay a claim after the parameter moves and not become a stale fixture.
+const deepItmStrike = Number((11.43 - cap * 1.2).toFixed(2));
 const fordChain = [
-  { code: "US.F_C9", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 9, strike_time: expiry },
+  { code: "US.F_CDEEP", option_type: "CALL", option_standard_type: "STANDARD", strike_price: deepItmStrike, strike_time: expiry },
   { code: "US.F_C10", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 10, strike_time: expiry },
   { code: "US.F_C11", option_type: "CALL", option_standard_type: "STANDARD", strike_price: 11, strike_time: expiry },
   { code: "US.F_C1167", option_type: "CALL", option_standard_type: "NON_STANDARD", strike_price: 11.67, strike_time: expiry },
@@ -657,7 +672,7 @@ test("selector scans past the at-the-money call to a quoted contract inside ever
 test("selector refuses a contract over the premium ceiling even when its delta passes", () => {
   const cfg = parseArgs([]);
   const cands = chainCandidates(fordChain, 11.43, cfg).filter(c => c.code === "US.F_C11");
-  const { chosen, rejected } = selectContract(cands, [{ code: "US.F_C11", bid_price: 2.10, ask_price: 2.20, delta: 0.70, volume: 5 }], cfg);
+  const { chosen, rejected } = selectContract(cands, [{ code: "US.F_C11", bid_price: cap * 1.01, ask_price: cap * 1.02, delta: 0.70, volume: 5 }], cfg);
   assert.equal(chosen, null);
   assert.equal(rejected[0].reason, "premium exceeds --max-premium");
 });
@@ -749,15 +764,20 @@ grep -q 'Q6 Idempotency.*UNKNOWN' /tmp/st_c2.log || fail "C2: run without --exec
 if submitted; then fail "C2 CRITICAL: an order was submitted although --execute was absent"; fi
 printf 'ok C2: env var alone refused, nothing reached the submit (exit %s)\n' "$C2"
 
-# C3: all keys open but the premium ceiling left at its $2.00 default. The fixture prices the probe
-# contract around $12, so the ceiling is the only thing standing between the run and a submit.
+# C3: all keys open but the premium ceiling left at its parameter default (capability_probe.
+# max_option_premium_usd, raised 2.00 -> 5.00 at params@0000010 for one bounded lifecycle). The fixture
+# prices the probe contract around $12, so the ceiling is the only thing standing between the run and a
+# submit — and that stops being true the moment the ceiling passes $12, so the case says so and stops
+# rather than silently testing nothing.
+CAP_USD=$(awk '/max_option_premium_usd:/ { print $2 + 0; exit }' "$ROOT/config/params.yaml")
+[ "${CAP_USD:-0}" -lt 12 ] || fail "C3: the fixture contract is ~\$12 and the ceiling is now \$${CAP_USD}; this case no longer isolates the premium control"
 sentinel
 set +e
 env PATH="$WITH_FIXTURE" FIXTURE_SENTINEL="$SENTINEL" DRMB_PROBE_AUTHORIZE=PAPER_OK \
   node "$PROBE" --underlying US.SPY --account "$PAPER_ACCOUNT_ID" --execute --yes --out "$OUT" >/tmp/st_c3.log 2>&1
 C3=$?
 set -e
-grep -qi 'max-premium\|exceeds' /tmp/st_c3.log || fail "C3: --max-premium ceiling was not enforced"
+grep -qi 'max-premium\|exceeds' /tmp/st_c3.log || fail "C3: --max-premium ceiling (\$${CAP_USD}) was not enforced"
 grep -q 'Q3e.*FAIL' /tmp/st_c3.log || fail "C3: the selector, not a later gate, must refuse an over-ceiling chain"
 if submitted; then fail "C3 CRITICAL: an order was submitted although the premium ceiling blocked it"; fi
 printf 'ok C3: premium ceiling enforced, nothing reached the submit (exit %s)\n' "$C3"

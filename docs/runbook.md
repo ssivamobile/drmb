@@ -79,17 +79,18 @@ The last command requires separate order authorization, both the flag and enviro
 explicit competition paper-account id. It attempts one limit buy and closes only confirmed sellable
 holdings. A timeout or incomplete close is not retried; reconcile the account before repeating it.
 Q2c pins the account without submitting. Q6 reads back the remark if available, never testing broker
-deduplication with duplicate orders. Keep the premium ceiling unchanged and verify the account in the UI.
-Record the actual broker verdicts separately from fixture findings.
+deduplication with duplicate orders. The premium ceiling is `capability_probe.max_option_premium_usd`, read
+from params by the probe: a run may not raise it, and `--max-premium` above the parameter is refused rather
+than honoured. Record the actual broker verdicts separately from fixture findings.
 
 **What the 18 Nov read-only pass settled about the defaults.** At `US.SPY` 732.44 no 21-45 DTE call in the
-0.55-0.75 delta band is priced at or under the `2.00` `--max-premium` ceiling, so `Q3e` fails on the default
-underlying while every other stage passes. `--underlying US.XLU` (43.42, present in
-`config/universe.yaml#etfs.sector`) passes the whole read-only chain with **no ceiling changed**, and the
-contract it read off the chain was `US.XLU261218C42000`. Pick the cheap eligible underlying for the bounded
-round trip; raising `--max-premium` until Q3e goes green would lift the notional at risk inside a test whose
-authorization is defined by that ceiling, which is the same mistake as editing an assertion to match
-behaviour. `Q4b`'s hint to "start `state/iv_cache.jsonl` today" is not a Day-1 prerequisite:
+0.55-0.75 delta band was priced at or under the ceiling as it then stood ($2.00), so `Q3e` failed on the
+default underlying while every other stage passed. `--underlying US.XLU` (43.42, present in
+`config/universe.yaml#etfs.sector`) passed the whole read-only chain with **no ceiling changed**, and the
+contract it read off the chain was `US.XLU261218C42000`. The ceiling is $5.00 from params@0000010, authorized
+for one bounded lifecycle; the choice of underlying is still the cheap eligible one, because raising
+`--max-premium` until Q3e goes green would lift the notional at risk inside a test whose authorization is
+defined by that ceiling, which is the same mistake as editing an assertion to match behaviour. `Q4b`'s hint to "start `state/iv_cache.jsonl` today" is not a Day-1 prerequisite:
 `schema/shortlist.schema.json` already makes `iv_rank` null below 120 observations and routes those
 decisions through the absolute-IV gate with `NO_IV_HISTORY`, so the cache fills over time and must never be
 back-filled from memory.
@@ -572,11 +573,14 @@ the evidence supported.
   tight, liquid books belong to low-momentum large caps (BAC, KO, WFC, ABT, MDT, SCHW) while the 20-day
   breakout/breakdown pattern selects the names whose books are wide (NVDA at RS −24.9%, PLTR, INTC, XOM). A
   screener that finds the momentum and a gate that demands liquidity have almost no overlap right now.
-- **The capability-test ceiling is now the binding constraint on a first order, and only the operator can
-  move it.** Both PASS mids ($2.41 and $4.08) sit above `capability_probe.max_option_premium_usd`, so the
-  probe would refuse either leg even though the strategy gate accepted it. That ceiling is deliberately
-  not increasable from inside a run, and raising it is a separate authorization from releasing
-  `state/budget.json.kill_switch`.
+- **The capability-test ceiling was the binding constraint on a first order, and only the operator could
+  move it — and did.** Both PASS mids ($2.41 and $4.08) sat above `capability_probe.max_option_premium_usd`
+  at $2.00, so the probe refused either leg even though the strategy gate accepted it. On 20 Nov the operator
+  authorized $5.00 for one bounded lifecycle, recorded as params@0000010 with its own falsifier. The
+  mechanism is unchanged: the ceiling is still not increasable from inside a run, `--max-premium` above the
+  parameter is refused by `executionLimit`, and raising it was a separate authorization from releasing
+  `state/budget.json.kill_switch`. What $5.00 does *not* buy is a strategy entry — it buys one round trip
+  whose fills, holding confirmation and close can be reconciled against the ledger.
 - **The one name that cleared everything else died on a fail-closed data gap, and that is the right
   verdict.** NKE passed spread, delta, volume and premium at a $4.08 mid — two contracts affordable even at
   the AMBER risk fraction — and was refused by `EARNINGS_DATE_UNKNOWN` in `select_contracts.mjs`, which
@@ -595,10 +599,9 @@ unexamined. Of the decisions this measurement put on the table, one is now appli
 the operator authorised the pullback pattern on 20 Nov as a one-variable experiment at `params@0000009`,
 which is `signals.long.pullback` / `signals.short.pullback` screened in the same pass as the breakout, only
 where the breakout did not already fire on that name and side. The probe premium ceiling the operator also
-raised for one bounded lifecycle is still at its old value here, and will move as its own revision rather
-than folded into this one; `funnel.tier4_chains_max` stays as measured. None of these is a response to a
-liquidity reject — the spread and open-interest caps above were not widened, and widening them is not what
-the experiment tests.
+raised for one bounded lifecycle moved as its own revision, params@0000010, rather than folded into this
+one; `funnel.tier4_chains_max` stays as measured. Neither is a response to a liquidity reject — the
+spread and open-interest caps above were not widened, and widening them is not what the experiment tests.
 
 ## The stock capability path
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit
