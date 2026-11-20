@@ -542,12 +542,22 @@ instead halves every number in the table and made a tight book look like a breac
 Two conclusions, and the first one corrects something said earlier in this file with more confidence than
 the evidence supported.
 
-- **The caps are not jointly unsatisfiable.** The same production gate PASSes a BAC $50 put and an NKE
-  $37.5 put when those names are priced from their own books with an earnings date present. What blocks a
-  leg is not the intersection of `contract.*` bands, it is which names L2 hands over: in this tape the tight,
-  liquid books belong to low-momentum large caps (BAC, KO, WFC, ABT, MDT, SCHW) while the 20-day
+- **The caps are not jointly unsatisfiable.** Priced from their own books, the same production gate PASSes
+  two legs: BAC 2026-12-18 $50 put (mid $2.41, spread 4.98% of mid, Δ 0.6141, OI 15,453, option volume 344,
+  9 contracts, R $976.05, fees 1.77% of R) and NKE 2026-12-18 $37.5 put (mid $4.08, spread 3.68%,
+  Δ 0.6838, OI 11,437, option volume 2,687, 5 contracts, R $916.88, fees 1.05% of R). Both were computed at
+  the GREEN risk fraction with an earnings date supplied as a placeholder outside the band, so they prove
+  the (delta × DTE × spread × premium × sizing) intersection is reachable — not that either name is an entry
+  today. Neither is an L2 passer, the snapshots are the 19 Nov close rather than a live book, and BAC clears
+  the spread cap by 0.02 points, which a session can move. What is missing is overlap: in this tape the
+  tight, liquid books belong to low-momentum large caps (BAC, KO, WFC, ABT, MDT, SCHW) while the 20-day
   breakout/breakdown pattern selects the names whose books are wide (NVDA at RS −24.9%, PLTR, INTC, XOM). A
   screener that finds the momentum and a gate that demands liquidity have almost no overlap right now.
+- **The capability-test ceiling is now the binding constraint on a first order, and only the operator can
+  move it.** Both PASS mids ($2.41 and $4.08) sit above `capability_probe.max_option_premium_usd`, so the
+  probe would refuse either leg even though the strategy gate accepted it. That ceiling is deliberately
+  not increasable from inside a run, and raising it is a separate authorization from releasing
+  `state/budget.json.kill_switch`.
 - **The one name that cleared everything else died on a fail-closed data gap, and that is the right
   verdict.** NKE passed spread, delta, volume and premium at a $4.08 mid — two contracts affordable even at
   the AMBER risk fraction — and was refused by `EARNINGS_DATE_UNKNOWN` in `select_contracts.mjs`, which
