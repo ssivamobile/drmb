@@ -114,8 +114,26 @@ label is rejected: `Error: parsing symbol: symbol must use MARKET.CODE format`. 
 flag, and there is no `--code-list` flag either; the only own flags are `--is-contain-ba`,
 `--is-contain-overnight` and `--is-need-crypto-multi-broker`. Settled by real run, v0.5.0, 17 Nov 2026 —
 this row previously said "positional codes / `--code-list`", and the `US` form this repo cited everywhere
-was one of the shapes that sentence allowed),
+was one of the shapes that sentence allowed). Reading the signature is itself a command:
+`moomoo market-state --help` exits 0 with `Usage: moomoo market-state <symbol...> [flags]` and lists
+`-h, --help` among the flags (real run, v0.5.0, 20 Nov 2026, alongside the negative control
+`moomoo market-state --market US`, which exits 1 with `Error: unknown flag: --market`). That pair is why
+`check_cli_citations.sh` exempts `--help` and nothing else in the positional slot — asking a command for
+its own usage is a read, inventing a query flag is a false claim about the surface,
 `trading-days` (`--market`, `--start`, `--end` all required; defaults HK / TODAY / TODAY+30),
+`earnings-calendar` — settled by real run, v0.5.0, 20 Nov 2026, after `moomoo earnings-calendar --help`
+exit 0 and a live window returned 84 rows. Flags are `--market` (HK/US/SH/SZ/CN/SG/JP/AU/CA/MY),
+`--begin-date`, `--end-date`, `--count` (default 100) and `--sort-type`
+(HOT/MARKET_CAP/OPTION_VOLUME/IV/IV_RANK/IV_PERCENTILE/RT_MARKET_CAP). **The window may span at most
+seven days**: `--begin-date 2026-11-20 --end-date 2027-01-04` exits 1 with
+`Error: quote.earnings_calendar: [BAD_REQUEST] begin_date and end_date must span at most 7 days`, which is
+why an earnings map for a 21–45 DTE band is built by walking consecutive windows rather than in one call.
+The payload is `{items: […]}` with `code`, `earnings_date` (`YYYY-MM-DD`), `earnings_timestamp`
+(microseconds), `name`, `period_text`, `pub_type` (`BEFORE`/`AFTER`), `published` and the
+`eps_predict`/`revenue_predict`/`ebit_predict` estimates — note that this command *does* carry a timestamp,
+unlike `option-earnings-screener`, which is the only reason it is the source for `state/earnings.json`. A
+name's absence from every window is not evidence it has no earnings date; it means this endpoint did not
+return it, and `select_contracts.mjs` refuses with `EARNINGS_DATE_UNKNOWN` rather than inferring safety.
 `stock-screen`, `option-screen`, `warrant-screen`, `combo-option-quote`, `future-info`,
 `referencefuture-list`.
 

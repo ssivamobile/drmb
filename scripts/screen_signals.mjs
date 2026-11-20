@@ -372,9 +372,45 @@ export function screenShortOne(sym, bars, spyBars, cfg, opts = {}) {
   if (metrics.rs_vs_spy_20d != null && !(metrics.rs_vs_spy_20d <= st.rs_vs_spy_20d_max)) {
     return fail('RELATIVE_STRENGTH_FAIL', `${(metrics.rs_vs_spy_20d * 100).toFixed(1)}% vs SPY over ${look}s; the short side requires at most ${st.rs_vs_spy_20d_max * 100}%`);
   }
+  // The composite is computed on the short side exactly as on the long side, because the candidate row
+  // carries it and the shortlist schema requires it. It was missing here, which is what threw in
+  // `--emit-candidates` for every short passer on 19 Nov.
   const w = p.composite_score.weights;
   const measured = { technical: 1, liquidity: adv20 / u.min_adv20_shares >= 2 ? 1 : 0.7 };
+  const present = Object.entries(measured).filter(([k]) => typeof w[k] === 'number');
+  const wsum = present.reduce((a, [, wg]) => a + wg, 0);
+  metrics.score = wsum > 0 ? present.reduce((a, [k, wg]) => a + (measured[k] * wg) / wsum, 0) : 0;
+  metrics.score_factors_measured = present.map(([k]) => k);
+  metrics.score_factors_null = Object.keys(w).filter((k) => measured[k] === undefined);
+  if (!(metrics.score >= p.composite_score.research_keep_min)) {
+    return fail('SCORE_BELOW_CUT', `composite ${metrics.score.toFixed(2)} below research_keep_min ${p.composite_score.research_keep_min}`);
+  }
+
   return { symbol: sym, verdict: 'PASS', reason_code: 'CANDIDATE_PASS', side: 'short', developing: false, metrics };
+}
+
+// The candidate row is the handoff to the contract selector and the screening agent, so its field names
+// are an interface rather than a detail. It is a function because the selftest has to build one from BOTH
+// sides: a short PASS row reached the writer with no `score`, and the writer read `breakout_level` where
+// the short metrics carry `breakdown_level` -- either one throws, so 17 of the 18 passers on 19 Nov never
+// reached state/candidates.jsonl and the short side of the funnel was silently dead.
+export function candidateRow(r, o) {
+  const p = o.params, m = r.metrics, short = r.side === 'short';
+  const level = short ? m.breakdown_level : m.breakout_level;
+  return {
+    ts: o.ts, run_id: o.run_id, config_version: o.config_version, model_version: o.model_version,
+    symbol: r.symbol, setup_type: short ? 'breakdown_20d_low' : 'breakout_20d_high',
+    side: short ? 'long_put' : 'long_call',
+    score: Number(m.score.toFixed(3)),
+    score_breakdown: { technical: 1, liquidity: m.adv20_bars_shares >= 2 * p.universe.min_adv20_shares ? 1 : 0.7,
+      flow_confirm: null, news: null, option_attractiveness: null,
+      note: 'scripts/screen_signals.mjs measured technical+liquidity from broker candles; flow/news/option factors require their own reads and are null, so the composite weight is renormalized over the two that were measured' },
+    trigger: { rule_id: short ? 'signals.short.breakout.lookback_days' : 'signals.long.breakout.lookback_days',
+      level: Number(level.toFixed(4)), close: Number(m.close.toFixed(4)), vol_multiple: Number(m.vol_multiple.toFixed(4)),
+      rs_vs_spy_20d: Number((m.rs_vs_spy_20d ?? 0).toFixed(4)), rsi14: Number(m.rsi14.toFixed(2)),
+      adx14: Number(m.adx14.toFixed(2)) },
+    developing: r.developing === true, entry_eligible: true,
+  };
 }
 
 // ---------------------------------------------------------------- output
@@ -470,22 +506,11 @@ function main() {
 
   if (has('emit-candidates')) {
     const file = flag('candidates', path.join(ROOT, 'state/candidates.jsonl'));
-    const lines = passes.map((r) => JSON.stringify({
-      ts: out.ts, run_id: flag('run-id', 'local'), config_version: flag('config-version',
+    const rowOpts = { params: cfg.params, ts: out.ts, run_id: flag('run-id', 'local'),
+      config_version: flag('config-version',
         `params@${String(cfg.params.meta.revision).padStart(7, '0')} rules@0000004 universe@0000004 macro@0000001`),
-      model_version: flag('model-version', 'qoder-desktop-local'),
-      symbol: r.symbol, setup_type: r.side === 'short' ? 'breakdown_20d_low' : 'breakout_20d_high',
-      side: r.side === 'short' ? 'long_put' : 'long_call',
-      score: Number(r.metrics.score.toFixed(3)),
-      score_breakdown: { technical: 1, liquidity: r.metrics.adv20_bars_shares >= 2 * cfg.params.universe.min_adv20_shares ? 1 : 0.7,
-        flow_confirm: null, news: null, option_attractiveness: null,
-        note: 'scripts/screen_signals.mjs measured technical+liquidity from broker candles; flow/news/option factors require their own reads and are null, so the composite weight is renormalized over the two that were measured' },
-      trigger: { rule_id: r.side === 'short' ? 'signals.short.breakout.lookback_days' : 'signals.long.breakout.lookback_days', level: Number(r.metrics.breakout_level.toFixed(4)),
-        close: Number(r.metrics.close.toFixed(4)), vol_multiple: Number(r.metrics.vol_multiple.toFixed(4)),
-        rs_vs_spy_20d: Number((r.metrics.rs_vs_spy_20d ?? 0).toFixed(4)), rsi14: Number(r.metrics.rsi14.toFixed(2)),
-        adx14: Number(r.metrics.adx14.toFixed(2)) },
-      developing: r.developing === true, entry_eligible: true,
-    }));
+      model_version: flag('model-version', 'qoder-desktop-local') };
+    const lines = passes.map((r) => JSON.stringify(candidateRow(r, rowOpts)));
     if (lines.length) fs.appendFileSync(file, lines.join('\n') + '\n');
     console.log(`candidates_appended=${lines.length} -> ${file}`);
   }
@@ -517,6 +542,24 @@ function selftest() {
   // L3 has to know which option type to quote. A PASS row with no side was read as a put, so a long
   // candidate was screened against calls it never received and reported NO_GREEKS (19 Nov).
   ok('a long PASS row labels its side for the contract selector', base.side === 'long', `side=${base.side}`);
+
+  // The short path had no fixture at all until 20 Nov. That is how its PASS rows reached the candidate
+  // writer with no `score` and with `breakdown_level` where the writer read `breakout_level`: the writer
+  // threw on every short passer, so on 19 Nov 17 of the 18 L2 candidates never reached
+  // state/candidates.jsonl and the short side of the funnel was dead without a single log line.
+  const down = mkSeries('drmbdown', -0.0016, -1);
+  const shortBase = screenShortOne('DOWN', down, spy, cfg, { brokerAvgVolFactor: 2.1e7, mktcap: 4.5e10, lastSessionDay: down[down.length - 1].day });
+  const shortMeasured = shortBase.verdict === 'PASS'
+    ? `rsi=${shortBase.metrics.rsi14.toFixed(1)} adx=${shortBase.metrics.adx14.toFixed(1)} vol=${shortBase.metrics.vol_multiple.toFixed(2)}x rs=${(shortBase.metrics.rs_vs_spy_20d * 100).toFixed(1)}%`
+    : shortBase.reason;
+  ok('a falling, breakdown, volume-confirmed name passes the short side', shortBase.verdict === 'PASS', shortMeasured);
+  ok('a short PASS row labels its side for the contract selector', shortBase.side === 'short', `side=${shortBase.side}`);
+  ok('a short PASS row carries the composite score the candidate writer reads',
+    Number.isFinite(shortBase.metrics.score), `score=${shortBase.metrics.score}`);
+  const rowShort = candidateRow(shortBase, { params, ts: '2026-11-20T00:00:00Z', run_id: 'selftest', config_version: 'selftest', model_version: 'selftest' });
+  ok('the candidate row for a short reads the short side\'s own level field',
+    rowShort.side === 'long_put' && rowShort.trigger.level === Number(shortBase.metrics.breakdown_level.toFixed(4)),
+    `level=${rowShort.trigger.level} breakdown=${shortBase.metrics.breakdown_level}`);
   ok('the fixture lands inside the published strength band, not above it',
     base.metrics.rsi14 >= sg.strength.rsi_min && base.metrics.rsi14 <= sg.strength.rsi_max, `rsi ${base.metrics.rsi14?.toFixed?.(1)}`);
 
@@ -592,17 +635,22 @@ function selftest() {
 
   const t = path.join(fs.mkdtempSync(path.join('/tmp/', 'screen-')), 'c.jsonl');
   fs.writeFileSync(t, '');
-  const passes2 = [base].filter((r) => r.verdict === 'PASS');
-  ok('the passing row carries the fields the shortlist schema expects', passes2.every((r) =>
-    Number.isFinite(r.metrics.close) && Number.isFinite(r.metrics.breakout_level) && Number.isFinite(r.metrics.vol_multiple) &&
-    Number.isFinite(r.metrics.rsi14) && Number.isFinite(r.metrics.adx14) && Number.isFinite(r.metrics.score)));
+  const passes2 = [base, shortBase].filter((r) => r.verdict === 'PASS');
+  // Asserted on both sides, which the long-only version of this line never did: it read `breakout_level`
+  // for every row, so it could not see that a short PASS carries `breakdown_level` and no score at all --
+  // the two things that threw in the writer.
+  const writerKeys = (r) => ['close', 'vol_multiple', 'rsi14', 'adx14', 'score',
+    r.side === 'short' ? 'breakdown_level' : 'breakout_level'];
+  ok('every PASS row, long or short, carries the numbers the candidate writer reads',
+    passes2.length === 2 && passes2.every((r) => writerKeys(r).every((k) => Number.isFinite(r.metrics[k]))),
+    passes2.map((r) => `${r.side}: ${writerKeys(r).filter((k) => !Number.isFinite(r.metrics[k])).join('+') || 'complete'}`).join(' | '));
 
   console.log(fails.length ? `\nselftest: ${fails.length} FAIL — ${fails.join(', ')}` : '\nselftest: all cases pass');
   process.exit(fails.length ? 3 : 0);
 }
 
 // A seeded walk so the fixtures are reproducible and are not tuned to whatever the code returns.
-function mkSeries(seed, drift) {
+function mkSeries(seed, drift, dir = 1) {
   let s = 0;
   for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -615,12 +663,23 @@ function mkSeries(seed, drift) {
       open: cl, volume: Math.round(1.2e7 + rnd() * 6e6), time: 1700000000000 + i * 86400000, day: dayCode(i) };
   }
   // The last session is the breakout itself: above the prior 20-session high on 3.1x the mean volume.
-  const level = Math.max(...bars.slice(-21, -1).map((b) => b.high));
+  // `dir` is -1 for the short side's fixture, which is the same event mirrored: below the prior low, on
+  // the same volume pace. The screen's own breakout tests are mirrored too, so a fixture that only ever
+  // breaks out leaves the short path with no coverage at all -- and it did.
+  const prior = bars.slice(-21, -1);
+  const meanVol = prior.reduce((a, b) => a + b.volume, 0) / 20;
   const last = bars[bars.length - 1];
-  const meanVol = bars.slice(-21, -1).reduce((a, b) => a + b.volume, 0) / 20;
-  last.close = r2(level * 1.012);
-  last.high = r2(last.close * 1.003);
-  last.low = bars[bars.length - 2].close;
+  if (dir === 1) {
+    const level = Math.max(...prior.map((b) => b.high));
+    last.close = r2(level * 1.012);
+    last.high = r2(last.close * 1.003);
+    last.low = bars[bars.length - 2].close;
+  } else {
+    const level = Math.min(...prior.map((b) => b.low));
+    last.close = r2(level * 0.988);
+    last.low = r2(last.close * 0.997);
+    last.high = bars[bars.length - 2].close;
+  }
   last.volume = Math.round(3.1 * meanVol);
   return bars;
 }

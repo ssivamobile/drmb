@@ -513,9 +513,59 @@ What it does establish is the shape of the remaining gap: a 0.55–0.75 delta pu
 200-contract/day floor and a 5% spread ceiling is a narrow intersection, and the funnel currently reaches
 it through seven names per run. Widening that cohort is task #26, not a parameter change.
 
-What it does establish is the shape of the remaining gap: a 0.55–0.75 delta put at 28+ DTE on a name with a
-200-contract/day floor and a 5% spread ceiling is a narrow intersection, and the funnel currently reaches
-it through seven names per run. Widening that cohort is task #26, not a parameter change.
+### Full-funnel measurement on the 19 Nov close, and the defect that hid half of it
+
+This is the answer to "why is there nothing to trade", and it required a repair before it could be
+measured. `screen_signals.mjs --emit-candidates` over `state/universe.json` (520 names, `data_date`
+2026-11-19, after the close) crashed on the first short passer:
+`TypeError: Cannot read properties of undefined (reading 'toFixed')`. Two causes, one per side of the same
+row: `screenShortOne` computed the composite on the long path only, so a short passer had no
+`metrics.score`; and the writer read `breakout_level` where a short carries `breakdown_level`. No selftest
+had ever called `screenShortOne`, which is why a screener that could not emit candidates passed every
+suite for a day. Fixed by computing the composite identically on both sides, by exporting one
+`candidateRow()` that picks the level by side, and by adding a mirrored breakdown tail to `mkSeries` so the
+short path has a fixture at all — plus an assertion that walks *both* sides and demands every field the
+writer reads. Prove it by deleting the fix: the suite crashes rather than failing cleanly.
+
+With the fix in place the same run printed **considered=520 → PASS=19**, and all nineteen were short
+setups (XOM, PFE, BA, CNQ, ITUB, DASH, NKE, OXY, SE, SHEL, CAT, ACN, RIO, SU, NWG, SRE, VOD, ADM, CCJ).
+Feeding all nineteen to `select_contracts.mjs`, with an earnings map built from
+`moomoo earnings-calendar --market US`: **considered=19 pass=0** —
+`SPREAD_TOO_WIDE:13`, `OPTION_VOLUME_TOO_LOW:2`, `NO_STRIKE_IN_DELTA_BAND:2`, `PREMIUM_OUT_OF_BAND:1`,
+`EARNINGS_DATE_UNKNOWN:1`. The observations, so the arithmetic can be checked rather than trusted: spreads
+as a fraction of mid ran CCJ 5.04%, BA 6.13%, SHEL 6.59%, OXY 7.73%, DASH 7.85% up to VOD 87% and ITUB 111%;
+today's option volume was CAT 95 and RIO 7 against `contract.liquidity.min_option_volume_today`; the closest
+strikes to the delta band were SU at |Δ| 0.5335 and NWG at 0.385; XOM's mid was $8.45. One trap worth
+recording: "spread as a percent of mid" is `(ask − bid) / ((ask + bid) / 2)` — dividing by `(ask + bid)`
+instead halves every number in the table and made a tight book look like a breach.
+
+Two conclusions, and the first one corrects something said earlier in this file with more confidence than
+the evidence supported.
+
+- **The caps are not jointly unsatisfiable.** The same production gate PASSes a BAC $50 put and an NKE
+  $37.5 put when those names are priced from their own books with an earnings date present. What blocks a
+  leg is not the intersection of `contract.*` bands, it is which names L2 hands over: in this tape the tight,
+  liquid books belong to low-momentum large caps (BAC, KO, WFC, ABT, MDT, SCHW) while the 20-day
+  breakout/breakdown pattern selects the names whose books are wide (NVDA at RS −24.9%, PLTR, INTC, XOM). A
+  screener that finds the momentum and a gate that demands liquidity have almost no overlap right now.
+- **The one name that cleared everything else died on a fail-closed data gap, and that is the right
+  verdict.** NKE passed spread, delta, volume and premium at a $4.08 mid — two contracts affordable even at
+  the AMBER risk fraction — and was refused by `EARNINGS_DATE_UNKNOWN` in `select_contracts.mjs`, which
+  rejects when no date is available rather than assuming none exists. The date is genuinely unobtainable
+  from the broker surface: `moomoo option-earnings-screener --option-market US_SECURITY` returns no
+  `earnings_timestamp` for the name, `moomoo financials US.NKE --view earnings-history` returns only *past*
+  reports, and NKE appears in none of eleven
+  consecutive `moomoo earnings-calendar --market US` windows covering 2026-11-20 through 2027-02-04 (288
+  rows; ITUB 2027-02-03 was the only candidate present, which cross-validates the map rather than the
+  miss). Buying 28–45 DTE premium through an unscheduled earnings date is not something a parameter
+  change can make safe; an operator would have to decide it explicitly, and the default stays closed.
+
+A production run would not have seen nineteen names anyway: `funnel.tier4_chains_max` prices only the top
+candidates by ADV per run, so nine of these were priced here for completeness and would have gone
+unexamined. Widening the cohort (task #26) and the operator decisions this measurement puts on the table —
+`signals.mean_reversion.enabled` as a logged experiment with its `signals.mean_reversion.reason` veto
+addressed first, `contract.premium_usd.max`, `funnel.tier4_chains_max` — are recorded as pending, not
+applied. None of them is fixed by touching a control.
 
 ## The stock capability path
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit

@@ -22,7 +22,12 @@ node -e '
     // Proven callable 20 Nov 2026: `moomoo option-earnings-screener --option-market US_SECURITY
     // --page-size 200 --format json` returned data.items[] and pagination.total 5548, and 28 pages were
     // walked to pagination.completed=true. It reads like a variant of an aggregate but is its own root.
-    "option-earnings-screener"];
+    "option-earnings-screener",
+    // Proven callable 20 Nov 2026: `moomoo earnings-calendar --market US --begin-date 2026-11-20
+    // --end-date 2026-11-26 --count 500 --sort-type MARKET_CAP --format json` exit 0 with 84 rows of
+    // {code, earnings_date, earnings_timestamp, pub_type, published, …}. It is a root, not a variant of
+    // economic-calendar; the two endpoints are different and only this one carries earnings dates.
+    "earnings-calendar"];
   // unusual: tree read from `moomoo unusual --help`, v0.5.0, 17 Nov 2026 (docs/cli_surface.md).
   const OTHER_TREES = ["sim","option","auth","account","unusual"];
   // Not in the extracted sources; load-bearing in the prompts. Q0e was to confirm each one, and on 17 Nov
@@ -86,7 +91,12 @@ node -e '
       }
       // A citation that passes the root check can still carry a flag the command rejects. These two were
       // both wrong in this repo at the same time; the names are legal, the combination is not.
-      if (/\bmoomoo\s+market-state\s+--/.test(line) && !/no `--market`|not a flag|--market US` is not/.test(line))
+      // `--help` is the one exempt flag, and it is exempt because the CLI says so rather than because it is
+      // convenient: `moomoo market-state --help` exit 0 prints `moomoo market-state <symbol...> [flags]`
+      // with `-h, --help` in its own flag list (real run, v0.5.0, 20 Nov 2026), while the flag this guard
+      // exists for still dies — `moomoo market-state --market US` exit 1 "unknown flag: --market". Asking a
+      // command for its usage is a read; inventing a query flag is a false claim about the surface.
+      if (/\bmoomoo\s+market-state\s+--(?!help\b)/.test(line) && !/no `--market`|not a flag|--market US` is not/.test(line))
         bad.push(`${f}:${i + 1}  \`moomoo market-state --…\`: market-state takes codes positionally and has no --market flag`);
       // Positional GRAMMAR, not just the name. `moomoo market-state US` resolves to a real command and dies
       // at runtime with "symbol must use MARKET.CODE format" — which is how a broken session guard sat in
