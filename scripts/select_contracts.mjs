@@ -40,6 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { configVersion } from './monitor_tick.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const argv = process.argv.slice(2);
@@ -370,7 +371,7 @@ function main() {
   const counts = {};
   for (const x of out) counts[x.reason_code] = (counts[x.reason_code] || 0) + 1;
   const passes = out.filter((x) => x.verdict === 'PASS');
-  console.log(`L3 considered=${out.length} pass=${passes.length} adv_option_volume_floor=${advFloor} equity=${num(budget.equity)} regime=${regime} params@${params.meta.revision}`);
+  console.log(`L3 considered=${out.length} pass=${passes.length} adv_option_volume_floor=${advFloor} equity=${num(budget.equity)} regime=${regime} ${params.meta.revision}`);
   console.log(Object.entries(counts).map(([k, v]) => `${k}:${v}`).join('  '));
   const book = bookStaleness(bookDates, now);
   if (!book.known) console.log('NOTE no `data_date` on any snapshot row — the book this run measured is undated');
@@ -393,7 +394,9 @@ function main() {
   if (op) fs.writeFileSync(op, JSON.stringify(doc, null, 1));
   if (has('emit-candidates') && passes.length) {
     const cp = path.join(ROOT, 'state/candidates.jsonl');
-    const stamp = `params@${params.meta.revision} rules@0000004 universe@0000004 macro@0000001`;
+    // Same defect as the L2 writer: meta.revision already carries the `params@` prefix, so interpolating it
+    // under that literal emitted `params@params@0000008`, and the other three revisions were literals.
+    const stamp = configVersion(ROOT);
     fs.appendFileSync(cp, passes.map((x) => JSON.stringify({
       ts: now, symbol: x.symbol, side: `${x.side === 'short' ? 'long_put' : 'long_call'}`, sleeve: 'base',
       contract: x.contract, strike: x.strike, expiry: x.expiry, dte: x.dte, delta: x.delta, iv: x.iv,

@@ -633,6 +633,32 @@ if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "th
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "the same instant on the close path ignores the blackout" "$rc"
      printf '        actual reason     : %s\n' "$(entry_why | cut -c1-120)"; fi
 
+echo "== L2 keeps screening what the funnel claims it screens =="
+# The gate only refuses a candidate file; it cannot see that the file is empty because nobody fired.
+# Until 20 Nov the trend gates read config keys that exist in no file, so both sides passed every name on
+# trend and all seven suites stayed green, because nothing outside scripts/screen_signals.mjs --selftest ran
+# its pattern tests. This section is that wiring: an L2 regression now reddens the published run instead of
+# quietly reducing the shortlist to zero.
+CASES=$((CASES+1))
+node scripts/screen_signals.mjs --selftest > "$TMP/l2.txt" 2>&1
+rc=$?
+if [ "$rc" = 0 ] && grep -q '^selftest: all cases pass$' "$TMP/l2.txt"; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s all cases pass\n' "screen_signals selftest (both patterns, both sides)"
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "screen_signals selftest (both patterns, both sides)" "$rc"
+  tail -6 "$TMP/l2.txt" | sed 's/^/        /'
+fi
+# The second case is a canary for the end-to-end block inside that selftest: it spawns this file the way the
+# funnel does and asserts one candidate row per name and that `enabled: false` removes the pullback rows.
+# A unit case cannot show either, and a suite that quietly stopped running it would still print "all cases pass".
+CASES=$((CASES+1))
+if [ "$rc" = 0 ] && grep -q 'the real run emits exactly one candidate row per name' "$TMP/l2.txt"; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s exercised through main()\n' "both patterns emit, one row per name"
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s\n' "both patterns emit, one row per name"
+  printf '        matching lines: %s\n' "$(grep -c 'the real run emits exactly one candidate row' "$TMP/l2.txt")"
+fi
+
 echo
 [ "$FAIL" = 0 ] || echo "A FAIL here means the deterministic gate is wrong, which means nothing downstream in this repo is."
 exit $([ "$FAIL" = 0 ] && echo 0 || echo 1)

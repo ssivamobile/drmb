@@ -35,7 +35,24 @@ meta:
   #   falsifier: any entry whose risk_pct_equity exceeds risk_per_trade_pct_of_equity[regime], or any
   #              open book whose premium exceeds the 20% budget without a refusal, means this was a
   #              loosening rather than a re-parameterisation: revert and re-disable entries.
-  revision: "params@0000008"
+  # 0000009: the pullback pattern becomes a candidate source, as one experiment with one variable changed.
+  #   decision:  add signals.long.pullback and signals.short.pullback, both enabled, and screen them
+  #              beside the breakout pattern in scripts/screen_signals.mjs. Nothing in contract, liquidity,
+  #              delta, DTE, premium, sizing, execution or regime moves; the gate is the same gate.
+  #   why:       the 19 Nov close funnel measurement (docs/runbook.md). L2: considered 520, PASS 19, all of
+  #              them 20-session breakdowns. L3: considered 19, PASS 0 — SPREAD_TOO_WIDE 13,
+  #              OPTION_VOLUME_TOO_LOW 2, NO_STRIKE_IN_DELTA_BAND 2, PREMIUM_OUT_OF_BAND 1,
+  #              EARNINGS_DATE_UNKNOWN 1. Same day, priced from their own books, BAC and NKE legs clear the
+  #              full cap intersection while being nothing like L2 passers. Sample: 19 candidates / 19
+  #              rejects at L3, and 2 illustrative passes. The pattern, not the caps, is the unmatched leg.
+  #   expected:  L2 pass count rises above 19 and at least one PULLBACK candidate clears
+  #              contract.liquidity at L3 on the next measured session, because the retest asks for the
+  #              trend without the fight. The name to watch is the L2 reason histogram split by pattern.
+  #   falsifier: L2 PULLBACK passes appear but L3 still returns 0 with SPREAD_TOO_WIDE and
+  #              OPTION_VOLUME_TOO_LOW still on top. Then the pattern is not the missing leg, set both
+  #              `enabled` keys back to false and revert, and do NOT answer a liquidity reject by widening
+  #              a liquidity cap — that is the move this experiment exists to make unnecessary.
+  revision: "params@0000009"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -62,18 +79,56 @@ signals:
     strength:     { rs_vs_spy_20d_min: 0.03, rsi_min: 55, rsi_max: 75, adx_min: 20 }
     flow_confirm: { capital_net_inflow_positive: true, short_ratio_not_rising: true,
                     call_volume_ratio_min: 1.5 }
+    pullback:
+      # params@0000009. The second candidate source. The 19 Nov close measurement (docs/runbook.md,
+      # "Full-funnel measurement on the 19 Nov close") is why it exists: L2 passed 19 of 520 and L3 passed
+      # 0 of 19, and the rejects were SPREAD_TOO_WIDE:13 / OPTION_VOLUME_TOO_LOW:2 on precisely the names
+      # that had just printed a 20-session extreme. The same trend a few sessions later, when the tape has
+      # stopped fighting over it, is where a liquid book lives. It is a retest of the mean, not a reversal:
+      # the trend keys above are the same ones the breakout path uses, and every `contract` / `sizing` /
+      # liquidity cap below is unchanged.
+      enabled: true                       # operator decision 2026-11-20; absent or false => never screened
+      retest_lookback_days: 10            # sessions, before the trigger bar, that must have traded back to the mean
+      touch_within_pct: 0.01              # the window has to reach within this of the fast SMA: a retest, not a fade
+      max_depth_pct: 0.03                 # past this beyond the fast SMA the trend is broken, not resting
+      volume: { pullback_max_multiple_of_trend_leg: 1.0, trigger_min_multiple: 1.2 }
+                                          # contracting volume INTO the mean and expanding volume OUT of it
+      strength: { rsi_min: 40, rsi_max: 60, adx_min: 18 }
+                                          # the band is the point: the breakout pattern asks for 55..75, which is
+                                          # the extended-then-bought moment when books are widest
+      invalidation: retest_window_extreme # the exit reference the candidate row carries as trigger.level
+      # No relative-strength gate here, deliberately. `strength.rs_vs_spy_20d_min` measures the 20-session
+      # impulse that a retest does not have; keeping it would reject the pattern it is describing. What is
+      # not relaxed is every cap downstream: this block changes which names reach L3, not what L3 demands.
   short:
     # mirror of long on breakdown
     breakout:     { lookback_days: 20 }
     strength:     { rs_vs_spy_20d_max: -0.03, rsi_min: 25, rsi_max: 45, adx_min: 20 }
     flow_confirm: { put_volume_ratio_min: 1.5 }
+    pullback:                             # mirror of the long block: a rally back to the mean inside a downtrend
+      enabled: true
+      retest_lookback_days: 10
+      touch_within_pct: 0.01
+      max_depth_pct: 0.03
+      volume: { pullback_max_multiple_of_trend_leg: 1.0, trigger_min_multiple: 1.2 }
+      strength: { rsi_min: 40, rsi_max: 60, adx_min: 18 }   # 40..60 is its own mirror (100 - 60 = 40)
+      invalidation: retest_window_extreme
   orb:
     enabled: true
     window: { start_et: "09:30", end_et: "10:00" }
     min_first_30min_volume_fraction_of_adv: 0.6
     role: timing_only            # ORB alone NEVER opens a position
     requires_signals: [trend, strength]
-  mean_reversion: { enabled: false, reason: "undefined hold time; poor fit to a 30-DTE premium purchase" }
+  # `mean_reversion: { enabled: false, reason: "undefined hold time; poor fit to a 30-DTE premium
+  # purchase" }` stood here until params@0000009. It is deleted rather than flipped, because the pattern
+  # it forbade now lives in `signals.long.pullback` / `signals.short.pullback` with one enable switch each,
+  # and a second key that also says whether the pattern runs is a threshold with two homes. The veto's
+  # first clause — undefined hold time — is answered by a definition rather than by an argument: the
+  # retest window's extreme is the invalidation (`signals.long.pullback.invalidation`), a close beyond it
+  # is exit X5, and a retest that never resumes is exited by the X6 time stop. The second
+  # clause — poor fit to a 30-DTE premium purchase — is NOT answered and is recorded as still true in
+  # principle: a retest entry buys back premium the breakout entry never paid, so this sleeve's expectancy
+  # has to be read against the same X/X6 exits, not against the flag that removed it.
 
 composite_score:            # ordering only, never an entry signal
   weights: { technical: 0.30, liquidity: 0.20, flow_confirm: 0.20, news: 0.15, option_attractiveness: 0.15 }

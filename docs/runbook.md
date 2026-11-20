@@ -537,7 +537,26 @@ as a fraction of mid ran CCJ 5.04%, BA 6.13%, SHEL 6.59%, OXY 7.73%, DASH 7.85% 
 today's option volume was CAT 95 and RIO 7 against `contract.liquidity.min_option_volume_today`; the closest
 strikes to the delta band were SU at |Δ| 0.5335 and NWG at 0.385; XOM's mid was $8.45. One trap worth
 recording: "spread as a percent of mid" is `(ask − bid) / ((ask + bid) / 2)` — dividing by `(ask + bid)`
-instead halves every number in the table and made a tight book look like a breach.
+instead halves every number in the table and made a tight book look like a breach. That nineteen is
+superseded by the re-measurement below; it is kept because the L3 run that follows was fed exactly those
+names.
+
+**Re-measured on 20 Nov, and the nineteen were never nineteen.** The same 520-name cohort and the same saved
+candles, through `screen_signals.mjs --side both` after the two trend gates were repaired (both sides were
+reading config keys that exist in no file, so `20 >= null` and `null < 50` let every name through on trend)
+and with `signals.long.pullback` / `signals.short.pullback` enabled, printed
+**considered=2061 rows of cohort=520 → PASS=11**, all eleven short setups (BA, ITUB, DASH, OXY, SE, CAT,
+RIO, NWG, VOD, ADM, CCJ — eight of the nineteen, all of them the ones whose trend was real), and the pullback
+pattern emitted **zero** rows. Its own histogram is the finding: `ADV_TOO_LOW:468` (the same 234 names the
+breakout path had already rejected for the same reason), `NO_TREND:283`, `PULLBACK_TOO_DEEP:157`,
+`PULLBACK_VOLUME_RISES:47`, `NO_REVERSAL_BAR:40`, `PULLBACK_TRIGGER_WEAK:15`, `NO_PULLBACK:13`. Among the
+too-deep rejects the median retracement was 5.5% against `max_depth_pct` 3%, so the clause doing the work is
+depth, not the touch or the volume test — which is what the pattern was specified to refuse, and one session
+is not the experiment. Two things follow and neither is a parameter change: the funnel is stricter than the
+published number said it was, so every downstream count in this section is measured against a screener that
+was over-inclusive until today; and a pattern that emits nothing on a falling tape tells us the tape, not
+the pattern, because there was no rising trend to pull back to. The long side produced no passer at all in
+either run.
 
 Two conclusions, and the first one corrects something said earlier in this file with more confidence than
 the evidence supported.
@@ -572,10 +591,14 @@ the evidence supported.
 
 A production run would not have seen nineteen names anyway: `funnel.tier4_chains_max` prices only the top
 candidates by ADV per run, so nine of these were priced here for completeness and would have gone
-unexamined. Widening the cohort (task #26) and the operator decisions this measurement puts on the table —
-`signals.mean_reversion.enabled` as a logged experiment with its `signals.mean_reversion.reason` veto
-addressed first, `contract.premium_usd.max`, `funnel.tier4_chains_max` — are recorded as pending, not
-applied. None of them is fixed by touching a control.
+unexamined. Of the decisions this measurement put on the table, one is now applied and the rest are not:
+the operator authorised the pullback pattern on 20 Nov as a one-variable experiment at `params@0000009`,
+which is `signals.long.pullback` / `signals.short.pullback` screened in the same pass as the breakout, only
+where the breakout did not already fire on that name and side. The probe premium ceiling the operator also
+raised for one bounded lifecycle is still at its old value here, and will move as its own revision rather
+than folded into this one; `funnel.tier4_chains_max` stays as measured. None of these is a response to a
+liquidity reject — the spread and open-interest caps above were not widened, and widening them is not what
+the experiment tests.
 
 ## The stock capability path
 The strategy lane is options. The stock lane exists only to prove transport and book mechanics — limit

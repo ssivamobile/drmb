@@ -60,9 +60,14 @@ coverage as complete.
    of reporting a market answer. Exit 0 considered the cohort, 2 a required input was missing (an empty
    cohort is never silently a "no candidates" answer), 3 its own selftest failed. A candidate is kept only
    on a **named, triggered rule** — `trend AND breakout AND volume AND strength`, plus any of
-   `adx / flow / options`.
-5. Tag `setup_type`. If the only trigger is the opening range, tag `orb_accelerant` and set
-   `trigger.orb_only` only if trend and strength already held; otherwise emit `ORB_ALONE_REJECTED`.
+   `adx / flow / options`. The script screens a second rule as well, `trend AND retest AND reversal`
+   from `signals.long.pullback` / `signals.short.pullback`, and it runs that one only where the breakout
+   rule did not already fire on the same name and side, so one event cannot be counted twice. Its
+   invalidation is the retest window's extreme, which is what `trigger.level` carries for those rows.
+5. Tag `setup_type`. A pullback row is `trend_continuation`, never `breakout_20d_high`; the pattern that
+   fired is printed in the run's reason histogram. If the only trigger is the opening range, tag
+   `orb_accelerant` and set `trigger.orb_only` only if trend and strength already held; otherwise emit
+   `ORB_ALONE_REJECTED`.
 6. Compute the composite score with the exact weights in `params.yaml#composite_score` and emit its
    breakdown, so a judge can see what drove the ranking instead of being handed a number.
 7. Write `state/candidates.jsonl` (keep `score >= composite_score.research_keep_min`).

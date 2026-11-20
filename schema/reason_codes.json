@@ -24,6 +24,11 @@
     { "code": "RSI_OUT_OF_RANGE", "emitted_by": ["research"], "group": "signal", "meaning": "RSI outside 55-75 (long) or 25-45 (short)" },
     { "code": "ADX_TOO_LOW", "emitted_by": ["research"], "group": "signal", "meaning": "ADX(14) below 20 - no trend to follow" },
     { "code": "RELATIVE_STRENGTH_FAIL", "emitted_by": ["research"], "group": "signal", "meaning": "20-day RS vs SPY outside the required band" },
+    { "code": "NO_PULLBACK", "emitted_by": ["research"], "group": "signal", "meaning": "the retest window never traded back to the fast SMA within signals.long.pullback.touch_within_pct - a pause at distance from the mean is not a retest" },
+    { "code": "PULLBACK_TOO_DEEP", "emitted_by": ["research"], "group": "signal", "meaning": "the retest closed beyond signals.long.pullback.max_depth_pct past the fast SMA - the trend is broken, which is a different trade" },
+    { "code": "PULLBACK_VOLUME_RISES", "emitted_by": ["research"], "group": "signal", "meaning": "the retest ran above signals.long.pullback.volume.pullback_max_multiple_of_trend_leg of the trend leg's volume - distribution into the mean, not interest drying up" },
+    { "code": "NO_REVERSAL_BAR", "emitted_by": ["research"], "group": "signal", "meaning": "the trigger bar did not reclaim the fast SMA in the trend direction, so the retest has not been taken" },
+    { "code": "PULLBACK_TRIGGER_WEAK", "emitted_by": ["research"], "group": "signal", "meaning": "the reclaim printed below signals.long.pullback.volume.trigger_min_multiple of the retest mean volume - nobody paid up for the turn" },
     { "code": "ORB_ALONE_REJECTED", "emitted_by": ["screening", "auditor"], "group": "signal", "meaning": "opening-range break proposed without the daily trend and strength signals - ORB is timing only" },
     { "code": "SCORE_BELOW_CUT", "emitted_by": ["screening"], "group": "signal", "meaning": "composite score below 0.62" },
 

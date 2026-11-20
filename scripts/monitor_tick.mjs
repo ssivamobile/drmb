@@ -288,7 +288,7 @@ function nextDecisionId(stateDir, tsIso) {
   return `${prefix}${String(n + 1).padStart(2, '0')}`;
 }
 
-function configVersion(root = ROOT) {
+export function configVersion(root = ROOT) {
   const rev = (f) => {
     const m = readFileSync(join(root, f), 'utf8').match(/^\s*revision:\s*"?([^"\n]+)"?/m);
     if (!m) throw new Error(`REVISION_ABSENT:${f}`);
