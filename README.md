@@ -6,14 +6,7 @@ maximum loss of 1% of equity), with the risk
 controls expressed as code that refuses to produce an order rather than as instructions asking an agent
 to be careful.
 
-**Status (2026-11-18):** local broker reads and two accepted, subsequently cancelled option orders
-are evidenced on competition SIMULATE account 5829941. No filled round trip is yet verified. Local
-MCP automations complete, but consecutive completed monitor ticks land 113–191 seconds apart, so the
-60-second freshness ceiling refuses every entry. Raising it to 180 was tried under `params@0000005`
-and its pre-registered falsifier fired the same day (tick ages 186s and 191s); it is reverted in
-`params@0000006` and entries stay disabled until the cadence itself is fixed. The cloud lane
-is blocked by missing repository mounts; no cloud schedule is deployed. Offline regression results
-are not broker lifecycle evidence. See [docs/runbook.md](docs/runbook.md).
+**Status (2026-11-30):** the competition record is closed with **zero strategy trades**. Broker history proves two accepted XLU option capability orders, both cancelled without fills, and one filled one-share SPY stock capability round trip; there are no option fills, open positions, or working orders. The live 20 Nov L3 run considered five contracts and passed none at `params@0000011`. New entries are blocked: competition SIMULATE account `5829941` is absent from current MCP/CLI account enumeration although direct pinned reads still succeed, the completed-monitor heartbeat is stale, the selected DeepSeek-Flash order model is unavailable for this account, and the competition window ended 28 Nov. The 30 Nov local heartbeat is liveness only and does not refresh monitor freshness. See [reports/submission.md](reports/submission.md) and [docs/runbook.md](docs/runbook.md).
 
 ---
 
@@ -47,6 +40,8 @@ The choice is deliberate in its constraints: single-leg only, so no spreads and 
 | `scripts/selftest_universe.sh` | Runs the universe builder against a stub CLI in a temp tree: floors, sector keys, missing fields, empty responses. |
 | `scripts/check_cli_citations.sh` | Every `moomoo …` in the repo must be a command the CLI has. Five were not. |
 | `scripts/verify_compliance.sh` | Eligibility assertions. A FAIL here means a claim in this file is false. |
+| `scripts/build_closeout_report.mjs` | Deterministic closeout generator from saved broker envelopes and append-only ledgers. |
+| `reports/submission.md` | Final competition closeout: results, isolation proof, compliance, replay and disclosed gaps. |
 | `scripts/validate_config.sh` | Parses everything, resolves `$ref`s, checks thresholds agree, finds dangling cites. |
 | `scripts/apply_schedules.sh`, `pin_skills.sh`, `refresh_universe.sh` | Operator actions: schedules, versions, universe. |
 | `tools/bs.mjs` | Black–Scholes IV/greeks fallback for when the broker returns none. |
@@ -85,9 +80,7 @@ Four things, and the rest is bookkeeping:
   prose role separation is not a platform permission guarantee.
 - `Sharpe` over an 8-session window is not statistically meaningful. The report says that in the same
   section as the number, and leads with max drawdown and expectancy in R instead.
-- The probe has verified session, quote, depth and sizing reads plus order acceptance/cancellation.
-  Filled option and stock broker lifecycles, measured fees and timely post-fill monitoring remain open;
-  synthetic stock replay tests do not settle them.
+- The probe verified session, quote, depth and sizing reads plus option order acceptance/cancellation. A separate one-share SPY stock round trip is broker-filled and flattened; no option fill or strategy trade exists, fees are not directly measured, and timely post-fill monitoring remains unproven. The first option probe preceded the internal strategy-entry window and bypassed the internal order-size guard; both deviations are disclosed in the closeout rather than treated as strategy evidence.
 - `config/bootstrap_budget.json` blocks entries and carries no observed funds. The first run must
   reconcile broker state; only a human may release `kill_switch` in the live state clone. Reading
   funds never authorizes an agent to release it, and changing the bootstrap cannot release it.

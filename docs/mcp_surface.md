@@ -185,4 +185,19 @@ interchangeable at the flag level. Answered:
 
 Observed through this connector on 2026-11-18 (`sim_trade_account_list`): `5829941` is titled
 "Moomoo x Qoder AI Paper Trading Agent Challenge", `account_type 2`, `market_id 100`. The other paper
-accounts on the login are type 1. That is the only broker call this page rests on.
+accounts on the login are type 1. That was the broker call the original transport decision rested on.
+
+## 6. Account-enumeration addendum (2026-11-30)
+
+The current `sim_trade_account_list` returns seven accounts, all `account_type: 1`, and omits the
+competition account `5829941`. The local `moomoo` CLI independently enumerates the same seven accounts.
+Direct account-scoped MCP reads for cash, positions, and order history on `5829941` / market `100`
+still return `ret_code: 0`; they show cash/equity `99997.86`, no positions, and four terminal capability
+orders. The read-only evidence cannot determine why the account disappeared from enumeration.
+
+`scripts/monitor_tick.mjs` requires the pin to be present in a genuine account-list payload and therefore
+refuses with `ACCOUNT_PIN_ABSENT:5829941`. That is the correct fail-closed behavior. Do not substitute
+`2037813` or another enumerated account, do not hand-write an attestation, and do not weaken the pin check.
+The full account, order, market, and closeout evidence is preserved in
+[`reports/broker-2026-11-30/broker_snapshot.json`](../reports/broker-2026-11-30/broker_snapshot.json)
+and [`reports/submission.md`](../reports/submission.md).

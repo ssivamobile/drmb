@@ -16,6 +16,26 @@ starts_with() { case "$FULL" in "$1"*) return 0 ;; *) return 1 ;; esac; }
 
 out() { printf '%s\n' "$1"; exit 0; }
 
+# The probe computes DTE from the real clock; fixed fixture expiries eventually mask later safety gates.
+eval "$(node <<'JS'
+const iso = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+const compact = (days) => iso(days).replaceAll('-', '').slice(2);
+const label = (days, strike, right) => {
+  const [year, month, day] = iso(days).split('-');
+  return `SPY ${month}/${day}/${year.slice(2)} ${strike}${right}`;
+};
+const values = {
+  NEAR_DATE: iso(30), FAR_DATE: iso(60), DEFAULT_DATE: iso(7),
+  NEAR_CODE: `US.SPY${compact(30)}C605000`, NEAR_CODE_610: `US.SPY${compact(30)}C610000`,
+  NEAR_PUT_CODE: `US.SPY${compact(30)}P590000`, FAR_CODE: `US.SPY${compact(60)}C610000`,
+  DEFAULT_CODE: `US.SPY${compact(7)}C600000`,
+  NEAR_LABEL: label(30, 605, 'C'), NEAR_LABEL_610: label(30, 610, 'C'),
+  FAR_LABEL: label(60, 610, 'C'), DEFAULT_LABEL: label(7, 600, 'C'),
+};
+for (const [key, value] of Object.entries(values)) console.log(`${key}='${value}'`);
+JS
+)"
+
 # --- help text. The probe's Q0d-Q0f read the CLI's own words rather than this repo's claims about it,
 # so the fixture has to carry a realistic command list, or those stages prove nothing offline. Shapes here
 # follow cobra's own renderer (two-space indent, columns of two spaces), which is what the parser expects.
@@ -116,23 +136,23 @@ fi
 if [ "${1:-}" = "option" ] && [ "${2:-}" = "chain" ]; then
   case "$FULL" in
     *"--start"*)
-      out '{"data":{"option_chain":[
-{"code":"US.SPY261218C605000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":605.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 605C"},
-{"code":"US.SPY261218C610000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":610.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 610C"},
-{"code":"US.SPY261218P590000","option_type":"PUT","option_standard_type":"STANDARD","strike_price":590.0,"strike_time":"2026-12-18","sc_name":"SPY 12/18/26 590P"},
-{"code":"US.SPY270115C610000","option_type":"CALL","option_standard_type":"STANDARD","strike_price":610.0,"strike_time":"2027-01-15","sc_name":"SPY 01/15/27 610C"}
-]}}' ;;
+      out "{\"data\":{\"option_chain\":[
+{\"code\":\"$NEAR_CODE\",\"option_type\":\"CALL\",\"option_standard_type\":\"STANDARD\",\"strike_price\":605.0,\"strike_time\":\"$NEAR_DATE\",\"sc_name\":\"$NEAR_LABEL\"},
+{\"code\":\"$NEAR_CODE_610\",\"option_type\":\"CALL\",\"option_standard_type\":\"STANDARD\",\"strike_price\":610.0,\"strike_time\":\"$NEAR_DATE\",\"sc_name\":\"$NEAR_LABEL_610\"},
+{\"code\":\"$NEAR_PUT_CODE\",\"option_type\":\"PUT\",\"option_standard_type\":\"STANDARD\",\"strike_price\":590.0,\"strike_time\":\"$NEAR_DATE\",\"sc_name\":\"$NEAR_LABEL\"},
+{\"code\":\"$FAR_CODE\",\"option_type\":\"CALL\",\"option_standard_type\":\"STANDARD\",\"strike_price\":610.0,\"strike_time\":\"$FAR_DATE\",\"sc_name\":\"$FAR_LABEL\"}
+]}}" ;;
     *)
-      out '{"data":{"option_chain":[
-{"code":"US.SPY261204C600000","option_type":"CALL","strike_price":600.0,"strike_time":"2026-12-04","sc_name":"SPY 12/04/26 600C"}
-]}}' ;;
+      out "{\"data\":{\"option_chain\":[
+{\"code\":\"$DEFAULT_CODE\",\"option_type\":\"CALL\",\"strike_price\":600.0,\"strike_time\":\"$DEFAULT_DATE\",\"sc_name\":\"$DEFAULT_LABEL\"}
+]}}" ;;
   esac
 fi
 
 if [ "${FIXTURE_CHEAP_QUOTE:-0}" = "1" ]; then
   now_ms=$(node -e 'process.stdout.write(String(Date.now()))')
   case "$1" in
-    snapshot) out "{\"snapshot_list\":[{\"code\":\"US.SPY261218C605000\",\"bid_price\":1.49,\"ask_price\":1.51,\"last_price\":1.50,\"delta\":0.64,\"volume\":1450,\"option_open_interest\":3120,\"update_time\":$now_ms}]}" ;;
+    snapshot) out "{\"snapshot_list\":[{\"code\":\"$NEAR_CODE\",\"bid_price\":1.49,\"ask_price\":1.51,\"last_price\":1.50,\"delta\":0.64,\"volume\":1450,\"option_open_interest\":3120,\"update_time\":$now_ms}]}" ;;
     order-book) out "[{\"code\":\"${2:-}\",\"books\":[{\"exchange_data_time_ms\":$now_ms,\"ask_list\":[{\"price\":1.51,\"volume\":49}],\"bid_list\":[{\"price\":1.49,\"volume\":40}]}]}]" ;;
   esac
 fi
@@ -162,9 +182,9 @@ if [ "${1:-}" = "snapshot" ]; then
       # the --limit=3 case in the selftest keeps the same three names it kept before paging existed.
       US.PGTWO)   v='{"code":"US.PGTWO","name":"Page Two","last_price":90.00,"total_market_val":60000000000,"circular_market_val":59000000000,"volume":1200000}' ;;
       # Probe candidate quotes: one in band, one below the delta floor, one in band with a wider spread.
-      US.SPY261218C605000) v='{"code":"US.SPY261218C605000","bid_price":11.85,"ask_price":12.20,"delta":0.64,"volume":1450}' ;;
-      US.SPY261218C610000) v='{"code":"US.SPY261218C610000","bid_price":9.10,"ask_price":9.40,"delta":0.52,"volume":900}' ;;
-      US.SPY270115C610000) v='{"code":"US.SPY270115C610000","bid_price":14.00,"ask_price":14.60,"delta":0.58,"volume":300}' ;;
+      "$NEAR_CODE") v='{"code":"'"$NEAR_CODE"'","bid_price":11.85,"ask_price":12.20,"delta":0.64,"volume":1450}' ;;
+      "$NEAR_CODE_610") v='{"code":"'"$NEAR_CODE_610"'","bid_price":9.10,"ask_price":9.40,"delta":0.52,"volume":900}' ;;
+      "$FAR_CODE") v='{"code":"'"$FAR_CODE"'","bid_price":14.00,"ask_price":14.60,"delta":0.58,"volume":300}' ;;
     esac
     if [ -n "$v" ]; then
       rows="$rows${rows:+,}$v"
@@ -180,8 +200,8 @@ fi
 
 if [ "${1:-}" = "quote" ] || [ "${1:-}" = "snapshot" ] || [ "${1:-}" = "basicinfo" ]; then
   case "$FULL" in
-    *US.SPY261218C605000*|*US.SPY*C6*)
-      out '{"data":[{"symbol":"US.SPY261218C605000","last":12.00,"bid":11.85,"ask":12.20,"open_interest":3120,"volume":1450,"delta":0.64,"gamma":0.006,"theta":-0.18,"vega":0.29,"implied_volatility":0.212,"expiry_date":"2026-12-18","strike_price":605.0}]}' ;;
+    *US.SPY*C6*)
+      out "{\"data\":[{\"symbol\":\"$NEAR_CODE\",\"last\":12.00,\"bid\":11.85,\"ask\":12.20,\"open_interest\":3120,\"volume\":1450,\"delta\":0.64,\"gamma\":0.006,\"theta\":-0.18,\"vega\":0.29,\"implied_volatility\":0.212,\"expiry_date\":\"$NEAR_DATE\",\"strike_price\":605.0}]}" ;;
     *US.SPY*)
       out '{"data":[{"symbol":"US.SPY","last":600.40,"price":600.40,"volume":21400000,"bid":600.35,"ask":600.45}]}' ;;
     *) out '{"data":[]}' ;;
@@ -278,11 +298,11 @@ case "$SUB" in
     case "${FIXTURE_SENTINEL:-}" in
       "") out '{}' ;;
       *) if [ -s "$FIXTURE_SENTINEL" ]; then
-           out '{"data":{"orders":[{"order_id":"FIXTURE-ORDER-1001","symbol":"US.SPY261218C605000","order_status":"CANCELLED","filled_quantity":0,"text":"DRMBPROBE-FIXTURE"}]}}'
+           out "{\"data\":{\"orders\":[{\"order_id\":\"FIXTURE-ORDER-1001\",\"symbol\":\"$NEAR_CODE\",\"order_status\":\"CANCELLED\",\"filled_quantity\":0,\"text\":\"DRMBPROBE-FIXTURE\"}]}}"
          fi
          out '{}' ;;
     esac ;;
-  "sim order history"*|"sim history "*)        out '{"data":{"orders":[{"order_id":"FIXTURE-OPEN-1001","symbol":"US.SPY261218C605000","order_status":"FILLED_ALL","filled_quantity":1,"avg_price":12.10,"text":"DRMBPROBE-FIXTURE"}]}}' ;;
+  "sim order history"*|"sim history "*)        out "{\"data\":{\"orders\":[{\"order_id\":\"FIXTURE-OPEN-1001\",\"symbol\":\"$NEAR_CODE\",\"order_status\":\"FILLED_ALL\",\"filled_quantity\":1,\"avg_price\":12.10,\"text\":\"DRMBPROBE-FIXTURE\"}]}}" ;;
   "sim order cancel"*|"sim cancel "*)          out '{"data":{"order_id":"FIXTURE-OPEN-1001","status":"CANCELLED"}}' ;;
   "account list"*)                             out '{"data":{"accounts":[{"acc_id":"LIVE-777","account_name":"REAL - DO NOT USE","market":"US"}]}}' ;;
   # --- order SUBMISSIONS. A fixture is the only place in this repo where faking a submit is safe.
