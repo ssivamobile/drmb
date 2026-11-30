@@ -185,7 +185,8 @@ const budgetPath = resolve(ROOT, flags.budget ?? 'state/budget.json');
 if (!existsSync(budgetPath)) throw new Error(`no budget at ${budgetPath} — nothing may be ordered without a current budget`);
 const budget = readJson(budgetPath);
 const paperAccount = readJson(resolve(ROOT, 'config/schedule.json')).paper_account;
-if (paperAccount?.account_kind !== 'SIMULATE' || typeof paperAccount.account_id !== 'string' || !/^\d+$/.test(paperAccount.account_id)) refuse(['G00: paper account policy is missing or invalid']);
+if (paperAccount?.account_id !== '5829941' || paperAccount.account_kind !== 'SIMULATE'
+    || paperAccount.market_id !== 100) refuse(['G00: paper account policy must pin SIMULATE 5829941/market 100']);
 const blockers = [];
 if (budget.account_id !== paperAccount.account_id || (flags.account !== undefined && flags.account !== paperAccount.account_id)) {
   blockers.push(`G00: account restricted to ${paperAccount.account_id}; budget=${budget.account_id}, caller=${flags.account ?? paperAccount.account_id}`);

@@ -148,6 +148,25 @@ expect() { # expect <authorize|refuse> <label> <reason-substring-or-dash> [extra
 
 echo "== the exit path: one field changed at a time =="
 good_close X0 4;  expect authorize "X0 full close of the position (positive control)" -
+
+WRONG_ROOT="$TMP/wrong-account-root"
+mkdir -p "$WRONG_ROOT/scripts"
+cp -R config schema "$WRONG_ROOT/"
+cp scripts/preflight_order.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
+git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
+node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="2037813";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
+node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+  --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/wrong-pin.json" 2> "$TMP/wrong-pin.err"
+WRONG_PIN_RC=$?
+WRONG_PIN_REASON=$(node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));console.log((j.blockers||[]).join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/wrong-pin.json")
+CASES=$((CASES+1))
+if [ "$WRONG_PIN_RC" != 0 ] && printf '%s' "$WRONG_PIN_REASON" | grep -qF 'paper account policy must pin SIMULATE 5829941/market 100'; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' 'changing config cannot select another numeric paper account'
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s reason=%s\n' 'changing config cannot select another numeric paper account' "$WRONG_PIN_RC" "$WRONG_PIN_REASON"
+fi
+
 cp "$TMP/budget.json" "$TMP/budget.allowed.json"
 node -e 'const fs=require("fs");const b=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));b.account_id="SIM-OTHER";fs.writeFileSync(process.argv[1],JSON.stringify(b));' "$TMP/budget.json"
 expect refuse "a close cannot redirect to another paper account" "G00: account restricted to"

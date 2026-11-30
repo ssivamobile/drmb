@@ -225,6 +225,20 @@ else
   grep '^  FAIL' /tmp/drmb_cloud_state.log | sed 's/^/        /'
 fi
 
+if bash scripts/selftest_readiness.sh > /tmp/drmb_readiness_selftest.log 2>&1; then
+  ok "scripts/selftest_readiness.sh: fresh evidence passes and every readiness refusal names its cause ($(grep -c '^  PASS' /tmp/drmb_readiness_selftest.log) cases)"
+else
+  no "scripts/selftest_readiness.sh FAILED — readiness can be stuck closed or fail open"
+  grep -E '^  FAIL|AssertionError|Error:' /tmp/drmb_readiness_selftest.log | sed 's/^/        /'
+fi
+
+if bash scripts/selftest_closeout.sh > /tmp/drmb_closeout_selftest.log 2>&1; then
+  ok "scripts/selftest_closeout.sh: historical counts, empty options, pagination, cash and compliance verdicts hold ($(grep -c '^  PASS' /tmp/drmb_closeout_selftest.log) cases)"
+else
+  no "scripts/selftest_closeout.sh FAILED — closeout accounting or compliance reporting is wrong"
+  grep -E '^  FAIL|AssertionError|Error:' /tmp/drmb_closeout_selftest.log | sed 's/^/        /'
+fi
+
 if bash scripts/check_cli_citations.sh > /tmp/drmb_cites.log 2>&1; then
   ok "$(sed -n 's/^ok   //p' /tmp/drmb_cites.log | head -1)"
 else

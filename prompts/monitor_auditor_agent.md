@@ -158,9 +158,10 @@ and obey the answer it prints:
   `state/positions.jsonl` agrees, no flatten instruction is outstanding, no drawdown rung is active, and
   equity moved less than half of the L1 trigger. Then let the engine complete the tick:
   1. Make the four account-scoped reads through the connector and save each payload verbatim under
-     `.run/<run_id>/`: `sim_trade_account_list` → `accounts.json`, `sim_trade_cash_info` → `funds.json`,
-     `sim_trade_position_list` → `positions.json`, `sim_trade_history_order_list` → `orders.json`, each
-     with `acc_id` = `config/schedule.json → paper_account.account_id` and the market from the same pin
+     `.run/<run_id>/`: `sim_trade_account_list` → `accounts.json` (no parameters),
+     `sim_trade_cash_info` → `funds.json`, `sim_trade_position_list` → `positions.json`,
+     `sim_trade_history_order_list` → `orders.json`. The latter three take `acc_id` =
+     `config/schedule.json → paper_account.account_id` and the market from the same pin
      (see `docs/mcp_surface.md` §2 for the arguments). Send them in one parallel block — the ceiling is
      spent on serial round trips, not on the arithmetic.
   2. Acquire the lease, then run

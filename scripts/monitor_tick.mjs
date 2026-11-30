@@ -38,7 +38,7 @@
  * unreadable read, 4 the account pin failed.
  */
 
-import { readFileSync, writeFileSync, renameSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
@@ -58,9 +58,10 @@ function readYaml(path) {
 /** The only account this system may touch. Read from config, never from an argument. */
 export function paperAccount(root = ROOT) {
   const pin = JSON.parse(readFileSync(join(root, 'config/schedule.json'), 'utf8')).paper_account;
-  if (!pin || typeof pin.account_id !== 'string' || pin.account_kind !== 'SIMULATE' || !Number.isFinite(pin.market_id)) {
+  if (!pin || typeof pin.account_id !== 'string' || pin.account_kind !== 'SIMULATE' || !Number.isInteger(pin.market_id)) {
     throw new Error('PAPER_ACCOUNT_PIN_MISSING');
   }
+  if (pin.account_id !== '5829941' || pin.market_id !== 100) throw new Error('PAPER_ACCOUNT_PIN_MISMATCH');
   return pin;
 }
 
@@ -262,9 +263,11 @@ export function heartbeatProblems(hb, schema) {
   }
   for (const [k, s] of Object.entries(props)) {
     if (hb[k] === undefined) continue;
-    if ('const' in s && hb[k] !== s.const) out.push(`$.${k}: must be ${JSON.stringify(s.const)}`);
-    if (s.pattern && !new RegExp(s.pattern).test(String(hb[k]))) out.push(`$.${k}: does not match ${s.pattern}`);
+    if (s.type === 'string' && typeof hb[k] !== 'string') out.push(`$.${k}: not a string`);
     if (s.type === 'integer' && !Number.isInteger(hb[k])) out.push(`$.${k}: not an integer`);
+    if ('const' in s && hb[k] !== s.const) out.push(`$.${k}: must be ${JSON.stringify(s.const)}`);
+    if (s.pattern && typeof hb[k] === 'string' && !new RegExp(s.pattern).test(hb[k])) out.push(`$.${k}: does not match ${s.pattern}`);
+    if (s.format === 'date-time' && (typeof hb[k] !== 'string' || !Number.isFinite(Date.parse(hb[k])))) out.push(`$.${k}: not a valid date-time`);
     if (s.minimum !== undefined && hb[k] < s.minimum) out.push(`$.${k}: below minimum ${s.minimum}`);
   }
   return out;
@@ -415,6 +418,28 @@ function selftest() {
     eq(heartbeatProblems({ ...tick().heartbeat, source: 'timer' }, schema).length > 0, true, 'a timer heartbeat must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, lease_token: 'x' }, schema).length > 0, true, 'an extra field must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, positions_checked: '0' }, schema).length > 0, true, 'a string count must be rejected');
+    eq(heartbeatProblems({ ...tick().heartbeat, account_id: 5829941 }, schema).length > 0, true, 'a numeric account id must be rejected');
+    eq(heartbeatProblems({ ...tick().heartbeat, run_id: 123 }, schema).length > 0, true, 'a numeric run id must be rejected');
+    eq(heartbeatProblems({ ...tick().heartbeat, ts: 'not-a-date' }, schema).length > 0, true, 'an invalid timestamp must be rejected');
+  });
+  check('the account pin rejects another numeric paper account and another market', () => {
+    const root = mkdtempSync(join(tmpdir(), 'drmb-paper-pin-'));
+    try {
+      mkdirSync(join(root, 'config'));
+      const schedule = join(root, 'config/schedule.json');
+      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, account_id: '2037813' } }));
+      let error;
+      try { paperAccount(root); } catch (caught) { error = caught; }
+      if (!error || !/PAPER_ACCOUNT_PIN_MISMATCH/.test(String(error))) throw new Error('another account was accepted');
+      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, market_id: 1 } }));
+      error = undefined;
+      try { paperAccount(root); } catch (caught) { error = caught; }
+      if (!error || !/PAPER_ACCOUNT_PIN_MISMATCH/.test(String(error))) throw new Error('another market was accepted');
+      writeFileSync(schedule, JSON.stringify({ paper_account: pin }));
+      eq(paperAccount(root), pin, 'approved pin');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
   check('a position forces full and publishes nothing', () => {
     const rows = [{ symbol: 'XLU261218C43000' }];

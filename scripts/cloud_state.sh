@@ -78,7 +78,7 @@ const ref = 'refs/heads/drmb-runtime-lease';
 const fail = (message) => { console.error(message); process.exit(1); };
 if (!/^[A-Za-z0-9_-]{1,128}$/.test(holder || '')) fail('EXECUTION_LEASE: a unique run id is required');
 const pin = JSON.parse(fs.readFileSync(`${src}/config/schedule.json`, 'utf8')).paper_account;
-if (pin?.account_kind !== 'SIMULATE' || !/^\d+$/.test(pin.account_id)) fail('EXECUTION_LEASE: invalid paper-account pin');
+if (pin?.account_id !== '5829941' || pin.account_kind !== 'SIMULATE' || pin.market_id !== 100) fail('EXECUTION_LEASE: paper-account pin must be SIMULATE 5829941/market 100');
 const git = (args, input) => execFileSync('git', ['-C', state, ...args], {
   input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
   env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'drmb-agent',

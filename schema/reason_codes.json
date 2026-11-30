@@ -77,6 +77,7 @@
     { "code": "DATA_STALE", "emitted_by": ["research", "screening"], "group": "system", "meaning": "quote older than 60s or candidate older than 3h" },
     { "code": "SCHEMA_INVALID", "emitted_by": ["orchestrator"], "group": "system", "meaning": "agent output failed JSON Schema validation - record dropped, never parsed on a best-effort basis" },
     { "code": "STATE_MISMATCH", "emitted_by": ["monitor"], "group": "system", "meaning": "broker book differs from local book. Broker wins; we log the violation against ourselves." },
+    { "code": "TIMESTAMP_CORRECTED", "emitted_by": ["orchestrator", "reporting"], "group": "system", "meaning": "an append-only correction records the broker-authoritative timestamp without rewriting the original decision" },
     { "code": "KILL_SWITCH_ACTIVE", "emitted_by": ["orchestrator", "execution", "watchdog"], "group": "system", "meaning": "state/PAUSE present - risk-reducing actions only" },
     { "code": "DRAWDOWN_LADDER", "emitted_by": ["monitor"], "group": "risk", "meaning": "a drawdown rung fired; see metrics.rung" },
     { "code": "WATCHDOG_SILENT", "emitted_by": ["orchestrator", "execution", "monitor"], "group": "system", "meaning": "completed-monitor heartbeat missing, invalid, mismatched or beyond the configured freshness ceiling; entries are disabled, exits remain available" },

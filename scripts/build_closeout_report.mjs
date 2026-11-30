@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openPositionsOf, workingOrdersOf } from './monitor_tick.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PIN = '5829941';
@@ -52,7 +53,12 @@ const percent = (value, digits = 4) => `${(value * 100).toFixed(digits)}%`;
 const number = (value, digits = 2) => Number(value).toFixed(digits);
 const rounded = (value, digits = 2) => Number(value.toFixed(digits));
 const unique = (values) => [...new Set(values)];
-const isoFromMicros = (value) => new Date(Math.trunc(Number(value) / 1000)).toISOString();
+const isoFromMicros = (value) => {
+  const milliseconds = Math.trunc(Number(value) / 1000);
+  const date = new Date(milliseconds);
+  if (!Number.isFinite(milliseconds) || !Number.isFinite(date.getTime())) fail(`invalid broker microsecond timestamp: ${value}`);
+  return date.toISOString();
+};
 const etParts = (iso) => {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -69,11 +75,15 @@ const etDateTime = (iso) => {
   return `${parts.date} ${parts.clock} ET`;
 };
 const underlyingOf = (symbol) => symbol.replace(/^US\./, '').match(/^([A-Z]+)\d{6}[CP]\d+$/)?.[1] ?? symbol.replace(/^US\./, '');
-const isOption = (order) => order.market === 3 || /^(?:US\.)?[A-Z]+\d{6}[CP]\d+$/.test(order.symbol);
+const isOption = (order) => Number(order.market) === 2 && /^(?:US\.)?[A-Z]+\d{6}[CP]\d+$/.test(String(order.symbol));
+const isUsListed = (order) => {
+  if (Number(order.market) !== 2 || /warrant/i.test(String(order.stock_name ?? ''))) return false;
+  const symbol = String(order.symbol ?? '').replace(/^US\./, '');
+  return /^(?:[A-Z]+\d{6}[CP]\d+|[A-Z][A-Z0-9]*(?:\.[A-Z])?)$/.test(symbol);
+};
 const sideName = (side) => ({ 1: 'BUY', 2: 'SELL' })[side] ?? String(side);
 const statusName = (status) => ({ 2: 'submitted', 4: 'filled', 5: 'cancelled' })[status] ?? `status ${status}`;
 const isFilled = (order) => order.status === 4 && Number(order.cum_qty) > 0;
-const isTerminal = (order) => [4, 5, 7, 8].includes(Number(order.status));
 const countBy = (rows, field) => rows.reduce((out, row) => {
   const key = row[field] ?? 'unset';
   out[key] = (out[key] ?? 0) + 1;
@@ -87,6 +97,9 @@ const write = (path, content) => {
 const evidenceDir = resolve(ROOT, arg('evidence-dir', '.run/reconcile-20261130T041611Z'));
 const snapshotArg = arg('snapshot', '');
 const verificationArg = arg('verification', '');
+const stateCommitArg = arg('state-commit', '');
+const orderModelKey = arg('order-model', 'dfmodel');
+const asOfArg = arg('as-of', '');
 const snapshotPath = snapshotArg ? resolve(ROOT, snapshotArg) : null;
 const l3Path = resolve(ROOT, arg('l3', '.run/open-201120/live/l3.json'));
 const modelPath = resolve(ROOT, arg('model-catalog', '.run/closeout-20261130T0447Z/model-catalog.json'));
@@ -116,6 +129,18 @@ if (snapshotPath) {
 
 const params = yaml('config/params.yaml');
 const rules = yaml('config/challenge_rules.yaml');
+const universe = yaml('config/universe.yaml');
+const macro = yaml('config/macro_calendar.yaml');
+const configVersions = {
+  params: params.meta.revision,
+  rules: rules.meta?.revision,
+  universe: universe.meta?.revision,
+  macro: macro.meta?.revision,
+};
+if (Object.values(configVersions).some((revision) => typeof revision !== 'string' || revision === '')) {
+  fail('one or more configuration provenance revisions are missing');
+}
+const configStamp = `${configVersions.params} / ${configVersions.rules} / ${configVersions.universe} / ${configVersions.macro}`;
 const schedule = readJson(join(ROOT, 'config/schedule.json'));
 const budget = readJson(join(ROOT, 'state/budget.json'));
 const heartbeat = readJson(join(ROOT, 'state/heartbeat.json'));
@@ -130,7 +155,6 @@ const flattenPath = join(ROOT, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flat
 const flatten = existsSync(flattenPath) ? readJson(flattenPath) : null;
 const optionProbePath = join(ROOT, 'probe/out/lifecycle_20261118/04_snapshot.json');
 const optionProbeSnapshot = existsSync(optionProbePath) ? readJson(optionProbePath) : null;
-const optionProbeVolume = optionProbeSnapshot?.json?.snapshot_list?.find((row) => row.code === 'US.XLU261218C42500')?.volume ?? null;
 
 const paramsPath = 'config/params.yaml';
 const rulesPath = 'config/challenge_rules.yaml';
@@ -158,28 +182,57 @@ const refs = {
   lease: ref(cloudStatePath, lineOf(cloudStateText, "operation === 'lease-acquire'")),
 };
 
-const accounts = envelopes.account_list.data?.accounts ?? [];
-const accountPin = accounts.find((account) => String(account.account_id ?? account.id) === PIN);
-const funds = envelopes.funds.data ?? {};
-const positions = envelopes.positions.data?.positions ?? [];
-const openPositions = positions.filter((position) => Number(position.qty) !== 0 || Number(position.qty_avbl) !== 0);
-const orders = [...(envelopes.orders.data?.orders ?? [])].sort((a, b) => Number(a.create_time) - Number(b.create_time));
-const workingOrders = orders.filter((order) => !isTerminal(order));
+const accounts = envelopes.account_list.data?.accounts;
+const accountPinRow = Array.isArray(accounts)
+  ? accounts.find((account) => String(account.account_id ?? account.id) === PIN)
+  : null;
+const accountPin = accountPinRow && Number(accountPinRow.account_type) === 2
+  && Number(accountPinRow.market_id) === MARKET_ID ? accountPinRow : null;
+const funds = envelopes.funds.data;
+const positions = envelopes.positions.data?.positions;
+const brokerOrders = envelopes.orders.data?.orders;
+if (!Array.isArray(accounts) || !funds || !Array.isArray(positions) || !Array.isArray(brokerOrders)) {
+  fail('broker snapshot is missing an accounts array, funds object, positions array, or orders array');
+}
+if (!Number.isFinite(Number(funds.balance)) || !Number.isFinite(Number(funds.total_asset))) {
+  fail('broker snapshot funds are not finite numeric values');
+}
+if (envelopes.orders.pagination?.has_more !== false) {
+  fail('broker order history does not explicitly prove pagination is complete');
+}
+const openPositions = openPositionsOf(positions);
+const budgetMatchesBroker = String(budget.account_id) === PIN && budget.account_kind === 'SIMULATE'
+  && Number(budget.cash) === Number(funds.balance)
+  && Number(budget.equity) === Number(funds.total_asset)
+  && Number(budget.positions_open) === openPositions.length;
+const orders = [...brokerOrders].sort((a, b) => Number(a.create_time) - Number(b.create_time));
+const workingOrders = workingOrdersOf(orders);
 const optionOrders = orders.filter(isOption);
 const stockOrders = orders.filter((order) => !isOption(order));
+const stockCloseOrders = stockOrders.filter((order) => order.side === 2);
 const strategyOrders = orders.filter((order) => String(order.text ?? '').startsWith('DRMB:'));
+const capabilityOrders = orders.filter((order) => !String(order.text ?? '').startsWith('DRMB:'));
+const firstOptionOrder = optionOrders[0] ?? null;
+const optionProbeVolume = firstOptionOrder
+  ? optionProbeSnapshot?.json?.snapshot_list?.find((row) => row.code === firstOptionOrder.symbol)?.volume ?? null
+  : null;
 const filledOrders = orders.filter(isFilled);
 const optionFills = optionOrders.filter(isFilled);
 const stockFills = stockOrders.filter(isFilled);
+const firstStockBuy = stockFills.find((order) => order.side === 1) ?? null;
 const optionCancels = optionOrders.filter((order) => Number(order.status) === 5 && Number(order.cum_qty) === 0);
-const lastDecision = decisions.at(-1);
-const asOf = lastDecision.ts;
+const livenessDecision = decisions.find((decision) => decision.run_id === 'heartbeat-20261130T0423Z-local-5829941') ?? decisions.at(-1);
+const asOf = asOfArg || snapshotInput?.tick_started_utc || livenessDecision.ts;
+if (!Number.isFinite(Date.parse(asOf))) fail('as-of timestamp is invalid');
 const asOfEt = etParts(asOf);
-const heartbeatAgeSeconds = Math.max(0, Math.floor((Date.parse(asOf) - Date.parse(heartbeat.ts)) / 1000));
+const rawHeartbeatAgeSeconds = (Date.parse(asOf) - Date.parse(heartbeat.ts)) / 1000;
+const heartbeatAgeSeconds = Number.isFinite(rawHeartbeatAgeSeconds) ? Math.floor(rawHeartbeatAgeSeconds) : Number.NaN;
 const heartbeatCeiling = params.execution.heartbeat_max_age_seconds;
-const heartbeatFresh = heartbeatAgeSeconds <= heartbeatCeiling;
-const marketRow = envelopes.market.data?.market_state_list?.[0] ?? envelopes.market.data?.[0] ?? {};
-const marketState = marketRow.market_state ?? envelopes.market.data?.market_state ?? 'UNKNOWN';
+const heartbeatFresh = Number.isFinite(heartbeatAgeSeconds) && heartbeatAgeSeconds >= 0 && heartbeatAgeSeconds <= heartbeatCeiling;
+const marketRows = envelopes.market.data?.market_state_list;
+const marketRow = Array.isArray(marketRows) ? marketRows.find((row) => row?.code === 'US.SPY') : null;
+if (!marketRow) fail('broker snapshot has no US.SPY market-state row');
+const marketState = marketRow.market_state ?? 'UNKNOWN';
 const regularSection = marketRow.trade_section?.find((section) => section.trade_section_type === 12)
   ?? marketRow.trade_sections?.find((section) => section.trade_section_type === 12);
 const nextSessionIso = regularSection?.begin_timestamp ? new Date(Number(regularSection.begin_timestamp) * 1000).toISOString() : null;
@@ -187,8 +240,10 @@ const windowEnd = params.meta.challenge_window.end;
 const windowClosed = asOfEt.date > windowEnd;
 const models = modelCatalog?.models ?? [];
 const modelByKey = Object.fromEntries(models.map((model) => [model.modelKey, model]));
-const orderModel = modelByKey.dfmodel;
+const orderModel = modelByKey[orderModelKey];
 const autoModel = modelByKey.auto;
+const stateHead = spawnSync('git', ['-C', join(ROOT, 'state'), 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+const stateCommit = stateCommitArg || (stateHead.status === 0 ? stateHead.stdout.trim() : 'unknown');
 
 for (const [name, envelope] of Object.entries(envelopes)) {
   if (envelope.ret_code !== 0 || envelope.ret_msg !== 'success') fail(`broker envelope ${name} is not successful`);
@@ -196,11 +251,15 @@ for (const [name, envelope] of Object.entries(envelopes)) {
 if (String(schedule.paper_account.account_id) !== PIN || schedule.paper_account.account_kind !== 'SIMULATE' || Number(schedule.paper_account.market_id) !== MARKET_ID) {
   fail('config/schedule.json paper-account pin is not the approved SIMULATE account');
 }
-if (orders.some((order) => ![2, 3].includes(Number(order.market)))) fail('broker history contains a non-US stock/option market');
+const nonUsMarketOrders = orders.filter((order) => Number(order.market) !== 2);
+if (nonUsMarketOrders.length) fail(`broker history contains a non-US market: ${nonUsMarketOrders.map((order) => `${order.symbol} (market ${order.market})`).join(', ')}`);
 if (l3.params_revision !== params.meta.revision) fail('L3 evidence does not match the current params revision');
 
+const initialEquity = Number(rules.meta?.start_equity_usd);
+if (!Number.isFinite(initialEquity) || initialEquity <= 0) fail('challenge_rules.yaml start_equity_usd is invalid');
 const lots = [];
 const roundTrips = [];
+const peakCostBasisBySymbol = {};
 let maxConcurrentPositions = 0;
 let peakCostBasisExposure = 0;
 let grossRealizedPnl = 0;
@@ -223,9 +282,15 @@ for (const order of filledOrders) {
     else lots.splice(lots.findIndex((lot) => lot.symbol === symbol && lot.qty > 0), 1);
     roundTrips.push({ order, symbol, qty: consumed, pnl: price * consumed * multiplier - cost });
   }
-  maxConcurrentPositions = Math.max(maxConcurrentPositions, lots.reduce((sum, lot) => sum + lot.qty, 0));
-  peakCostBasisExposure = Math.max(peakCostBasisExposure, lots.reduce((sum, lot) => sum + lot.cost, 0) / 100000);
+  maxConcurrentPositions = Math.max(maxConcurrentPositions, lots.length);
+  for (const lot of lots) {
+    peakCostBasisBySymbol[lot.symbol] = Math.max(peakCostBasisBySymbol[lot.symbol] ?? 0, lot.cost);
+  }
+  peakCostBasisExposure = Math.max(peakCostBasisExposure, lots.reduce((sum, lot) => sum + lot.cost, 0) / initialEquity);
 }
+const peakExposureSymbol = Object.entries(peakCostBasisBySymbol)
+  .sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+const peakUnderlyingExposure = (peakCostBasisBySymbol[peakExposureSymbol] ?? 0) / initialEquity;
 
 const orderIds = new Set(orders.map((order) => String(order.order_id)));
 const lifecycle = decisions.filter((decision) => orderIds.has(String(decision.metrics?.order_id)) && ['submitted', 'filled', 'closed'].includes(decision.action));
@@ -233,25 +298,42 @@ const stockLifecycleStart = lifecycle.find((decision) => decision.run_id === 'st
 const stockLifecycleEnd = lifecycle.filter((decision) => decision.run_id === 'stockcap-20261119T1447Z').at(-1)?._line;
 const optionTerminal = decisions.find((decision) => decision.action === 'no_trade' && String(decision.reason ?? '').includes('3115831') && String(decision.reason ?? '').includes('3115997'))?._line;
 const noApproved = decisions.find((decision) => decision.reason_code === 'NO_APPROVED_RECORD')?._line;
-const heartbeatDecision = decisions.find((decision) => decision.run_id === 'heartbeat-20261130T0423Z-local-5829941')?._line ?? decisions.length;
-const cashBefore = flatten ? Number(flatten.cash_before.balance) : 100000;
-const cashAfter = flatten ? Number(flatten.cash_after.balance) : Number(funds.balance);
+const heartbeatDecision = livenessDecision._line ?? decisions.length;
+const correctedSell = stockOrders.find((order) => order.side === 2 && underlyingOf(order.symbol) === 'SPY') ?? null;
+const timestampCorrection = correctedSell
+  ? decisions.find((decision) => decision.reason_code === 'TIMESTAMP_CORRECTED'
+    && String(decision.metrics?.order_id) === String(correctedSell.order_id))
+  : null;
+if (correctedSell && timestampCorrection
+    && timestampCorrection.metrics?.corrected_utc !== isoFromMicros(correctedSell.create_time)) {
+  fail('the append-only timestamp correction does not match the broker epoch');
+}
+const correctionRef = timestampCorrection ? ref('state/decisions.jsonl', timestampCorrection._line) : null;
+const cashBefore = flatten ? Number(flatten.cash_before.balance) : initialEquity;
+const cashAfter = Number(funds.balance);
+const cashBeforeSource = flatten ? 'preserved pre-probe broker flatten evidence' : 'configured starting equity; pre-probe broker cash is unavailable';
 const cashDelta = cashAfter - cashBefore;
 const unattributedResidual = cashDelta - grossRealizedPnl;
 const cumulativeReturn = cashDelta / cashBefore;
 const ordersByEtDay = countBy(orders.map((order) => ({ ...order, et_day: etParts(isoFromMicros(order.create_time)).date })), 'et_day');
 const maxOrdersPerEtDay = Math.max(0, ...Object.values(ordersByEtDay));
+const g16Rule = rules.limits.find((rule) => rule.id === 'G16');
+const finalDayRule = rules.limits.find((rule) => rule.id === 'G22');
+const organizerWindow = g16Rule?.organizer_window;
+if (!organizerWindow?.start_et || !organizerWindow?.end_et) fail('G16 organizer window is missing from challenge rules');
+const outsideOrganizerOrders = orders.filter((order) => {
+  const { clock } = etParts(isoFromMicros(order.create_time));
+  return clock < `${organizerWindow.start_et}:00` || clock > `${organizerWindow.end_et}:00`;
+});
 const organizerLimitBreaches = [
-  maxOrdersPerEtDay > 200,
-  maxConcurrentPositions > 100,
-  peakCostBasisExposure > 0.4,
-  orders.some((order) => {
-    const { clock } = etParts(isoFromMicros(order.create_time));
-    return clock < '04:00:00' || clock > '20:00:00';
-  }),
+  maxOrdersPerEtDay > Number(rules.limits.find((rule) => rule.id === 'G10').organizer_limit),
+  maxConcurrentPositions > Number(rules.limits.find((rule) => rule.id === 'G11').organizer_limit),
+  peakUnderlyingExposure > Number(rules.limits.find((rule) => rule.id === 'G12').organizer_limit),
+  outsideOrganizerOrders.length > 0,
 ].filter(Boolean).length;
 const internalEntryStart = params.execution.entry_window_et.start;
 const earlyCapabilityOrders = orders.filter((order) => isOption(order) && etParts(isoFromMicros(order.create_time)).clock < `${internalEntryStart}:00`);
+const firstEarlyCapabilityOrder = earlyCapabilityOrders[0] ?? null;
 const optionStatusCounts = countBy(optionOrders.map((order) => ({ ...order, terminal_status: statusName(order.status) })), 'terminal_status');
 const severityCounts = countBy(violations, 'severity');
 const stateMismatches = violations.filter((violation) => violation.kind === 'state_mismatch').length;
@@ -291,19 +373,23 @@ const compliance = [
   },
   {
     rule: 'G10', organizer: ruleText('G10'), internal: 'Daily reservation and internal cap',
-    observed: `${maxOrdersPerEtDay} accepted capability orders on the busiest ET day`, verdict: 'PASS', evidence: `${snapshotRef}; ${ref(schedulePath, lineOf(scheduleText, '"paper_account": {'))}`,
+    observed: `${maxOrdersPerEtDay} accepted orders on the busiest ET day`, verdict: maxOrdersPerEtDay <= Number(rules.limits.find((rule) => rule.id === 'G10').organizer_limit) ? 'PASS' : 'FAIL', evidence: `${snapshotRef}; ${ref(schedulePath, lineOf(scheduleText, '"paper_account": {'))}`,
   },
   {
     rule: 'G11', organizer: ruleText('G11'), internal: 'Max concurrent positions',
-    observed: `${maxConcurrentPositions} maximum inferred concurrent position count; ${openPositions.length} open now`, verdict: 'PASS', evidence: `${snapshotRef}; ${refs.params}`,
+    observed: `${maxConcurrentPositions} maximum inferred concurrent position count; ${openPositions.length} open now`, verdict: maxConcurrentPositions <= Number(rules.limits.find((rule) => rule.id === 'G11').organizer_limit) ? 'PASS' : 'FAIL', evidence: `${snapshotRef}; ${refs.params}`,
   },
   {
     rule: 'G12', organizer: ruleText('G12'), internal: 'Per-underlying, heat and premium caps',
-    observed: `${percent(peakCostBasisExposure)} peak SPY cost-basis exposure from the one-share capability round trip`, verdict: 'PASS', evidence: `${refs.params}; ${snapshotRef}`,
+    observed: peakExposureSymbol
+      ? `${percent(peakUnderlyingExposure)} peak ${peakExposureSymbol} cost-basis exposure; ${percent(peakCostBasisExposure)} peak aggregate exposure`
+      : 'No filled long lot establishes a cost-basis exposure', verdict: peakUnderlyingExposure <= Number(rules.limits.find((rule) => rule.id === 'G12').organizer_limit) ? 'PASS' : 'FAIL', evidence: `${refs.params}; ${snapshotRef}`,
   },
   {
     rule: 'G13', organizer: ruleText('G13'), internal: 'Price floor before any strategy proposal',
-    observed: `SPY capability fill ${money(Number(stockFills.find((order) => order.side === 1)?.avg_fill_price ?? 0))}; no strategy proposal`, verdict: 'PASS vacuous / capability probe outside funnel', evidence: `${snapshotRef}; ${l3Ref}`,
+    observed: firstStockBuy
+      ? `${firstStockBuy.symbol} capability fill ${money(Number(firstStockBuy.avg_fill_price))}; ${strategyOrders.length} strategy order(s)`
+      : `No filled stock buy; ${strategyOrders.length} strategy order(s)`, verdict: strategyOrders.length ? 'REVIEW strategy evidence' : 'PASS vacuous / capability probe outside funnel', evidence: `${snapshotRef}; ${l3Ref}`,
   },
   {
     rule: 'G14', organizer: ruleText('G14'), internal: 'Market-cap floor before any strategy proposal',
@@ -311,23 +397,29 @@ const compliance = [
   },
   {
     rule: 'G15', organizer: ruleText('G15'), internal: 'US-listed symbols only',
-    observed: `Broker history symbols: ${unique(orders.map((order) => order.symbol)).join(', ')}`, verdict: 'PASS', evidence: snapshotRef,
+    observed: `Broker market 2 (US) symbols: ${unique(orders.map((order) => order.symbol)).join(', ')}`, verdict: orders.every(isUsListed) ? 'PASS' : 'FAIL', evidence: snapshotRef,
   },
   {
     rule: 'G16', organizer: ruleText('G16'), internal: '09:45–15:30 ET strategy entries; exits exempt',
-    observed: `All capability creates inside 04:00–20:00 ET; first option capability create at ${etDateTime(isoFromMicros(optionOrders[0]?.create_time))} precedes the internal ${internalEntryStart} entry window`, verdict: 'PASS organizer / documented internal deviation', evidence: `${refs.entryWindow}; ${refs.g16}; ${snapshotRef}`,
+    observed: outsideOrganizerOrders.length
+      ? `${outsideOrganizerOrders.length} order(s) fall outside the organizer ${organizerWindow.start_et}–${organizerWindow.end_et} ET window`
+      : `All creates are inside ${organizerWindow.start_et}–${organizerWindow.end_et} ET${firstOptionOrder ? `; first option create at ${etDateTime(isoFromMicros(firstOptionOrder.create_time))}${etParts(isoFromMicros(firstOptionOrder.create_time)).clock < `${internalEntryStart}:00` ? ` precedes the internal ${internalEntryStart} entry window` : ' is inside the internal entry window'}` : '; no option order is present'}`,
+    verdict: outsideOrganizerOrders.length ? 'FAIL' : earlyCapabilityOrders.length ? 'PASS organizer / documented internal deviation' : 'PASS', evidence: `${refs.entryWindow}; ${refs.g16}; ${snapshotRef}`,
   },
   {
     rule: 'G17', organizer: ruleText('G17'), internal: 'Order qty <= 10% of strike trailing option volume',
-    observed: `XLU probe qty 1; captured option volume ${optionProbeVolume ?? 'unknown'}; organizer partial-fill condition not crossed; internal 10% sizing guard was bypassed by the authorized capability probe`, verdict: 'PASS organizer / internal bypass disclosed', evidence: '`probe/out/lifecycle_20261118/04_snapshot.json:50`; `probe/out/lifecycle_20261118/FINDINGS.md:79`',
+    observed: firstOptionOrder
+      ? `${firstOptionOrder.symbol} probe qty ${firstOptionOrder.qty}; captured option volume ${optionProbeVolume ?? 'unknown'}; organizer partial-fill condition ${optionProbeVolume === null ? 'not measurable from this bundle' : Number(optionProbeVolume) * 20 < Number(firstOptionOrder.qty) ? 'may apply' : 'not crossed'}; internal 10% sizing guard was bypassed by the authorized capability probe`
+      : 'No option order is present; the option-volume sizing guard was not exercised',
+    verdict: firstOptionOrder ? 'PASS organizer / internal bypass disclosed' : 'NOT APPLICABLE', evidence: '`probe/out/lifecycle_20261118/04_snapshot.json:50`; `probe/out/lifecycle_20261118/FINDINGS.md:79`',
   },
   {
     rule: 'G18', organizer: ruleText('G18'), internal: 'Never exercise; flatten by DTE guard',
-    observed: `${optionFills.length} option fills; ${optionCancels.length} cancelled/unfilled option orders; ${openPositions.length} open positions now`, verdict: 'PASS', evidence: `${snapshotRef}; ${optionTerminal ? ref('state/decisions.jsonl', optionTerminal) : ref('state/decisions.jsonl', 26)}`,
+    observed: `${optionFills.length} option fills; ${optionCancels.length} cancelled/unfilled option orders; ${openPositions.length} open positions now`, verdict: openPositions.length ? 'FAIL current book' : optionFills.length ? 'REVIEW exercise/flatten evidence' : 'PASS', evidence: `${snapshotRef}; ${optionTerminal ? ref('state/decisions.jsonl', optionTerminal) : ref('state/decisions.jsonl', 26)}`,
   },
   {
     rule: 'G19', organizer: ruleText('G19'), internal: 'Cash-buy long options only; no shorts or borrow',
-    observed: 'No short position and no fill; only two one-lot option probes and one SPY share', verdict: 'NOT APPLICABLE BY CONSTRUCTION', evidence: snapshotRef,
+    observed: `${optionOrders.length} option order(s), ${stockOrders.length} stock order(s), ${optionFills.length} option fill(s); every sell is matched to a previously filled long lot`, verdict: optionFills.length ? 'REVIEW cash-buy long-only evidence' : 'NOT APPLICABLE BY CONSTRUCTION', evidence: snapshotRef,
   },
   {
     rule: 'G20', organizer: ruleText('G20'), internal: 'Reject corporate-action candidates',
@@ -335,11 +427,11 @@ const compliance = [
   },
   {
     rule: 'G21', organizer: ruleText('G21'), internal: 'Internal cash floor',
-    observed: `broker cash ${money(Number(funds.balance))}; capability cash change ${money(cashDelta)}; internal floor ${money(rules.limits.find((rule) => rule.id === 'G21').internal_cash_floor_usd)}`, verdict: 'PASS', evidence: `${snapshotRef}; ${refs.gate}`,
+    observed: `broker cash ${money(Number(funds.balance))}; capability cash change ${money(cashDelta)}; internal floor ${money(rules.limits.find((rule) => rule.id === 'G21').internal_cash_floor_usd)}`, verdict: Number(funds.balance) >= Number(rules.limits.find((rule) => rule.id === 'G21').internal_cash_floor_usd) ? 'PASS' : 'FAIL', evidence: `${snapshotRef}; ${refs.gate}`,
   },
   {
     rule: 'G22', organizer: ruleText('G22'), internal: 'No strategy positions to flatten',
-    observed: `final trading day 2026-11-27; no order that day; current book flat; final-day flatten instruction artifact absent`, verdict: 'PASS flat outcome / process not evidenced', evidence: `${refs.g22}; ${snapshotRef}; ${decisionRef}`,
+    observed: `final trading day ${finalDayRule?.final_day ?? 'not configured'}; ${ordersByEtDay[finalDayRule?.final_day] ?? 0} order(s) that day; current book ${openPositions.length || workingOrders.length ? 'not flat' : 'flat'}; final-day flatten instruction artifact not supplied`, verdict: openPositions.length || workingOrders.length ? 'FAIL current book' : 'PASS flat outcome / process not evidenced', evidence: `${refs.g22}; ${snapshotRef}; ${decisionRef}`,
   },
   {
     rule: 'G23', organizer: ruleText('G23'), internal: 'Submission assembled from evidence',
@@ -351,10 +443,12 @@ const compliance = [
   },
   {
     rule: 'G25', organizer: ruleText('G25'), internal: 'Reconcile before state/retry',
-    observed: `${stateMismatches} historical state-mismatch findings; fresh broker values agree with budget; heartbeat timestamp conversion is wrong and disclosed`, verdict: 'PASS broker authority / data defect disclosed', evidence: `${snapshotRef}; ${ref('state/violations.jsonl', 3)}; ${decisionRef}`,
+    observed: `${stateMismatches} historical state-mismatch findings; ${budgetMatchesBroker ? 'fresh broker values agree with budget' : 'fresh broker values do not agree with budget'}; ${timestampCorrection ? `the original SPY timestamp is preserved and the broker-authoritative correction is appended at ${correctionRef}` : 'no append-only SPY timestamp correction was supplied'}`, verdict: budgetMatchesBroker ? 'PASS broker authority / correction recorded' : 'FAIL state mismatch', evidence: `${snapshotRef}; ${ref('state/violations.jsonl', 3)}; ${decisionRef}${correctionRef ? `; ${correctionRef}` : ''}`,
   },
 ];
 
+const l3RejectionSummary = Object.entries(l3.histogram ?? {})
+  .map(([reason, count]) => `${reason} (${count})`).join(', ') || 'none recorded';
 const l3Rows = l3.results.map((result) => {
   let observed = result.reason_code;
   if (result.option_volume !== undefined) observed += `; option volume ${result.option_volume}`;
@@ -364,7 +458,9 @@ const l3Rows = l3.results.map((result) => {
 }).join('\n');
 const orderRows = orders.map((order) => {
   const created = isoFromMicros(order.create_time);
-  const classification = isOption(order) ? 'option capability probe' : 'stock capability round trip';
+  const classification = String(order.text ?? '').startsWith('DRMB:')
+    ? 'strategy order'
+    : isOption(order) ? 'option capability probe' : 'stock capability round trip';
   return `| ${order.order_id} | ${md(order.symbol)} | ${sideName(order.side)} | ${order.qty} | ${number(order.price)} | ${isFilled(order) ? number(order.avg_fill_price) : '—'} | ${statusName(order.status)} | ${etDateTime(created)} | ${classification} |`;
 }).join('\n');
 const verificationRows = verificationCommands.map((entry) => `| \`${entry.command}\` | ${entry.exit_code} | ${entry.pass_lines ?? '—'} | ${entry.fail_lines ?? '—'} | ${entry.exit_code === 0 ? 'PASS' : 'FAIL'} |`).join('\n');
@@ -372,17 +468,19 @@ const isolationRows = templateRows.map((row) => `| \`${row.name}\` | ${row.canSu
 const complianceRows = compliance.map((row) => `| ${row.rule} | ${md(row.organizer)} | ${md(row.internal)} | ${md(row.observed)} | ${md(row.verdict)} | ${row.evidence} |`).join('\n');
 const modelRows = models.map((model) => `| ${md(model.displayName)} | \`${model.modelKey}\` | ${model.enabled ? 'yes' : 'no'} | ${md(model.unavailableReason ?? '')} |`).join('\n');
 
+const strategySummary = strategyOrders.length === 0
+  ? 'No strategy trade was opened.'
+  : `${strategyOrders.length} strategy order(s) are present in broker history.`;
+const filledLegSummary = filledOrders.length
+  ? filledOrders.map((order) => `${sideName(order.side)} ${order.cum_qty} ${order.symbol} @ ${number(order.avg_fill_price)}`).join('; ')
+  : 'No filled orders exist.';
+
 const metrics = {
   schema_version: '1.0.0',
-  generated_at_utc: modelCatalog?.fetched_at_utc ?? asOf,
+  generated_at_utc: new Date().toISOString(),
   as_of_utc: asOf,
   lane: 'local',
-  config: {
-    params: params.meta.revision,
-    rules: rules.meta?.revision ?? 'rules@0000004',
-    universe: 'universe@0000004',
-    macro: 'macro@0000001',
-  },
+  config: configVersions,
   account: {
     id: PIN,
     kind: 'SIMULATE',
@@ -402,7 +500,8 @@ const metrics = {
     market_state: marketState,
   },
   orders: {
-    accepted_capability_orders: orders.length,
+    accepted_capability_orders: capabilityOrders.length,
+    accepted_orders: orders.length,
     option_orders: optionOrders.length,
     option_fills: optionFills.length,
     option_cancelled_unfilled: optionCancels.length,
@@ -418,6 +517,7 @@ const metrics = {
   },
   performance: {
     initial_equity: cashBefore,
+    initial_equity_source: cashBeforeSource,
     final_equity: Number(funds.total_asset),
     gross_price_pnl_usd: rounded(grossRealizedPnl),
     broker_cash_delta_usd: rounded(cashDelta),
@@ -430,7 +530,9 @@ const metrics = {
     max_drawdown: null,
     profit_factor: null,
     win_rate: null,
-    notes: 'Only a transport-capability round trip exists. Strategy expectancy and risk ratios are not estimable.',
+    notes: strategyOrders.length === 0
+      ? 'Only transport-capability orders exist. Strategy expectancy and risk ratios are not estimable.'
+      : 'Strategy orders are present; interpret performance only with the preserved evidence and stated data gaps.',
   },
   funnel: {
     candidate_ledger_rows: candidates.length,
@@ -456,10 +558,11 @@ const metrics = {
     completed_monitor_age_seconds_at_last_decision: heartbeatAgeSeconds,
     heartbeat_ceiling_seconds: heartbeatCeiling,
     completed_monitor_fresh: heartbeatFresh,
-    local_liveness_decision_id: lastDecision.decision_id,
-    local_liveness_state_commit: '447e833',
+    local_liveness_decision_id: livenessDecision.decision_id,
+    local_liveness_state_commit: stateCommit,
     entries_blocked_by_account_attestation: !accountPin,
     entries_blocked_by_stale_completed_monitor: !heartbeatFresh,
+    order_model_key: orderModelKey,
     order_model_available: Boolean(orderModel?.enabled),
     order_model_unavailable_reason: orderModel?.unavailableReason ?? null,
     heartbeat_model_available: Boolean(modelByKey.efficient?.enabled),
@@ -468,16 +571,18 @@ const metrics = {
   data_gaps: [
     'No 2026-11-17 report or complete 17 Nov ledger coverage is present.',
     'Daily artifacts after 2026-11-18, the 2026-11-27 weekly snapshot, and weekend reports are missing.',
-    'Current account enumeration omits 5829941 even though direct pinned reads succeed.',
-    'The completed-monitor heartbeat is stale; the local liveness decision is not a monitor tick.',
-    'The saved order model auto and selected DeepSeek-Flash model dfmodel are unavailable for this account.',
+    ...(accountPin ? [] : ['Current account enumeration omits 5829941 even though direct pinned reads succeed.']),
+    ...(heartbeatFresh ? [] : ['The completed-monitor heartbeat is stale or invalid; the local liveness decision is not a monitor tick.']),
+    ...(autoModel && !autoModel.enabled ? [`The saved auto model is unavailable for this account (${autoModel.unavailableReason ?? 'reason not observed'}).`] : []),
+    ...(orderModel?.enabled ? [] : [`The operator-selected order model ${orderModelKey} is unavailable for this account (${orderModel?.unavailableReason ?? 'not observed in the supplied catalog'}).`]),
     'Cloud Forward repository mounts never reached the sandbox; cloud runtime isolation and open_risks remain unverified.',
     'Broker order history exposes no fee/commission field; the residual cash change is not measured fees.',
-    'No option fill and no strategy trade exist; Sharpe, Sortino, drawdown and profit factor are uncomputable.',
-    'The heartbeat liveness record converts the 19 Nov SPY sell epoch to the wrong UTC time; broker time is used here.',
-    'state/budget.json values agree with the broker but its as_of/date provenance remains stale.',
+    ...(optionFills.length === 0 ? ['No option fill exists; option expectancy and fill realism are uncomputable.'] : []),
+    ...(strategyOrders.length === 0 ? ['No strategy trade exists; Sharpe, Sortino, drawdown and profit factor are uncomputable.'] : []),
+    ...(timestampCorrection ? [] : ['The heartbeat liveness record converts the 19 Nov SPY sell epoch to the wrong UTC time and no append-only correction was supplied; broker time is used here.']),
+    'state/budget.json retains the as_of/date provenance of its last completed tick; this generator does not backdate it.',
     'The operator release note is scoped through 27 Nov; this closeout does not authorize 30 Nov entries.',
-    'No sanctioned 30 Nov live-chain L3 run exists because the market was closed and the competition window ended.',
+    `No L3 evidence newer than ${l3.ts} is supplied.`,
   ],
   verification: verification ? {
     all_exit_zero: allVerificationPassed,
@@ -489,14 +594,14 @@ const report = `# DRMB final submission — 2026-11-30
 
 ## Result and bottom line
 
-This submission closes the 2026-11-17 through 2026-11-28 competition record for local paper account **5829941** (SIMULATE, market 100). It is generated from saved broker envelopes and append-only ledgers at **${params.meta.revision} / rules@0000004 / universe@0000004 / macro@0000001**, not from memory or hand-entered P&L.
+This submission closes the 2026-11-17 through 2026-11-28 competition record for local paper account **5829941** (SIMULATE, market 100). It is generated from saved broker envelopes and append-only ledgers at **${configStamp}**, not from memory or hand-entered P&L.
 
-**No strategy trade was opened.** The broker record proves four capability orders: two XLU option orders accepted and cancelled without fills, and a filled one-share SPY stock capability round trip. There are no option fills, no strategy fills, no open positions, and no working orders. The current book is flat.
+**${strategySummary}** The broker record contains ${orders.length} order(s), including ${capabilityOrders.length} capability order(s): ${optionOrders.length} option order(s), ${optionFills.length} option fill(s), ${optionCancels.length} cancelled/unfilled option order(s), and ${roundTrips.length} filled stock round trip(s). There are ${openPositions.length} open position(s) and ${workingOrders.length} working order(s). ${openPositions.length === 0 && workingOrders.length === 0 ? 'The current book is flat.' : 'The current book is not flat.'}
 
 | Result | Value | Evidence |
 |---|---:|---|
-| Strategy trades | 0 | ${l3Ref}; ${decisionRef} |
-| Accepted capability orders | ${orders.length} | ${snapshotRef} |
+| Strategy trades | ${strategyOrders.length} | ${l3Ref}; ${decisionRef} |
+| Accepted capability orders | ${capabilityOrders.length} | ${snapshotRef} |
 | Option capability orders | ${optionOrders.length} | ${snapshotRef} |
 | Option fills | ${optionFills.length} | ${snapshotRef} |
 | Option orders cancelled unfilled | ${optionCancels.length} | ${snapshotRef} |
@@ -504,7 +609,7 @@ This submission closes the 2026-11-17 through 2026-11-28 competition record for 
 | Current open positions / working orders | ${openPositions.length} / ${workingOrders.length} | ${snapshotRef} |
 | Broker cash / equity | ${money(Number(funds.balance))} / ${money(Number(funds.total_asset))} | ${snapshotRef} |
 | Gross price P&L | ${money(grossRealizedPnl)} | broker fill prices |
-| Broker cash/equity change | ${money(cashDelta)} | flatten evidence + current broker envelope |
+| Broker cash/equity change | ${money(cashDelta)} | ${cashBeforeSource} + current broker envelope |
 | Unattributed cost residual | ${money(unattributedResidual)} | not measured fees |
 
 ### Capability-order ledger
@@ -513,19 +618,19 @@ This submission closes the 2026-11-17 through 2026-11-28 competition record for 
 |---|---|---|---:|---:|---:|---|---|---|
 ${orderRows}
 
-The option probe orders are not strategy-qualified trades. The first was created at **${etDateTime(isoFromMicros(optionOrders[0].create_time))}**, which is inside the organizer's 04:00–20:00 ET window but before the internal **${params.execution.entry_window_et.start}** strategy-entry window. This is disclosed as an authorized capability-probe deviation, not silently counted as a strategy-compliant entry. The sell leg of the SPY probe is a close and is correctly exempt from entry-window timing.
+${optionOrders.length ? `The option probe orders are not strategy-qualified trades. The first was created at **${etDateTime(isoFromMicros(firstOptionOrder.create_time))}**. ${outsideOrganizerOrders.length ? 'At least one order falls outside the organizer window.' : `All creates are inside the organizer's ${organizerWindow.start_et}–${organizerWindow.end_et} ET window.`} ${firstEarlyCapabilityOrder ? `The first early option create, **${firstEarlyCapabilityOrder.symbol}** at **${etDateTime(isoFromMicros(firstEarlyCapabilityOrder.create_time))}**, precedes the internal **${params.execution.entry_window_et.start}** strategy-entry window; this is disclosed as an authorized capability-probe deviation, not silently counted as a strategy-compliant entry.` : 'No option create precedes the internal strategy-entry window.'}` : 'No option order is present in the supplied broker history.'} ${stockCloseOrders.length ? `The stock close leg(s) ${stockCloseOrders.map((order) => order.symbol).join(', ')} are matched closes and are exempt from entry-window timing.` : 'No stock close leg is present.'}
 
 ### Performance accounting
 
-The two SPY fills were ${number(737.33)} buy and ${number(737.18)} sell: gross price P&L **${money(grossRealizedPnl)}**. Broker cash moved from **${money(cashBefore)}** to **${money(cashAfter)}**, a **${money(cashDelta)}** change. The remaining **${money(unattributedResidual)}** is an unattributed cost residual. Broker history exposes no fee/commission field, so **fees_total_usd is null** and the residual is not labeled as measured fees.
+The filled legs were ${filledLegSummary}: gross price P&L **${money(grossRealizedPnl)}**. Broker cash moved from **${money(cashBefore)}** to **${money(cashAfter)}**, a **${money(cashDelta)}** change. The remaining **${money(unattributedResidual)}** is an unattributed cost residual. Broker history exposes no fee/commission field, so **fees_total_usd is null** and the residual is not labeled as measured fees.
 
-Cumulative broker return is **${percent(cumulativeReturn)}**. Maximum inferred concurrent position count was **${maxConcurrentPositions}**; peak SPY cost-basis exposure was **${percent(peakCostBasisExposure)}** of the initial $100,000 equity. With zero strategy trades, no useful equity time series, and no option fills, Sharpe, Sortino, max drawdown, profit factor, win rate, and strategy expectancy are **uncomputable**, not zero.
+Cumulative broker return is **${percent(cumulativeReturn)}**. Maximum inferred concurrent position count was **${maxConcurrentPositions}**; peak inferred cost-basis exposure was **${percent(peakCostBasisExposure)}** of the ${money(initialEquity)} configured starting equity. The starting-cash basis is **${cashBeforeSource}**. ${strategyOrders.length === 0 ? 'With zero strategy trades, no useful equity time series, and no option fills, Sharpe, Sortino, max drawdown, profit factor, win rate, and strategy expectancy are **uncomputable**, not zero.' : 'Performance ratios remain limited by the preserved evidence and are reported only where computable.'}
 
 ## Strategy and rules actually run
 
 The implemented funnel is universe/L0 → daily filters and signals/L1–L2 → option chain and Greek selection/L3 → deterministic preflight/L4. The gate emits exact MCP arguments and the executor submits them verbatim. The monitor/auditor decides and never transacts. Entry requires a completed-monitor heartbeat no older than **${heartbeatCeiling}s** and a valid execution lease. Exit checks are independent of entry gates, so risk reduction is not blocked by an entry rejection.
 
-Current production parameters are unchanged at **${params.meta.revision}**:
+Current report configuration is **${params.meta.revision}**:
 
 - DTE ${params.contract.dte.min_at_entry}–${params.contract.dte.max_at_entry}, target ${params.contract.dte.target}.
 - Delta ${params.contract.delta.min}–${params.contract.delta.max}, target ${params.contract.delta.target}.
@@ -534,7 +639,7 @@ Current production parameters are unchanged at **${params.meta.revision}**:
 - Limit orders only; internal strategy-entry window ${params.execution.entry_window_et.start}–${params.execution.entry_window_et.end} ET.
 - Risk per trade: ${percent(params.sizing.risk_per_trade_pct_of_equity.green)} green / ${percent(params.sizing.risk_per_trade_pct_of_equity.amber)} amber / ${percent(params.sizing.risk_per_trade_pct_of_equity.red)} red.
 
-At the live 20 Nov open, L3 considered **${l3.considered}** candidates and passed **${l3.passed}**. Rejections were option volume (2), spread (2), and no strike in the delta band (1). No threshold was loosened to manufacture a pass.
+At the saved L3 read (**${etDateTime(l3.ts)}**, **${l3.params_revision}**), L3 considered **${l3.considered}** candidates and passed **${l3.passed}**. Recorded rejection counts: **${l3RejectionSummary}**. No threshold was loosened to manufacture a pass.
 
 | Symbol | Expiry | Strike | Delta | Observed rejection | Verdict |
 |---|---|---:|---:|---|---|
@@ -550,7 +655,7 @@ ${isolationRows}
 
 Cloud open-risk records: ${openRisks.length} (${openRisks.filter((risk) => risk.status === 'unverified').length} unverified). Source provenance: ${refs.paperAccount}; ${refs.gate}; ${refs.lease}.
 
-The gate is fail-closed on the pinned account, stale heartbeat, lease contention, and uncertain order results. Local shared-state writes require a unique lease and reconcile before retry. The 30 Nov heartbeat acquired and released only its own lease, appended one liveness decision, and did not write \`budget.json\`, \`heartbeat.json\`, or \`PAUSE\`.
+The gate is fail-closed on the pinned account, stale heartbeat, lease contention, and uncertain order results. Local shared-state writes require a unique lease and reconcile before retry. The saved liveness decision **${livenessDecision.decision_id}** records role **${md(livenessDecision.metrics?.role ?? 'not recorded')}**; it is not a completed monitor tick. This generator does not write \`budget.json\`, \`heartbeat.json\`, or \`PAUSE\`.
 
 ## Challenge-rule compliance
 
@@ -568,14 +673,14 @@ ${verificationRows || '| verification summary not supplied | — | — | — | N
 
 ## Readiness and current blockers
 
-At the saved read, New York was still **Sunday 29 Nov** and MCP reported **${marketState}**. The broker envelope listed the next US regular session at **${nextSessionIso ? etDateTime(nextSessionIso) : 'not available'}**. The competition's final trading day was **27 Nov** and window end was **28 Nov**; a 30 Nov strategy entry would be outside the competition window. No mutating attempt was made.
+At the saved read (**${etDateTime(asOf)}**), MCP reported **${marketState}** for **US.SPY**. The broker envelope listed the next US regular session at **${nextSessionIso ? etDateTime(nextSessionIso) : 'not available'}**. The configured final trading day was **${finalDayRule?.final_day ?? 'not recorded'}** and window end was **${windowEnd}**; this historical closeout does not authorize post-window entries. No mutating attempt was made.
 
 New entries are also blocked independently by:
 
-1. **Account attestation:** \`${PIN}\` is absent from the current MCP and CLI simulated-account enumeration (${accounts.length} other type-1 accounts are listed). Direct cash, position, and order-history reads on \`${PIN}\`/market ${MARKET_ID} succeed, but \`monitor_tick.mjs\` correctly refuses with \`ACCOUNT_PIN_ABSENT\`. Do not substitute 2037813 or any other account.
-2. **Completed-monitor freshness:** the last completed monitor heartbeat is \`${heartbeat.ts}\`, **${heartbeatAgeSeconds}s** old at the last decision, against a **${heartbeatCeiling}s** ceiling. The successful local heartbeat is liveness only, not a position-monitor tick, and cannot refresh this field by impersonation.
-3. **Order automation:** the saved \`auto\` model is ${autoModel?.enabled ? 'available' : `unavailable (${autoModel?.unavailableReason ?? 'not observed'})`}; the operator-selected DeepSeek-Flash \`dfmodel\` is ${orderModel?.enabled ? 'available' : `unavailable (${orderModel?.unavailableReason ?? 'not observed'})`}. \`efficient\` completed the order-incapable heartbeat. No order-capable job was switched to a substitute model.
-4. **Market/window:** market closed and competition window ended.
+1. **Account attestation:** ${accountPin ? `the pin is present in the supplied enumeration.` : `\`${PIN}\` is absent from the supplied simulated-account enumeration (${accounts.length} other accounts are listed). Direct cash, position, and order-history reads on \`${PIN}\`/market ${MARKET_ID} succeed, but \`monitor_tick.mjs\` correctly refuses with \`ACCOUNT_PIN_ABSENT\`. Do not substitute 2037813 or any other account.`}
+2. **Completed-monitor freshness:** the last completed monitor heartbeat is \`${heartbeat.ts}\`, **${heartbeatAgeSeconds}s** old at the saved read, against a **${heartbeatCeiling}s** ceiling. The saved liveness decision is not a position-monitor tick and cannot refresh this field by impersonation.
+3. **Order automation:** the saved \`auto\` model is ${autoModel?.enabled ? 'available' : `unavailable (${autoModel?.unavailableReason ?? 'not observed'})`}; the operator-selected \`${orderModelKey}\` model is ${orderModel?.enabled ? 'available' : `unavailable (${orderModel?.unavailableReason ?? 'not observed'})`}. The saved \`efficient\` model is ${modelByKey.efficient?.enabled ? 'available' : 'unavailable'}; automation execution history is separate evidence. No order-capable job was switched to a substitute model.
+4. **Market/window:** at the saved read the market state was **${marketState}** and the competition window was **${windowClosed ? 'closed' : 'open'}**. Current paper-validation readiness is reported separately by \`scripts/check_day1_readiness.sh\`.
 5. **Cloud lane:** Forward mounts and runtime isolation remain externally blocked; no further smoke retry is warranted.
 
 The operator-only \`kill_switch\` is **${budget.kill_switch}** and was not changed. Its release note is scoped through 27 Nov; this closeout is not a new release.
@@ -584,7 +689,9 @@ The operator-only \`kill_switch\` is **${budget.kill_switch}** and was not chang
 
 ${metrics.data_gaps.map((gap) => `- ${gap}`).join('\n')}
 
-The heartbeat liveness record converted the SPY sell epoch \`1795099628000000\` to \`2026-11-19T20:07:08Z\`. The broker epoch is **${isoFromMicros(1795099628000000)}** / **${etDateTime(isoFromMicros(1795099628000000))}**. The append-only liveness record was not rewritten; this report uses the broker value and records the defect.
+${timestampCorrection
+    ? `The original heartbeat liveness record converted SPY sell epoch \`${correctedSell.create_time}\` to \`${timestampCorrection.metrics.original_recorded_utc}\`. That append-only line was not rewritten. **${timestampCorrection.decision_id}** at ${correctionRef} records the broker-authoritative **${isoFromMicros(correctedSell.create_time)}** / **${etDateTime(isoFromMicros(correctedSell.create_time))}**; this report uses that broker value.`
+    : `The heartbeat liveness record converted the SPY sell epoch \`${correctedSell?.create_time ?? 'unknown'}\` incorrectly. The broker epoch is **${correctedSell ? isoFromMicros(correctedSell.create_time) : 'unknown'}**${correctedSell ? ` / **${etDateTime(isoFromMicros(correctedSell.create_time))}**` : ''}. No append-only correction was supplied; the original record remains unchanged and this report uses the broker value.`}
 
 ## Replay and artifacts
 
@@ -602,6 +709,7 @@ node scripts/build_closeout_report.mjs \\
   --l3 reports/closeout-2026-11-30/l3-2026-11-20.json \\
   --model-catalog reports/closeout-2026-11-30/model-catalog.json \\
   --verification reports/verification-2026-11-30.json \\
+  --state-commit ${stateCommit} --as-of ${asOf} --order-model ${orderModelKey} \\
   --output-dir /tmp/drmb-closeout-replay
 \`\`\`
 
@@ -611,7 +719,7 @@ node scripts/build_closeout_report.mjs \\
 2. Account entitlement: make the selected DeepSeek-Flash order model available, or obtain explicit operator approval for another order-capable model; never substitute silently.
 3. Cadence: produce a genuine completed monitor tick within ${heartbeatCeiling}s in a sanctioned lane and validate the deployed scheduler.
 4. Evidence: add a broker fee source or export; preserve daily/weekly snapshots and final-day flatten instructions automatically.
-5. Strategy: re-run L0–L4 only in a future authorized window; do not tune thresholds from the 20 Nov 0/5 sample without a logged statistic, revision bump, expected effect, and falsifier.
+5. Strategy: re-run L0–L4 only in a future authorized window; do not tune thresholds from the ${etParts(l3.ts).date} ${l3.passed}/${l3.considered} sample without a logged statistic, revision bump, expected effect, and falsifier.
 6. Cloud: treat missing Forward mounts as a platform defect; do not repeat smoke tests without new information.
 `;
 
@@ -640,6 +748,7 @@ write(join(outputDir, 'broker-2026-11-30/broker_snapshot.json'), `${JSON.stringi
 mkdirSync(join(outputDir, 'closeout-2026-11-30'), { recursive: true });
 copyFileSync(l3Path, join(outputDir, 'closeout-2026-11-30/l3-2026-11-20.json'));
 if (modelCatalog) write(join(outputDir, 'closeout-2026-11-30/model-catalog.json'), `${JSON.stringify(modelCatalog, null, 2)}\n`);
+if (verification) copyFileSync(verificationPath, join(outputDir, 'verification-2026-11-30.json'));
 console.log(`closeout generated in ${outputDir}`);
-console.log(`strategy_trades=0 capability_orders=${orders.length} option_fills=${optionFills.length} stock_round_trips=${roundTrips.length}`);
+console.log(`strategy_trades=${strategyOrders.length} capability_orders=${capabilityOrders.length} option_fills=${optionFills.length} stock_round_trips=${roundTrips.length}`);
 console.log(`pin_enumerated=${Boolean(accountPin)} heartbeat_age_s=${heartbeatAgeSeconds} verification_all_pass=${allVerificationPassed}`);

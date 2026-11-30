@@ -97,6 +97,13 @@ else ok "pull fails closed when a mount is missing"; fi
 if grep -nE 'push[^\n]*(--force|-f( |$)|\+HEAD|\+refs)' scripts/cloud_state.sh | grep -q .; then no "cloud_state.sh contains a force push"
 else ok "cloud_state.sh never force-pushes"; fi
 
+mkdir -p "$T/src1/config"
+printf '%s\n' '{"paper_account":{"account_id":"2037813","account_kind":"SIMULATE","market_id":100}}' > "$T/src1/config/schedule.json"
+OUT=$(run "$T/src1" "$T/st1" lease-check run-A unused-token 2>&1); rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$OUT" | grep -qF 'paper-account pin must be SIMULATE 5829941/market 100'; then
+  ok "lease operations reject a config that selects another numeric paper account"
+else no "lease operations accepted another account or failed for the wrong reason: $OUT"; fi
+
 if node --input-type=module - "$ROOT" "$T" <<'NODE'
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';

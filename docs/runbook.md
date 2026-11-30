@@ -4,11 +4,72 @@ The sequence a human runs, in order, with the reason each step exists. Nothing h
 step either produces an artifact the next step reads, or it stops.
 
 Before the first step, and again after each one, run `bash scripts/check_day1_readiness.sh`. It reads only
-local state — no connection, no broker command, no secret value — and prints the remaining gaps in the
-order below with one NEXT action. The six verification gates prove the config is honest; that script is
-about the machine, the broker session and the placeholders, which the gates cannot see. It exits 0 when
-nothing offline is missing, and it deliberately cannot be satisfied by automation alone: releasing the kill
-switch stays a human decision (step 3).
+local state and saved MCP evidence — no broker command, no connection, no secret value — and prints the
+remaining gaps with one NEXT action. The seven verification gates prove the config is honest; that script is
+about the broker session, completed monitoring, model entitlement and local automation state, which the
+gates cannot see. It exits 0 when no readiness gap remains, and it deliberately cannot release the kill
+switch or authorize an order.
+
+### Current local readiness — 30 Nov 2026
+
+The fresh read-only bundle at `.run/readiness-20261130T0922Z-local-5829941` was evaluated at
+`2026-11-30T09:22:40Z` (04:22 ET). The historical competition window is ignored for this validation:
+this is post-window paper work, not a rewrite of the closeout.
+
+**Repaired and verified locally:**
+
+- The exact policy is SIMULATE account `5829941`, market `100`. Config validation, readiness, the
+  execution lease, monitor and both preflight modes reject another account or market. Isolated tests
+  cover each refusal.
+- Readiness requires a fresh model catalog, raw automation inventory, connector inventory and broker
+  bundle. It classifies order capability from each saved task's actual `instruction.text`; enabled
+  non-order tasks must use `efficient`, and every enabled task must have a successful latest run.
+  Order-capable tasks stay disabled until the approved order model and account attestation are available.
+- Broker evidence must include an accounts array, numeric-string cash fields, exact `US.SPY` market
+  state, today's trading-day row and top-level `orders.pagination.has_more === false`. Direct account
+  reads do not replace enumeration of the pinned account.
+- The universe was rebuilt through `scripts/refresh_universe.sh --refresh` at
+  `2026-11-30T07:06:59Z`: 520 unique names, 145/145 plates, zero unreadable plates and an exactly
+  matching generated sector map. Readiness also requires matching timestamps and complete walk
+  provenance. `adv20` remains explicitly unapplied and must be enforced downstream.
+- The saved monitor prompt now calls `sim_trade_account_list` with no parameters. It is revision 7,
+  still disabled with `pauseReason: failureCircuit`; the entry task is also disabled. All enabled
+  non-order tasks use `efficient`. Eight enabled non-order tasks have a failed latest run with
+  `CHAT_SESSION_AGENT_RUNTIME_UNAVAILABLE`; the later successful liveness run proves only that one
+  task ran, not that the others recovered, and it is not a completed monitor tick.
+- Closeout reporting now uses current broker cash, identifies the actual first early option, excludes
+  strategy orders from the capability count, and computes G15/G18/G21 instead of hard-coding passes.
+  G15 accepts the broker's bare US symbols when `market: 2` proves the US listing, while rejecting a
+  non-US market, foreign symbol shape or warrant. The historical SPY row remains unchanged; append-only
+  decision `D-20261130-071022-01` records the broker-authoritative timestamp correction.
+- `scripts/selftest_readiness.sh` has 16 evidence/refusal cases and
+  `scripts/selftest_closeout.sh` has 13 accounting/compliance cases. Both run inside
+  `verify_compliance.sh`; the gate, monitor and cloud-state suites also cover the hardened pin.
+
+**External or operator prerequisites that code cannot repair:**
+
+1. Moomoo/platform must restore or explain why `5829941` is absent from `sim_trade_account_list`.
+   The fresh enumeration returned seven other accounts. Pinned cash, position and complete history
+   reads succeeded, but they do not satisfy account attestation. Never substitute another account.
+2. The Qoder account must make the operator-selected `dfmodel` (DeepSeek-Flash) available. The fresh
+   catalog reports `enabled: false`, `unavailableReason: account`. Restore that entitlement or obtain
+   an explicit operator choice of another order model; never substitute silently.
+3. Qoder's local automation runtime must recover for the eight enabled non-order tasks whose latest
+   runs failed with `CHAT_SESSION_AGENT_RUNTIME_UNAVAILABLE`. Repair the runtime or task, then observe
+   a successful latest run for each; the successful liveness task does not prove the others recovered.
+4. After 1–3 clear, configure the monitor with the approved order model, enable it, and observe
+   genuine completed ticks. Only `monitor_tick.mjs` may roll the stale budget date/broker mark and
+   publish a fresh heartbeat under the execution lease. Enable entry only after account, model,
+   universe, lease, budget and monitor checks pass.
+5. Wait for a regular session and the configured internal entry window. The broker reports a full
+   30 Nov trading day, but the fresh `US.SPY` state is `PRE_MARKET_BEGIN`; a pre-market read is not
+   permission to enter early.
+
+The publication run held the execution lease while it pushed verified state and source. Readiness reported
+`EXECUTION_BUSY` until the run released only its own lease after the successful state push; the same saved
+bundle then evaluated to 7 gaps, with the lease clear. The Forward cloud lane remains separately blocked by
+missing sandbox repository mounts and unverified runtime isolation; that platform defect does not block these
+local repairs and does not justify another smoke retry.
 
 ---
 
@@ -52,11 +113,13 @@ OAuth credentials. If installation is needed, use Moomoo's official distribution
 moomoo auth login            # OAuth in the browser; the token store stays outside this repo
 ```
 
-The moomoo **MCP connector** is installed and ready on this machine, and it is *not* a substitute for this
-step: it carries the same data reads (so Q1/Q3/Q4/Q5 can be answered through it if the CLI install is
-blocked), but it cannot answer the CLI's own questions — `Q0d`–`Q0f`, the `--text` round-trip in `Q2c`,
-exit codes, `--format`. It also carries live-order verbs that `AGENTS.md` §1 puts out of scope. Read
-[mcp_surface.md](mcp_surface.md) before using it, and record which transport produced each answer.
+The moomoo **MCP connector** is the production transport for local automations. The CLI remains an
+operator-only tool for the probe, CLI-specific discovery and the read-only universe refresh; it is not an
+alternate order transport. Cloud environments do not inherit local OAuth credentials. The connector cannot
+answer the CLI's own questions — `Q0d`–`Q0f`, the `--text` round-trip in `Q2c`, exit codes, `--format`.
+Read [mcp_surface.md](mcp_surface.md) before using it, and record which transport produced each answer.
+On 30 Nov the CLI had quote permission but no trade permission; that does not block read-only universe
+refresh, and it is not a reason to route a scheduled run through the CLI.
 
 **1c. Run the Day-1 probe.** Read [probe/README.md](../probe/README.md) first: it lists what each stage
 settles and, just as importantly, what a green report does *not* settle — fill realism, quote entitlement
@@ -288,12 +351,16 @@ naming a blackout as real. If you re-add a row, it must name a source or a settl
 ## Step 3 — validate before anything runs
 
 ```bash
-bash scripts/validate_config.sh      # parses, resolves refs, checks thresholds agree, no dangling cites
-bash scripts/verify_compliance.sh    # eligibility assertions, including the gate behaving both ways
-bash scripts/selftest_gate.sh        # the deterministic gate, 30+ cases, authorize AND refuse
+bash scripts/validate_config.sh
+bash scripts/verify_compliance.sh
+bash scripts/selftest_gate.sh
+bash scripts/selftest_universe.sh
+bash scripts/check_cli_citations.sh
+bash scripts/selftest_cloud_state.sh
+bash probe/selftest.sh
 ```
 
-All three must exit 0. A compliance FAIL is not a warning to talk past — it means one of the claims in
+All seven must exit 0. A compliance FAIL is not a warning to talk past — it means one of the claims in
 `README.md` is false, and the judge can read that file too.
 
 ## Step 4 — create the identities, then the schedules
@@ -336,7 +403,7 @@ gate refuses a mark older than its own `--max-age-min` window — `scripts/prefl
 
 ## The local lane (Qoder Desktop automations)
 
-The cloud schedules above are the spec. They cannot run yet: three setup-only smokes found no repository
+The cloud schedules above are the spec. They cannot run yet: four setup-only smokes found no repository
 mount in the sandbox (step 1c), so a hosted run would have no `params.yaml` to read. Until that is fixed,
 each of the twelve keys is mirrored 1:1 by a **Qoder Desktop automation** created with the built-in scheduler:
 same cron and timezone, one conversation per run, working directory this repo, and the operator's Full Access
@@ -418,12 +485,14 @@ How those runs are built, and what that means for a judge reading a transcript:
   tools and a repository rule cannot remove them; every run prompt names the permitted families
   (`quote_*`, `sim_trade_*`) and forbids the rest. `scripts/verify_compliance.sh` keeps the *skills* out of
   the artifacts, which is the strongest structural claim this repo can honestly make.
-- **The CLI stays out of scheduled runs.** It is used only by the probe and preflight checks, by the
-  operator's scoped local-test authorization. A mirror of that authorization exists in
-  `AGENTS.md`; it does not extend to hosted agents, which have no CLI.
-- **`kill_switch` was released by the operator** on 2026-11-18 for the remainder of the challenge window, and
-  `state/budget.json` records who did it and when. Re-arm by writing `true` there, or touch `state/PAUSE` for
-  flatten-only. Neither needs a code change, which is the point.
+- **The CLI stays out of scheduled runs.** It is used only by the probe, CLI-specific preflight checks,
+  the operator's read-only universe refresh and the scoped local-test authorization. A mirror of that
+  authorization exists in `AGENTS.md`; it does not extend to hosted agents, which have no CLI.
+- **`kill_switch` was released by the operator** on 2026-11-18 for the remainder of the challenge window,
+  and `state/budget.json` records who did it and when. That historical note ended on 27 Nov; it is not a
+  new release. Post-window paper validation on 30 Nov rests on the operator's explicit instruction to
+  proceed, with every account, model, monitoring, lease and market gate still enforced. Re-arm by writing
+  `true` there, or touch `state/PAUSE` for flatten-only. Neither needs a code change.
 
 An automation that has never completed a run is not a control (step 5). Provisioning the twelve is evidence
 that they fire; it is not evidence that they work. Read their conversations in the Automations view before
@@ -456,8 +525,10 @@ A local cache is not a cloud dependency; absent cache data must be obtained thro
 reads within the configured per-run budget. Missing evidence remains a named gap.
 
 The monitor tick's scope is decided by `node scripts/monitor_tick_mode.mjs`, not by the run's judgement.
-For a `fast` tick a local run issues the four pinned `sim_trade_*` reads in one parallel block, saves each
-returned envelope verbatim under `.run/<run_id>/`, and then runs
+For a `fast` tick a local run issues `sim_trade_account_list` with no parameters and the three pinned reads
+(`sim_trade_cash_info`, `sim_trade_position_list`, `sim_trade_history_order_list`) with `acc_id` and market
+from `config/schedule.json → paper_account`, all in one parallel block. Save each returned envelope verbatim
+under `.run/<run_id>/`, then run
 `node scripts/monitor_tick.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>` under the
 lease. The engine unwraps the envelope, treats a non-zero `ret_code` as `BROKER_READ_FAILED` rather than an
 empty book, re-checks the account pin inside the saved rows, and records the transport it actually read

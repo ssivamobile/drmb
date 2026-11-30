@@ -302,7 +302,7 @@ const bad = [];
 const note = [];
 const submitters = [];
 const paper = s.paper_account;
-if (paper?.account_kind !== "SIMULATE" || typeof paper.account_id !== "string" || !/^\d+$/.test(paper.account_id)) bad.push("paper_account must pin a numeric-string SIMULATE account id");
+if (paper?.account_id !== "5829941" || paper.account_kind !== "SIMULATE" || paper.market_id !== 100) bad.push("paper_account must pin SIMULATE account 5829941/market 100; another account is never permitted");
 const budget = JSON.parse(fs.readFileSync("config/bootstrap_budget.json", "utf8"));
 if (paper && (budget.account_id !== paper.account_id || budget.account_kind !== paper.account_kind)) bad.push("bootstrap must match the approved paper_account policy");
 if (budget.kill_switch !== true || budget.equity !== 0 || budget.cash !== 0) bad.push("bootstrap must be entries-blocked and unobserved");
