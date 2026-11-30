@@ -1,0 +1,75 @@
+{
+ "ts": "2026-11-20T14:44:52.897Z",
+ "params_revision": "params@0000011",
+ "side": "both",
+ "considered": 5,
+ "passed": 0,
+ "histogram": {
+  "OPTION_VOLUME_TOO_LOW": 2,
+  "SPREAD_TOO_WIDE": 2,
+  "NO_STRIKE_IN_DELTA_BAND": 1
+ },
+ "results": [
+  {
+   "verdict": "REJECT",
+   "reason_code": "OPTION_VOLUME_TOO_LOW",
+   "symbol": "US.GOOGL",
+   "expiry": "2026-12-18",
+   "strike": 290,
+   "delta": 0.6533,
+   "mid": 17.9,
+   "bid": 17.5,
+   "ask": 18.3,
+   "option_volume": 15
+  },
+  {
+   "verdict": "REJECT",
+   "reason_code": "SPREAD_TOO_WIDE",
+   "symbol": "US.BA",
+   "expiry": "2026-12-18",
+   "strike": 170,
+   "delta": 0.6601,
+   "mid": 9.82,
+   "bid": 9.35,
+   "ask": 10.3,
+   "spread_pct": 0.0967
+  },
+  {
+   "verdict": "REJECT",
+   "reason_code": "OPTION_VOLUME_TOO_LOW",
+   "symbol": "US.WDC",
+   "expiry": "2026-12-18",
+   "strike": 310,
+   "delta": 0.6425,
+   "mid": 45.72,
+   "bid": 44.65,
+   "ask": 46.8,
+   "option_volume": 1
+  },
+  {
+   "verdict": "REJECT",
+   "reason_code": "NO_STRIKE_IN_DELTA_BAND",
+   "symbol": "US.NWG",
+   "expiry": "2026-12-18",
+   "closest": {
+    "strike": 17.5,
+    "delta": 0.8499,
+    "mid": 2.35,
+    "band": "0.55..0.75"
+   },
+   "considered": 3
+  },
+  {
+   "verdict": "REJECT",
+   "reason_code": "SPREAD_TOO_WIDE",
+   "symbol": "US.CCJ",
+   "expiry": "2026-12-18",
+   "strike": 65,
+   "delta": 0.6571,
+   "mid": 6.55,
+   "bid": 6.05,
+   "ask": 7.05,
+   "spread_pct": 0.1527
+  }
+ ]
+}

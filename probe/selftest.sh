@@ -302,27 +302,38 @@ test("real cash fields and account title are parsed", async () => {
   const p = probe();
   p.call = async (label, args) => {
     if (args[0] === "account") return reply({});
-    if (args[2] === "list") return reply([{ account_id: account.id, account_title: "Competition paper" }]);
+    if (args[2] === "list") return reply([{ account_id: account.id, account_type: policy.account_type, market_id: policy.market_id, account_title: "US Margin Account [Paper Trading]" }]);
     if (args[2] === "funds") return reply({ total_asset: "100000", balance: "100000" });
     return reply({});
   };
   const selected = await p.stageAccounts();
   assert.equal(selected.equity, 100000, "total_asset must not become null equity");
   assert.equal(selected.cash, 100000, "balance must be the cash source");
-  assert.equal(selected.label, "Competition paper");
+  assert.equal(selected.label, "US Margin Account [Paper Trading]");
+  assert.equal(selected.accountType, policy.account_type);
+  assert.equal(selected.marketId, policy.market_id);
+});
+
+test("account discovery rejects the historical broker type and the futures market", async () => {
+  for (const patch of [{ account_type: 2, market_id: policy.market_id }, { account_type: policy.account_type, market_id: 11 }]) {
+    const p = probe();
+    p.call = async (label, args) => args[0] === "sim" && args[2] === "list"
+      ? reply([{ account_id: account.id, ...patch }]) : reply({ unexpected: "payload" });
+    await assert.rejects(() => p.stageAccounts(), /type 1\/market 100/);
+  }
 });
 
 test("missing funds fail closed with a funds reason", async () => {
   const p = probe();
   p.call = async (label, args) => args[0] === "sim" && args[2] === "list"
-    ? reply([{ account_id: account.id }]) : reply({ unexpected: "payload" });
+    ? reply([{ account_id: account.id, account_type: policy.account_type, market_id: policy.market_id }]) : reply({ unexpected: "payload" });
   await assert.rejects(() => p.stageAccounts(), /funds/i);
 });
 
 test("unrecognized positions are not reported as a flat book", async () => {
   const p = probe();
   p.call = async (label, args) => {
-    if (args[2] === "list") return reply([{ account_id: account.id }]);
+    if (args[2] === "list") return reply([{ account_id: account.id, account_type: policy.account_type, market_id: policy.market_id }]);
     if (args[2] === "funds") return reply({ total_asset: "100000", balance: "100000" });
     return reply({ unexpected: "payload" });
   };
@@ -564,7 +575,7 @@ test("paper discovery never queries live account inventory", async () => {
   const p = probe();
   p.call = async (label, args) => {
     assert.notEqual(args[0], "account", "live inventory is out of scope");
-    if (args[2] === "list") return reply([{ account_id: account.id }]);
+    if (args[2] === "list") return reply([{ account_id: account.id, account_type: policy.account_type, market_id: policy.market_id }]);
     if (args[2] === "funds") return reply({ total_asset: 100000, balance: 100000 });
     return reply({});
   };

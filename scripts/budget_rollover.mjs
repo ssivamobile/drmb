@@ -62,7 +62,7 @@ export function rollover(budget, now) {
 
 function selftest() {
   const base = {
-    account_id: '5829941', account_kind: 'SIMULATE', date: '2026-11-18', as_of: '2026-11-18T22:00:59.074Z',
+    account_id: '2037813', account_kind: 'SIMULATE', date: '2026-11-18', as_of: '2026-11-18T22:00:59.074Z',
     kill_switch: false, notes: ['operator note'], equity: 100000, cash: 100000, heat_pct: 0,
     orders_executed_today: 2, orders_reserved_in_flight: 1, day_pnl_pct: -0.4, drawdown_rung_active: null,
   };

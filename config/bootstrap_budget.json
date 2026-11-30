@@ -1,7 +1,7 @@
 {
-  "account_id": "5829941",
+  "account_id": "2037813",
   "account_kind": "SIMULATE",
-  "account_label": "Competition paper account; broker reconciliation required",
+  "account_label": "Non-competition paper testing account; broker reconciliation required",
   "as_of": "1970-01-01T00:00:00Z",
   "date": "1970-01-01",
   "orders_executed_today": 0,
@@ -21,5 +21,5 @@
   "drawdown_rung_active": null,
   "consecutive_losses": 0,
   "closed_trades_total": 0,
-  "notes": ["Bootstrap only: all market and performance fields are unobserved. Reconcile with the broker and obtain an operator release before entries."]
+  "notes": ["Bootstrap only for isolated non-competition paper account 2037813: all market and performance fields are unobserved. Reconcile with the broker; keep kill_switch true until explicit operator approval."]
 }

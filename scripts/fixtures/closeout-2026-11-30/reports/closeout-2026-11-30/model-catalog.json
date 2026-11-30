@@ -1,0 +1,25 @@
+{
+  "source": "qoder-settings chat.sessions getModels (current device, read-only)",
+  "fetched_at_utc": "2026-11-30T04:46:39.756Z",
+  "models": [
+    {
+      "modelKey": "auto",
+      "displayName": "Auto",
+      "enabled": false,
+      "unavailableReason": "account"
+    },
+    {
+      "modelKey": "dfmodel",
+      "displayName": "DeepSeek-Flash",
+      "enabled": false,
+      "unavailableReason": "account"
+    },
+    {
+      "modelKey": "efficient",
+      "displayName": "Efficient",
+      "enabled": true,
+      "unavailableReason": null
+    }
+  ],
+  "interpretation": "The heartbeat's efficient model is available. The saved auto model and the operator-selected DeepSeek-Flash order model are not available on this account; no order-capable job was switched to a substitute model."
+}

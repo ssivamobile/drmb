@@ -1,0 +1,231 @@
+{
+  "schema_version": "1.0.0",
+  "source": "MCP direct reads on competition SIMULATE account 5829941, market 100",
+  "tick_started_utc": "2026-11-30T04:16:11Z",
+  "account_pin": {
+    "account_id": "5829941",
+    "account_kind": "SIMULATE",
+    "market_id": 100
+  },
+  "account_list": {
+    "ret_code": 0,
+    "ret_msg": "success",
+    "data": {
+      "accounts": [
+        {
+          "account_id": "546005",
+          "account_title": "HK Stock Paper Trading",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 1
+        },
+        {
+          "account_id": "546008",
+          "account_title": "SG Stock Paper Trading",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 14
+        },
+        {
+          "account_id": "2037813",
+          "account_title": "US Margin Account [Paper Trading]",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 100
+        },
+        {
+          "account_id": "2037814",
+          "account_title": "JP Stock Paper Trading",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 16
+        },
+        {
+          "account_id": "2295654",
+          "account_title": "US Futures Paper Trading",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 11
+        },
+        {
+          "account_id": "2295655",
+          "account_title": "SG Futures Paper Trading",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 12
+        },
+        {
+          "account_id": "5330822",
+          "account_title": "KR Margin Account [Paper Trading]",
+          "account_type": 1,
+          "broker_id": 0,
+          "intra_account_id": 0,
+          "market_id": 102
+        }
+      ]
+    }
+  },
+  "funds": {
+    "ret_code": 0,
+    "ret_msg": "success",
+    "data": {
+      "balance": "99997.86",
+      "hold": "0",
+      "long_mv": "0",
+      "max_power_long": "199995.72",
+      "mv": "0",
+      "realized_profit": null,
+      "short_mv": "0",
+      "total_asset": "99997.86",
+      "unrealized_profit": null
+    }
+  },
+  "positions": {
+    "ret_code": 0,
+    "ret_msg": "success",
+    "data": {
+      "positions": []
+    }
+  },
+  "orders": {
+    "ret_code": 0,
+    "ret_msg": "success",
+    "data": {
+      "orders": [
+        {
+          "aux_price": null,
+          "avg_fill_price": "737.18",
+          "create_time": "1795099628000000",
+          "cum_qty": "1",
+          "market": 2,
+          "order_id": "3117916",
+          "order_trade_time_type": 1,
+          "order_type": 1,
+          "price": "737.06",
+          "qty": "1",
+          "side": 2,
+          "status": 4,
+          "stock_name": "SPDR S&P 500 ETF",
+          "symbol": "SPY",
+          "text": "STOCK-8342-C",
+          "time_in_force": 0,
+          "update_time": "1795099641000000"
+        },
+        {
+          "aux_price": null,
+          "avg_fill_price": "737.33",
+          "create_time": "1795099606000000",
+          "cum_qty": "1",
+          "market": 2,
+          "order_id": "3117912",
+          "order_trade_time_type": 1,
+          "order_type": 1,
+          "price": "737.55",
+          "qty": "1",
+          "side": 1,
+          "status": 4,
+          "stock_name": "SPDR S&P 500 ETF",
+          "symbol": "SPY",
+          "text": "STOCK-8342-O",
+          "time_in_force": 0,
+          "update_time": "1795099611000000"
+        },
+        {
+          "aux_price": null,
+          "avg_fill_price": "0",
+          "create_time": "1795013963000000",
+          "cum_qty": "0",
+          "market": 2,
+          "order_id": "3115997",
+          "order_trade_time_type": 1,
+          "order_type": 1,
+          "price": "1.27",
+          "qty": "1",
+          "side": 1,
+          "status": 5,
+          "stock_name": "XLU CALL",
+          "symbol": "XLU261218C43000",
+          "text": "DRMBPROBE:20261118145923-O",
+          "time_in_force": 0,
+          "update_time": "1795014056000000"
+        },
+        {
+          "aux_price": null,
+          "avg_fill_price": "0",
+          "create_time": "1795012310000000",
+          "cum_qty": "0",
+          "market": 2,
+          "order_id": "3115831",
+          "order_trade_time_type": 1,
+          "order_type": 1,
+          "price": "1.45",
+          "qty": "1",
+          "side": 1,
+          "status": 5,
+          "stock_name": "XLU CALL",
+          "symbol": "XLU261218C42500",
+          "text": "DRMBPROBE:20261118143149-O",
+          "time_in_force": 0,
+          "update_time": "1795012370000000"
+        }
+      ]
+    },
+    "pagination": {
+      "has_more": false,
+      "next_key": "0"
+    }
+  },
+  "market": {
+    "ret_code": 0,
+    "ret_msg": "success",
+    "data": {
+      "market_state_list": [
+        {
+          "code": "US.SPY",
+          "market_state": "AFTER_HOURS_END",
+          "sc_name": "标普500ETF-SPDR",
+          "stock_name": "SPDR S&P 500 ETF",
+          "tc_name": "標普500ETF-SPDR",
+          "time_date": 20261130,
+          "total_seconds": 86400,
+          "trade_section": [
+            {
+              "begin_timestamp": 1796000400,
+              "end_timestamp": 1796029200,
+              "trade_section_type": 11
+            },
+            {
+              "begin_timestamp": 1796029200,
+              "end_timestamp": 1796049000,
+              "trade_section_type": 5
+            },
+            {
+              "begin_timestamp": 1796049000,
+              "end_timestamp": 1796072400,
+              "trade_section_type": 12
+            },
+            {
+              "begin_timestamp": 1796072400,
+              "end_timestamp": 1796086800,
+              "trade_section_type": 6
+            }
+          ],
+          "traded_seconds": 11774
+        }
+      ]
+    }
+  },
+  "interpretation": {
+    "pin_enumerated": false,
+    "direct_reads_successful": true,
+    "market_closed": true,
+    "competition_window_closed": true,
+    "flat": true
+  }
+}

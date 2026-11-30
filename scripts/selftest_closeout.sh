@@ -12,9 +12,10 @@ const root = process.argv[2];
 const temp = mkdtempSync(join(tmpdir(), 'drmb-closeout-selftest-'));
 const fixture = join(temp, 'repo');
 const snapshotPath = join(temp, 'snapshot.json');
-const baselineSnapshot = JSON.parse(readFileSync(join(root, 'reports/broker-2026-11-30/broker_snapshot.json'), 'utf8'));
+const fixtureRoot = join(root, 'scripts/fixtures/closeout-2026-11-30');
+const baselineSnapshot = JSON.parse(readFileSync(join(fixtureRoot, 'reports/broker-2026-11-30/broker_snapshot.json'), 'utf8'));
 const flattenPath = join(fixture, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flatten_evidence.json');
-const baselineFlatten = JSON.parse(readFileSync(join(root, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flatten_evidence.json'), 'utf8'));
+const baselineFlatten = JSON.parse(readFileSync(join(fixtureRoot, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flatten_evidence.json'), 'utf8'));
 let sequence = 0;
 let passed = 0;
 
@@ -28,10 +29,10 @@ try {
     cpSync(join(root, 'scripts', name), join(fixture, 'scripts', name));
   }
   for (const name of ['budget.json', 'heartbeat.json', 'decisions.jsonl', 'violations.jsonl', 'candidates.jsonl', 'shortlist.jsonl']) {
-    cpSync(join(root, 'state', name), join(fixture, 'state', name));
+    cpSync(join(fixtureRoot, 'state', name), join(fixture, 'state', name));
   }
-  cpSync(join(root, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flatten_evidence.json'), flattenPath);
-  cpSync(join(root, 'probe/out/lifecycle_20261118/04_snapshot.json'), join(fixture, 'probe/out/lifecycle_20261118/04_snapshot.json'));
+  cpSync(join(fixtureRoot, 'probe/out/stock-mcp/stockcap-20261119T1447Z/flatten_evidence.json'), flattenPath);
+  cpSync(join(fixtureRoot, 'probe/out/lifecycle_20261118/04_snapshot.json'), join(fixture, 'probe/out/lifecycle_20261118/04_snapshot.json'));
 
   const writeJson = (path, value) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
   const generate = (snapshot = baselineSnapshot, flatten = baselineFlatten) => {
@@ -41,9 +42,9 @@ try {
     const outputDir = join(temp, `out-${sequence}`);
     const result = spawnSync('node', [join(fixture, 'scripts/build_closeout_report.mjs'),
       '--snapshot', snapshotPath,
-      '--l3', join(root, 'reports/closeout-2026-11-30/l3-2026-11-20.json'),
-      '--model-catalog', join(root, 'reports/closeout-2026-11-30/model-catalog.json'),
-      '--verification', join(root, 'reports/verification-2026-11-30.json'),
+      '--l3', join(fixtureRoot, 'reports/closeout-2026-11-30/l3-2026-11-20.json'),
+      '--model-catalog', join(fixtureRoot, 'reports/closeout-2026-11-30/model-catalog.json'),
+      '--verification', join(fixtureRoot, 'reports/verification-2026-11-30.json'),
       '--state-commit', 'selftest-state', '--as-of', '2026-11-30T04:16:11Z', '--order-model', 'dfmodel',
       '--output-dir', outputDir,
     ], { cwd: fixture, encoding: 'utf8', timeout: 30000 });
@@ -67,7 +68,7 @@ try {
   assert.equal(metrics.orders.option_fills, 0);
   assert.equal(metrics.orders.stock_round_trips, 1);
   assert.ok(Number.isFinite(Date.parse(metrics.generated_at_utc)));
-  const modelCatalog = JSON.parse(readFileSync(join(root, 'reports/closeout-2026-11-30/model-catalog.json'), 'utf8'));
+  const modelCatalog = JSON.parse(readFileSync(join(fixtureRoot, 'reports/closeout-2026-11-30/model-catalog.json'), 'utf8'));
   assert.notEqual(metrics.generated_at_utc, modelCatalog.fetched_at_utc);
   assert.ok(submission.includes('D-20261130-071022-01'));
   assert.ok(baseline.stdout.includes('strategy_trades=0 capability_orders=4'));

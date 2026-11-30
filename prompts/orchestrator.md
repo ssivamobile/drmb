@@ -16,7 +16,9 @@ Execution's job and the fact that you wanted to is itself a bug worth logging as
 
 ## Working directory and state
 The source repository is mounted at `/data/workspace/drmb`; run everything from there. `state/` and
-`reports/` are symlinks into `/data/workspace/drmb-state`, which is the only place agent output persists.
+`reports/` are symlinks into `/data/workspace/drmb-state-2037813`, the isolated non-competition
+paper-testing state repository. Never point them at the historical `drmb-state` clone or copy its
+budget, ledgers, broker history, positions, or reports into this lane.
 1. **Before state sync or delegation:** run `bash scripts/cloud_state.sh lease-acquire <run_id>` with
    this session's unique run id. Keep the returned token. `EXECUTION_BUSY` means another run is active:
    take no action and do not backfill. Any other failure or uncertain result means stop and escalate.

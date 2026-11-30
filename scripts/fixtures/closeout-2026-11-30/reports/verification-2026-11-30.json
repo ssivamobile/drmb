@@ -1,0 +1,71 @@
+{
+  "generated_at_utc": "2026-11-30T09:54:50.993Z",
+  "cwd": "/Users/sivakumarsivagnanam/Documents/Qoder/2026-11-16/b23fa0fa",
+  "commands": [
+    {
+      "command": "bash scripts/validate_config.sh",
+      "exit_code": 0,
+      "pass_lines": 0,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:48:38.310Z",
+      "finished_at_utc": "2026-11-30T09:48:43.577Z",
+      "log": "reports/verification-2026-11-30/01-scripts-validate_config.sh.log"
+    },
+    {
+      "command": "bash scripts/verify_compliance.sh",
+      "exit_code": 0,
+      "pass_lines": 36,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:48:43.579Z",
+      "finished_at_utc": "2026-11-30T09:52:02.770Z",
+      "log": "reports/verification-2026-11-30/02-scripts-verify_compliance.sh.log"
+    },
+    {
+      "command": "bash scripts/selftest_gate.sh",
+      "exit_code": 0,
+      "pass_lines": 74,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:52:02.771Z",
+      "finished_at_utc": "2026-11-30T09:53:03.094Z",
+      "log": "reports/verification-2026-11-30/03-scripts-selftest_gate.sh.log"
+    },
+    {
+      "command": "bash scripts/selftest_universe.sh",
+      "exit_code": 0,
+      "pass_lines": 0,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:53:03.095Z",
+      "finished_at_utc": "2026-11-30T09:53:54.240Z",
+      "log": "reports/verification-2026-11-30/04-scripts-selftest_universe.sh.log"
+    },
+    {
+      "command": "bash scripts/check_cli_citations.sh",
+      "exit_code": 0,
+      "pass_lines": 0,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:53:54.241Z",
+      "finished_at_utc": "2026-11-30T09:53:59.369Z",
+      "log": "reports/verification-2026-11-30/05-scripts-check_cli_citations.sh.log"
+    },
+    {
+      "command": "bash scripts/selftest_cloud_state.sh",
+      "exit_code": 0,
+      "pass_lines": 13,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:53:59.369Z",
+      "finished_at_utc": "2026-11-30T09:54:30.109Z",
+      "log": "reports/verification-2026-11-30/06-scripts-selftest_cloud_state.sh.log"
+    },
+    {
+      "command": "bash probe/selftest.sh",
+      "exit_code": 0,
+      "pass_lines": 45,
+      "fail_lines": 0,
+      "started_at_utc": "2026-11-30T09:54:30.109Z",
+      "finished_at_utc": "2026-11-30T09:54:50.992Z",
+      "log": "reports/verification-2026-11-30/07-probe-selftest.sh.log"
+    }
+  ],
+  "all_exit_zero": true,
+  "all_fail_lines_zero": true
+}

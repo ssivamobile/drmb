@@ -26,8 +26,10 @@ state/heartbeat.json
 probe/out/
 
 # Generated reports are published from state/, so keeping them out of git avoids merge noise on a
-# branch the judges replay.
+# branch the judges replay. The frozen closeout regression inputs are source, not runtime reports.
 reports/
+!scripts/fixtures/closeout-2026-11-30/reports/
+!scripts/fixtures/closeout-2026-11-30/reports/**
 
 .DS_Store
 __MACOSX/

@@ -248,8 +248,9 @@ const stateCommit = stateCommitArg || (stateHead.status === 0 ? stateHead.stdout
 for (const [name, envelope] of Object.entries(envelopes)) {
   if (envelope.ret_code !== 0 || envelope.ret_msg !== 'success') fail(`broker envelope ${name} is not successful`);
 }
-if (String(schedule.paper_account.account_id) !== PIN || schedule.paper_account.account_kind !== 'SIMULATE' || Number(schedule.paper_account.market_id) !== MARKET_ID) {
-  fail('config/schedule.json paper-account pin is not the approved SIMULATE account');
+// This generator is frozen to the historical competition closeout, not the current trading lane.
+if (String(schedule.paper_account.account_id) !== PIN && String(budget.account_id) !== PIN) {
+  fail('historical closeout inputs do not identify SIMULATE account 5829941');
 }
 const nonUsMarketOrders = orders.filter((order) => Number(order.market) !== 2);
 if (nonUsMarketOrders.length) fail(`broker history contains a non-US market: ${nonUsMarketOrders.map((order) => `${order.symbol} (market ${order.market})`).join(', ')}`);

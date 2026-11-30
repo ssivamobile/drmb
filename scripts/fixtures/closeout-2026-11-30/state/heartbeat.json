@@ -1,0 +1,8 @@
+{
+ "ts": "2026-11-20T18:29:58.088Z",
+ "run_id": "monitor-20261120T1832Z-local-mcp-5829941",
+ "source": "monitor_tick",
+ "account_id": "5829941",
+ "health": "ok",
+ "positions_checked": 0
+}

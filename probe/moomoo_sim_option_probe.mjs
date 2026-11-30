@@ -3,7 +3,7 @@
  * moomoo_sim_option_probe.mjs — Day-1 capability probe for the DRMB challenge system.
  *
  * WHY THIS EXISTS
- * The entire strategy (config/params.yaml#contract, #sizing, #exits) assumes the competition
+ * The entire strategy (config/params.yaml#contract, #sizing, #exits) assumes the authorized paper-testing
  * PAPER account can buy and sell single-leg US options through the `moomoo` CLI. The published
  * docs support that assumption but do not prove it: `moomoo-sim-trading` is documented as
  * "paper STOCK accounts", `moomoo-grid-strategy` is explicitly out of scope for options, and the
@@ -51,7 +51,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
 const PARAMS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate(YAML.load_file(ARGV[0]))', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
 const PAPER_ACCOUNT = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
-if (PAPER_ACCOUNT?.account_kind !== 'SIMULATE' || typeof PAPER_ACCOUNT.account_id !== 'string' || !/^\d+$/.test(PAPER_ACCOUNT.account_id)) throw new Error('paper account policy is missing or invalid');
+if (PAPER_ACCOUNT?.account_id !== '2037813' || PAPER_ACCOUNT.account_kind !== 'SIMULATE'
+    || Number(PAPER_ACCOUNT.account_type) !== 1 || PAPER_ACCOUNT.market_id !== 100) {
+  throw new Error('paper account policy must pin non-competition SIMULATE 2037813/type 1/market 100');
+}
 
 /* ------------------------------------------------------------------ config */
 
@@ -64,7 +67,7 @@ const DEFAULTS = {
   maxPremium: PARAMS.capability_probe.max_option_premium_usd,
   probeQty: PARAMS.capability_probe.max_option_contracts,
   account: PAPER_ACCOUNT.account_id,
-  accountMustMatch: null, // regex the account label must satisfy, e.g. 'competition|paper|sim'
+  accountMustMatch: null, // regex the account label must satisfy, e.g. 'paper|sim'
   outDir: null,
   execute: false,
   yes: false,
@@ -540,12 +543,17 @@ export class Probe {
     const accounts = Array.isArray(data) ? data : [];
     if (!accounts.length) {
       this.note('Q2a', 'Simulated (paper) account reachable', 'FAIL', list.stdout?.slice(0, 300),
-        'confirm the competition paper account is provisioned and that OAuth carries sim-trade permission');
+        'confirm the authorized paper-testing account is provisioned and that OAuth carries sim-trade permission');
       throw new SafetyAbort('no simulated account — refusing to continue');
     }
     const labelOf = (a) => String(pick(a, ['account_title', 'account_name', 'name', 'acc_name', 'nickname', 'label']).value ?? '');
     const idOf = (a) => String(pick(a, ['acc_id', 'account_id', 'id']).value ?? '');
-    const summarized = accounts.map((a) => ({ id: idOf(a), label: labelOf(a), keys: [...collectKeys(a)] }));
+    const summarized = accounts.map((a) => ({
+      id: idOf(a), label: labelOf(a),
+      accountType: Number(pick(a, ['account_type']).value),
+      marketId: Number(pick(a, ['market_id']).value),
+      keys: [...collectKeys(a)],
+    }));
     log(`  ${accounts.length} simulated account(s): ${summarized.map((s) => `${s.id} "${s.label}"`).join(' | ')}`);
 
     this.note('Q2b', 'Account discovery stays paper-only', 'INFO', { source: 'sim account list' },
@@ -553,7 +561,10 @@ export class Probe {
 
     if (this.cfg.account !== PAPER_ACCOUNT.account_id) throw new SafetyAbort(`account restricted to ${PAPER_ACCOUNT.account_id}`);
     const chosen = summarized.find((s) => s.id === PAPER_ACCOUNT.account_id);
-    if (!chosen) throw new SafetyAbort('approved competition paper account is absent from broker discovery');
+    if (!chosen) throw new SafetyAbort('approved non-competition paper account is absent from broker discovery');
+    if (chosen.accountType !== Number(PAPER_ACCOUNT.account_type) || chosen.marketId !== PAPER_ACCOUNT.market_id) {
+      throw new SafetyAbort(`approved paper account must enumerate as type ${PAPER_ACCOUNT.account_type}/market ${PAPER_ACCOUNT.market_id}`);
+    }
     if (this.cfg.accountMustMatch && !new RegExp(this.cfg.accountMustMatch, 'i').test(`${chosen.id} ${chosen.label}`)) throw new SafetyAbort('approved paper account does not match the requested label constraint');
 
     this.note('Q2c', 'Target paper account pinned', 'PASS', chosen,
@@ -758,7 +769,7 @@ export class Probe {
     if (!open.ok || !orderId || orderId === '0') {
       this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', open.killed || open.spawnError || open.json == null || open.ok ? 'UNKNOWN' : 'FAIL',
         { exit: open.code, stderr: (open.stderr || '').slice(0, 400), json: open.json },
-        'do not retry: reconcile the competition account before diagnosing a rejected or uncertain submission');
+        'do not retry: reconcile the non-competition paper account before diagnosing a rejected or uncertain submission');
       return { ok: false };
     }
     this.note('Q7a', 'Sim accepts BUY TO OPEN on a US option', 'PASS', { order_id: orderId, ms: open.ms });
@@ -837,11 +848,14 @@ export class Probe {
     let limitPrice = probeLimit(fields?.bid, fields?.ask);
     if (!this.cfg.execute) fail('--execute not passed');
     if (process.env.DRMB_PROBE_AUTHORIZE !== 'PAPER_OK') fail('env DRMB_PROBE_AUTHORIZE!=PAPER_OK (two-of-two: a flag and an env var must both agree)');
-    if (!account || account.kind !== 'SIMULATE' || account.id !== PAPER_ACCOUNT.account_id || this.cfg.account !== PAPER_ACCOUNT.account_id) fail(`account restricted to verified paper account ${PAPER_ACCOUNT.account_id}`);
+    if (!account || account.kind !== 'SIMULATE' || account.id !== PAPER_ACCOUNT.account_id || this.cfg.account !== PAPER_ACCOUNT.account_id
+        || account.accountType !== Number(PAPER_ACCOUNT.account_type) || account.marketId !== PAPER_ACCOUNT.market_id) {
+      fail(`account restricted to verified non-competition paper account ${PAPER_ACCOUNT.account_id}/type ${PAPER_ACCOUNT.account_type}/market ${PAPER_ACCOUNT.market_id}`);
+    }
     if (!this.sessionOpen) fail('regular trading session not confirmed');
     if (!contract || !limitPrice || fields.bid <= 0 || fields.ask < fields.bid) fail('no selectable contract with valid bid/ask');
     if (account.equity <= 0 || account.cash < limitPrice * 100 * this.cfg.probeQty) fail('paper funds do not cover the probe');
-    if (account.positions.length) fail('probe requires a flat competition option book');
+    if (account.positions.length) fail('probe requires a flat non-competition option book');
     const orders = await this.call('orders before probe', ['sim', 'order', 'list', '--account', account.id, '--market', 'US_OPTION'], { dump: '06_orders_before' });
     if (!orders.ok) fail('paper order inventory is unreadable');
     const rowsBefore = brokerRows(orders.json, 'order');
@@ -892,7 +906,7 @@ export class Probe {
       '',
       `Generated ${new Date().toISOString()} · underlying \`${this.cfg.underlying}\` · mutating stages \`${this.cfg.execute ? 'ENABLED' : 'SKIPPED'}\``,
       '',
-      'This run answers the Day-1 question: **can the competition paper account trade single-leg US',
+      'This run answers the Day-1 question: **can the authorized non-competition paper account trade single-leg US',
       'options through the `moomoo` CLI, and which fields does the risk engine actually get to read?**',
       'Every answer below is a measurement, not a doc citation.',
       '',
@@ -941,7 +955,7 @@ export class Probe {
       if (cfg.execute) {
         authz = await this.authorize(account, chainRes.chosen, fields);
         const trip = await this.stageRoundTrip(authz.account, authz.contract, authz.limitPrice, authz.correlation);
-        if (!trip.ok) throw new SafetyAbort('round trip incomplete; reconcile the competition account before repeating');
+        if (!trip.ok) throw new SafetyAbort('round trip incomplete; reconcile the non-competition paper account before repeating');
         await this.stageIdempotency(authz.account, authz.correlation);
       } else {
         this.note('Q6', 'Idempotency + round trip + fee reconciliation', 'UNKNOWN', 'requires --execute plus DRMB_PROBE_AUTHORIZE=PAPER_OK', 'run the mutating pass once on a live session before building Execution');

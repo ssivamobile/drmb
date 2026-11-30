@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * moomoo_sim_stock_probe.mjs — bounded capability test for US SHARES on the competition paper account.
+ * moomoo_sim_stock_probe.mjs — bounded capability test for US SHARES on the authorized paper-testing account.
  *
  * WHY THIS EXISTS
  * The strategy lane is options, and its gate is options-only by design. The stock lane exists for one
@@ -23,7 +23,7 @@
  *     DRMB_RUNTIME_STATE checked through scripts/cloud_state.sh lease-check).
  *   - Shares are capped by params.capability_probe.stock_lifecycle.max_shares and
  *     max_notional_usd; the price is a fresh quoted ask/bid, never a computed tick.
- *   - `--market` is pinned to US and `--account` to the competition account; omitting either is refused
+ *   - `--market` is pinned to US and `--account` to the non-competition paper account; omitting either is refused
  *     rather than defaulted (the CLI would otherwise use HK and the first sim account).
  *   - It is structurally incapable of reset/refill: any argv token matching reset|refill|recharge|restore
  *     is refused before the process is spawned (challenge rule G24).
@@ -52,7 +52,10 @@ const CASH_FLOOR_USD = RULES.limits?.find((r) => r.id === 'G21')?.internal_cash_
 if (!Number.isFinite(CASH_FLOOR_USD)) throw new Error('challenge_rules G21 internal_cash_floor_usd missing');
 const PIN = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
 const POLICY = PARAMS.capability_probe.stock_lifecycle;
-if (PIN?.account_kind !== 'SIMULATE' || !/^\d+$/.test(PIN.account_id ?? '')) throw new Error('paper account pin missing or invalid');
+if (PIN?.account_id !== '2037813' || PIN.account_kind !== 'SIMULATE'
+    || Number(PIN.account_type) !== 1 || PIN.market_id !== 100) {
+  throw new Error('paper account policy must pin non-competition SIMULATE 2037813/type 1/market 100');
+}
 if (!Number.isInteger(POLICY?.max_shares) || !Number.isFinite(POLICY?.max_notional_usd)) throw new Error('capability_probe.stock_lifecycle caps missing from params');
 
 // The CLI's market label for US shares. Verified in stage 2, never assumed: if `sim position --market US`

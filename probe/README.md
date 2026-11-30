@@ -1,12 +1,13 @@
 # Day-1 capability probe
 
 `moomoo_sim_option_probe.mjs` answers one question before four agent prompts, a risk engine and eleven
-schedules are built on top of it: **can the competition paper account actually buy and sell single-leg US
-options through this CLI, and what does the data look like when it does?**
+schedules are built on top of it: **can the authorized paper account actually buy and sell single-leg US
+options through this CLI, and what does the data look like when it does?** The current authorization is
+non-competition SIMULATE account `2037813`, broker type `1`, market `100`; the probe rejects config or
+broker-enumeration drift from that tuple, and no probe order is allowed while its `kill_switch` is true.
 
-Two option limit orders were accepted and cancelled on 18 November 2026; neither produced a verified
-fill. The competition account supports common shares and options, but accepted orders are not a filled
-round trip. Matching-rule evidence and payload fields are recorded in `docs/cli_surface.md`.
+Two option limit orders were accepted and cancelled on the historical competition account on 18 November
+2026; neither produced a verified fill. That frozen evidence is not permission to submit on the new lane.
 
 ## Run it
 

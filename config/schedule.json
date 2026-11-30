@@ -29,10 +29,19 @@
     "     broker. The crons below use day-of-week 1-5, so Thu 26 Nov (Thanksgiving) fires and must no-op."
   ],
   "paper_account": {
-    "account_id": "5829941",
+    "account_id": "2037813",
     "account_kind": "SIMULATE",
+    "account_type": 1,
     "market_id": 100,
-    "market_id_source": "sim_trade_account_list 2026-11-18: 5829941 'Moomoo x Qoder AI Paper Trading Agent Challenge', account_type 2, market_id 100"
+    "purpose": "non-competition implementation testing only",
+    "policy_revision": "2026-11-30-non-competition-2037813",
+    "market_id_source": "sim_trade_account_list 2026-11-30: 2037813 is an enumerated US paper account with account_type 1 and market_id 100"
+  },
+  "state_repository": {
+    "name": "drmb-state-2037813",
+    "url": "https://github.com/ssivamobile/drmb-state-2037813",
+    "mount_path": "/data/workspace/drmb-state-2037813",
+    "purpose": "isolated non-competition paper-testing state; never reuse drmb-state"
   },
   "placeholders": {
     "QODER_PAT": "read from .env at apply time; never stored in this file",
@@ -124,10 +133,10 @@
           "access": "read",
           "token": "fine-grained PAT, Contents Read + Metadata Read, entered in the console"
         },
-        "drmb_state": {
-          "mount_path": "/data/workspace/drmb-state",
+        "drmb_state_2037813": {
+          "mount_path": "/data/workspace/drmb-state-2037813",
           "access": "read_write",
-          "token": "fine-grained PAT, Contents Read and write + Metadata Read, entered in the console"
+          "token": "fine-grained PAT for ssivamobile/drmb-state-2037813, Contents Read and write + Metadata Read, entered in the console"
         }
       },
       "state_sync": "scripts/cloud_state.sh pull at the start of every run, scripts/cloud_state.sh push at the end; only the coordinator pushes",
@@ -227,7 +236,7 @@
       "template_id": "tmpl_889426aed3de65a9823527f4",
       "prompt_file": "prompts/execution_agent.md",
       "role": "child",
-      "model": "auto",
+      "model": "dfmodel",
       "transport": "mcp",
       "can_submit_orders": true,
       "order_scope": "open_and_close_sim_only",
@@ -721,7 +730,7 @@
       },
       {
         "risk": "GH_TOKEN for a mounted repository is injected into the container and is visible to every shell in the session, including research, screening, reporting and execution children.",
-        "mitigation": "the source repo token is Contents Read only; the state repo token can write only drmb-state, which holds no code",
+        "mitigation": "the source repo token is Contents Read only; the isolated state repo token can write only drmb-state-2037813, which holds no code",
         "status": "unverified"
       },
       {

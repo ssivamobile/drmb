@@ -10,17 +10,25 @@ about the broker session, completed monitoring, model entitlement and local auto
 gates cannot see. It exits 0 when no readiness gap remains, and it deliberately cannot release the kill
 switch or authorize an order.
 
-### Current local readiness — 30 Nov 2026
+### Current non-competition paper-testing lane — 30 Nov 2026
 
-The fresh read-only bundle at `.run/readiness-20261130T0922Z-local-5829941` was evaluated at
-`2026-11-30T09:22:40Z` (04:22 ET). The historical competition window is ignored for this validation:
-this is post-window paper work, not a rewrite of the closeout.
+The 17–28 Nov competition record is frozen at [closeout/2026-11-30/submission.md](../closeout/2026-11-30/submission.md).
+It is historical evidence, not a fallback account or a source of runtime state.
 
-**Repaired and verified locally:**
+The current lane is explicitly authorized for non-competition implementation testing only:
 
-- The exact policy is SIMULATE account `5829941`, market `100`. Config validation, readiness, the
-  execution lease, monitor and both preflight modes reject another account or market. Isolated tests
-  cover each refusal.
+- Account `2037813`, `SIMULATE`, broker `account_type: 1`, market `100`.
+- State repository `drmb-state-2037813`, mounted at `/data/workspace/drmb-state-2037813`.
+- The seed budget is unobserved and has `kill_switch: true`. There is no inherited heartbeat, `PAUSE`,
+  position, order, decision, violation, candidate, shortlist, or report from competition account `5829941`.
+- Monitor and entry automations remain disabled. No strategy, capability, or probe order may be submitted
+  until the operator explicitly approves release of this lane's `kill_switch`.
+- Config validation, readiness, the execution lease, monitor and both preflight modes require the exact
+  account/type/market tuple. The historical account, broker type `2`, and futures market `11` are refusal
+  cases in the regression suites.
+
+**Retained controls and verified repairs:**
+
 - Readiness requires a fresh model catalog, raw automation inventory, connector inventory and broker
   bundle. It classifies order capability from each saved task's actual `instruction.text`; enabled
   non-order tasks must use `efficient`, and every enabled task must have a successful latest run.
@@ -28,48 +36,54 @@ this is post-window paper work, not a rewrite of the closeout.
 - Broker evidence must include an accounts array, numeric-string cash fields, exact `US.SPY` market
   state, today's trading-day row and top-level `orders.pagination.has_more === false`. Direct account
   reads do not replace enumeration of the pinned account.
-- The universe was rebuilt through `scripts/refresh_universe.sh --refresh` at
-  `2026-11-30T07:06:59Z`: 520 unique names, 145/145 plates, zero unreadable plates and an exactly
-  matching generated sector map. Readiness also requires matching timestamps and complete walk
-  provenance. `adv20` remains explicitly unapplied and must be enforced downstream.
-- The saved monitor prompt now calls `sim_trade_account_list` with no parameters. It is revision 7,
-  still disabled with `pauseReason: failureCircuit`; the entry task is also disabled. All enabled
-  non-order tasks use `efficient`. Eight enabled non-order tasks have a failed latest run with
-  `CHAT_SESSION_AGENT_RUNTIME_UNAVAILABLE`; the later successful liveness run proves only that one
-  task ran, not that the others recovered, and it is not a completed monitor tick.
-- Closeout reporting now uses current broker cash, identifies the actual first early option, excludes
-  strategy orders from the capability count, and computes G15/G18/G21 instead of hard-coding passes.
-  G15 accepts the broker's bare US symbols when `market: 2` proves the US listing, while rejecting a
-  non-US market, foreign symbol shape or warrant. The historical SPY row remains unchanged; append-only
-  decision `D-20261130-071022-01` records the broker-authoritative timestamp correction.
-- `scripts/selftest_readiness.sh` has 16 evidence/refusal cases and
-  `scripts/selftest_closeout.sh` has 13 accounting/compliance cases. Both run inside
-  `verify_compliance.sh`; the gate, monitor and cloud-state suites also cover the hardened pin.
+- Only `monitor_tick.mjs` may re-mark broker-observed budget fields and publish a completed-monitor
+  heartbeat under the execution lease. Liveness-only jobs cannot write or impersonate that heartbeat.
+- Closeout reporting remains frozen to the historical account and has a compact source-controlled
+  fixture, so moving the live state links cannot alter or erase the competition closeout.
+- `scripts/selftest_readiness.sh`, `scripts/selftest_closeout.sh`, the gate, monitor and cloud-state suites
+  cover the new pin and the old-account/type/market refusals.
 
-**External or operator prerequisites that code cannot repair:**
+**External or operator prerequisites before any order:**
 
-1. Moomoo/platform must restore or explain why `5829941` is absent from `sim_trade_account_list`.
-   The fresh enumeration returned seven other accounts. Pinned cash, position and complete history
-   reads succeeded, but they do not satisfy account attestation. Never substitute another account.
-2. The Qoder account must make the operator-selected `dfmodel` (DeepSeek-Flash) available. The fresh
-   catalog reports `enabled: false`, `unavailableReason: account`. Restore that entitlement or obtain
-   an explicit operator choice of another order model; never substitute silently.
-3. Qoder's local automation runtime must recover for the eight enabled non-order tasks whose latest
-   runs failed with `CHAT_SESSION_AGENT_RUNTIME_UNAVAILABLE`. Repair the runtime or task, then observe
-   a successful latest run for each; the successful liveness task does not prove the others recovered.
-4. After 1–3 clear, configure the monitor with the approved order model, enable it, and observe
-   genuine completed ticks. Only `monitor_tick.mjs` may roll the stale budget date/broker mark and
-   publish a fresh heartbeat under the execution lease. Enable entry only after account, model,
-   universe, lease, budget and monitor checks pass.
-5. Wait for a regular session and the configured internal entry window. The broker reports a full
-   30 Nov trading day, but the fresh `US.SPY` state is `PRE_MARKET_BEGIN`; a pre-market read is not
+1. Capture a fresh read-only `2037813` bundle: account enumeration, cash, positions, complete order
+   history, `US.SPY` market state, trading days, model catalog, automation inventory and connector
+   inventory. Enumeration must show `account_type: 1` and `market_id: 100`.
+2. Make the operator-selected `dfmodel` (DeepSeek-Flash) available. Never substitute another order model
+   silently.
+3. Restore successful latest runs for every enabled non-order automation. A successful liveness task
+   proves only that task, not the others, and is not a completed monitor tick.
+4. Configure and enable the monitor only after the preceding checks pass, then observe genuine completed
+   ticks and a fresh budget/heartbeat. Enable entry only after account, model, universe, lease, budget,
+   monitor and session checks pass.
+5. Wait for a regular session and the configured internal entry window. Pre-market evidence is not
    permission to enter early.
+6. Obtain explicit operator approval before changing `kill_switch`. No scheduled run may set or clear it.
 
-The publication run held the execution lease while it pushed verified state and source. Readiness reported
-`EXECUTION_BUSY` until the run released only its own lease after the successful state push; the same saved
-bundle then evaluated to 7 gaps, with the lease clear. The Forward cloud lane remains separately blocked by
-missing sandbox repository mounts and unverified runtime isolation; that platform defect does not block these
-local repairs and does not justify another smoke retry.
+**Deployed state at migration close (30 Nov 2026):**
+
+- All six Forward system prompts and all twelve local automation prompts name the isolated `2037813`
+  lane. Nine non-order local automations are enabled on `efficient`; monitor, entry and final flatten
+  remain disabled. Heartbeat has a successful latest run; the other eight enabled tasks still fail with
+  `CHAT_SESSION_AGENT_RUNTIME_UNAVAILABLE`.
+- Local `dfmodel` is disabled for this account and cron rejects it, so the disabled order-capable tasks
+  retain `auto` but must stop unless their saved model is `dfmodel`. Forward lists `dfmodel` but rejects
+  saving it on the execution template. Its `sim_trade_input_order`, `sim_trade_cancel_order` and
+  `sim_trade_modify_order` tools are therefore disabled with `always_deny`; read tools remain enabled.
+  Do not use that template for execution until the approved model is actually saved and read back.
+- The Forward coordinator's system prompt is migrated, but its repository binding still mounts historical
+  `drmb-state`: replacement with `drmb-state-2037813` returned HTTP 400, and no credential for the new
+  private repository has been supplied. The paused heartbeat Schedule's instructions now name the new
+  lane and forbid historical state; it remains paused. No Forward Session or Schedule was started by this
+  change.
+- The fresh read-only bundle at `.run/readiness-20261130T115625Z-local-2037813` passed account, connector,
+  pagination, model, automation and freshness checks. Readiness remained **NOT READY** for eight
+  indeterminate broker orders, the operator-held kill switch, unobserved budget/heartbeat, unavailable
+  `dfmodel`, failed local runtimes and pre-market state. Evidence is time-limited; recapture it rather
+  than reusing that directory for a later run.
+
+The Forward cloud lane remains separately blocked by missing sandbox repository mounts and unverified
+runtime isolation. The coordinator's isolated state-repository binding must be corrected before any future
+cloud use; that platform defect does not justify another smoke retry.
 
 ---
 
@@ -93,7 +107,7 @@ is `templates.tmpl_monitor_auditor.open_risk.day1_verification`:
 
 1. Read back each created template's effective config and compare its toolsets with `mcp_allow`/`mcp_deny`.
 2. In a test session of the auditor, call `sim_trade_cancel_order` with a nonexistent order id on account
-   5829941 and capture the platform's denial event. A denial raised before any broker call is the pass;
+   2037813 and capture the platform's denial event. A denial raised before any broker call is the pass;
    a broker error such as "order not found" means the call reached Moomoo and is a fail.
 3. Confirm the Vault credential is not readable from a shell in the environment.
 
@@ -163,8 +177,10 @@ back-filled from memory.
 Identity, upload file bytes, import Skills, or provision Vault credentials. Prepare those in the app,
 then use returned resource IDs. Bind project files by existing File ID, not local filenames. Resolve
 cloud Skill IDs and immutable numeric-string versions separately from local installation provenance.
-Shared state is a second private repo (`drmb-state`, read/write) mounted beside the read-only source
-repo; `scripts/cloud_state.sh pull|push` links and commits it (`bash scripts/selftest_cloud_state.sh`).
+The intended shared state is a second private repo (`drmb-state-2037813`, read/write) mounted beside the
+read-only source repo; `scripts/cloud_state.sh pull|push` links and commits it
+(`bash scripts/selftest_cloud_state.sh`). The coordinator's deployed binding is still blocked as recorded
+in the migration-close addendum above.
 
 | Field | From |
 |---|---|
@@ -178,9 +194,10 @@ The six Forward Templates were created on 18 Nov 2026 and their ids are recorded
 `config/schedule.json → templates.*.template_id`. Each Moomoo `mcp_toolset` is `always_deny` by default
 with per-tool allows; the auditor's three order tools are disabled. Forward Vault
 `vault_00vtpcejfjs3kw5jcd2h` (Moomoo MCP OAuth) is bound to all six; the Managed vault
-`vault_00vtjm40ux729941xkx3` is not visible to Forward and must not be substituted. The coordinator
-mounts `drmb` (read) and `drmb-state` (read/write) through `github_repositories` and has the Schedule
-managed capability on (`managed_tool_config.enabled_tools: ["schedule"]`). The 18 Nov 2026 Environment
+`vault_00vtjm40ux729941xkx3` is not visible to Forward and must not be substituted. The source config
+binds `drmb` (read) and `drmb-state-2037813` (read/write) through `github_repositories` and has the Schedule
+managed capability on (`managed_tool_config.enabled_tools: ["schedule"]`); the deployed coordinator still
+needs the isolated state-repository correction described above. The 18 Nov 2026 Environment
 read-back reports limited networking, `allow_mcp_servers: false`, `allow_package_managers: false` and
 `allowed_hosts: []`. The exposed update schema has no networking fields; do not copy the read config
 into an update. The signed-in Environment editor was also inspected: it offers packages, setup/startup
@@ -415,7 +432,7 @@ How those runs are built, and what that means for a judge reading a transcript:
   take the entry with its key, and execute that `initial_events` content. A spec change is one edit; a
   duplicated spec is two places to be wrong.
 - **Local plumbing replaces the mount.** `DRMB_SRC` is the repo checkout, `DRMB_STATE` is the local
-  `drmb-state` clone, and the lease is taken through `scripts/cloud_state.sh` exactly as the cloud would.
+  `drmb-state-2037813` clone, and the lease is taken through `scripts/cloud_state.sh` exactly as the cloud would.
   Holder and token live in each run's `.run/<run_id>/lease.json`, never a shared env file. A shared file
   lets overlapping runs overwrite each other's identity; all lease tokens remain gitignored.
 - **After the first `pull`, `state/` and `reports/` are symlinks into the clone — that is the design.** Do
@@ -501,7 +518,7 @@ believing any of them, and treat a `research_run_partial` report as exactly that
 ### Local run contract
 
 Before any shared-state write, acquire a unique run lease with `scripts/cloud_state.sh lease-acquire`
-using `DRMB_SRC` = this checkout and `DRMB_STATE` = the sibling `drmb-state` clone. Save its returned
+using `DRMB_SRC` = this checkout and `DRMB_STATE` = the sibling `drmb-state-2037813` clone. Save its returned
 holder/token only in `.run/<run_id>/lease.json`; export `DRMB_RUN_ID`, `DRMB_LEASE_TOKEN` and
 `DRMB_RUNTIME_STATE` for the gate. Check ownership before writing, push state before releasing only
 this run's lease, and stop on `EXECUTION_BUSY`. Never read another run's token or expire its lease.
@@ -510,7 +527,7 @@ it, then re-read current shared state under the lease before publishing. Never o
 or `kill_switch`. Routine broker observations belong in the decision log, not budget notes.
 
 Every local automation uses MCP, never the CLI or raw MCP HTTP. Use only its declared quote/paper-read
-role and the pinned competition account. A permission denial stops the operation, with no alternate
+role and the authorized non-competition paper-testing account. A permission denial stops the operation, with no alternate
 transport. Research never submits. An auditor's decision is not an order. The execution role alone may
 submit the unchanged `mcp.arguments` from `node scripts/preflight_order.mjs`, after the clean-tree,
 lease, holding, approval and applicable entry checks. Uncertain submissions must be reconciled, not

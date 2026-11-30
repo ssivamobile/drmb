@@ -13,8 +13,9 @@ q() { git -c init.defaultBranch=main "$@" >/dev/null 2>&1; }
 id() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}" >/dev/null 2>&1; }
 
 mksrc() {
-  mkdir -p "$1/state"; q init "$1"
-  printf '{"account_id":"5829941","kill_switch":true}\n' > "$1/state/budget.json"
+  mkdir -p "$1/config" "$1/state"; q init "$1"
+  printf '%s\n' '{"paper_account":{"account_id":"2037813","account_kind":"SIMULATE","account_type":1,"market_id":100},"state_repository":{"name":"drmb-state-2037813","mount_path":"/data/workspace/drmb-state-2037813"}}' > "$1/config/schedule.json"
+  printf '{"account_id":"2037813","account_kind":"SIMULATE","kill_switch":true}\n' > "$1/state/budget.json"
   id "$1" add -A; id "$1" commit -m seed
 }
 # pull() refuses whenever a `moomoo` CLI is on PATH, and the operator's own shell puts one there
@@ -40,9 +41,10 @@ else no "first pull did not seed/link (log: $(tr '\n' ' ' < "$T/log"))"; fi
 
 mkdir -p "$T/bootstrap-src/config"
 q init "$T/bootstrap-src"
-printf '{"account_id":"5829941","kill_switch":true}\n' > "$T/bootstrap-src/config/bootstrap_budget.json"
+printf '%s\n' '{"paper_account":{"account_id":"2037813","account_kind":"SIMULATE","account_type":1,"market_id":100},"state_repository":{"name":"drmb-state-2037813","mount_path":"/data/workspace/drmb-state-2037813"}}' > "$T/bootstrap-src/config/schedule.json"
+printf '{"account_id":"2037813","account_kind":"SIMULATE","kill_switch":true}\n' > "$T/bootstrap-src/config/bootstrap_budget.json"
 printf '/state\n/reports\n' > "$T/bootstrap-src/.gitignore"
-id "$T/bootstrap-src" add config/bootstrap_budget.json .gitignore
+id "$T/bootstrap-src" add config/schedule.json config/bootstrap_budget.json .gitignore
 id "$T/bootstrap-src" commit -m seed
 q init --bare "$T/bootstrap-remote.git"
 q clone "$T/bootstrap-remote.git" "$T/bootstrap-state"
@@ -51,11 +53,18 @@ if run "$T/bootstrap-src" "$T/bootstrap-state" pull >"$T/bootstrap.log" 2>&1 \
    && [ -z "$(git -C "$T/bootstrap-src" status --porcelain)" ]; then
   ok "immutable bootstrap seeds an empty clone without dirtying the source"
 else no "immutable bootstrap missing or source dirtied"; fi
-printf '{"kill_switch":false,"operator":"preserve"}\n' > "$T/bootstrap-state/state/budget.json"
+printf '{"account_id":"2037813","account_kind":"SIMULATE","kill_switch":false,"operator":"preserve"}\n' > "$T/bootstrap-state/state/budget.json"
 if run "$T/bootstrap-src" "$T/bootstrap-state" pull >/dev/null 2>&1 \
    && grep -q '"operator":"preserve"' "$T/bootstrap-state/state/budget.json"; then
   ok "a bootstrap never overwrites the live operator control"
 else no "bootstrap replaced live state"; fi
+
+printf '{"account_id":"5829941","account_kind":"SIMULATE","kill_switch":false}\n' > "$T/bootstrap-state/state/budget.json"
+OUT=$(run "$T/bootstrap-src" "$T/bootstrap-state" pull 2>&1); rc=$?
+if [ "$rc" != 0 ] && printf '%s' "$OUT" | grep -qF 'state budget does not match the isolated 2037813'; then
+  ok "a state clone from the historical account is refused before it is linked"
+else no "foreign-account state was accepted or failed for the wrong reason: $OUT"; fi
+printf '{"account_id":"2037813","account_kind":"SIMULATE","kill_switch":false,"operator":"preserve"}\n' > "$T/bootstrap-state/state/budget.json"
 
 if run "$T/src1" "$T/st1" pull >/dev/null 2>&1 && [ "$(grep -c union "$T/st1/.gitattributes")" = 1 ]; then
   ok "a second pull is idempotent"
@@ -98,9 +107,9 @@ if grep -nE 'push[^\n]*(--force|-f( |$)|\+HEAD|\+refs)' scripts/cloud_state.sh |
 else ok "cloud_state.sh never force-pushes"; fi
 
 mkdir -p "$T/src1/config"
-printf '%s\n' '{"paper_account":{"account_id":"2037813","account_kind":"SIMULATE","market_id":100}}' > "$T/src1/config/schedule.json"
+printf '%s\n' '{"paper_account":{"account_id":"5829941","account_kind":"SIMULATE","market_id":100}}' > "$T/src1/config/schedule.json"
 OUT=$(run "$T/src1" "$T/st1" lease-check run-A unused-token 2>&1); rc=$?
-if [ "$rc" != 0 ] && printf '%s' "$OUT" | grep -qF 'paper-account pin must be SIMULATE 5829941/market 100'; then
+if [ "$rc" != 0 ] && printf '%s' "$OUT" | grep -qF 'paper-account pin must be SIMULATE 2037813/type 1/market 100'; then
   ok "lease operations reject a config that selects another numeric paper account"
 else no "lease operations accepted another account or failed for the wrong reason: $OUT"; fi
 

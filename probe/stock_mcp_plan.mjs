@@ -32,6 +32,10 @@ const yaml = (name) => JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e'
 const PARAMS = yaml('params');
 const RULES = yaml('challenge_rules');
 const PIN = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
+if (PIN?.account_id !== '2037813' || PIN.account_kind !== 'SIMULATE'
+    || Number(PIN.account_type) !== 1 || PIN.market_id !== 100) {
+  throw new Error('paper account policy must pin non-competition SIMULATE 2037813/type 1/market 100');
+}
 const POLICY = PARAMS.capability_probe.stock_lifecycle;
 const FRESH_MS = PARAMS.data_quality.max_quote_age_seconds * 1000;
 const CASH_FLOOR_USD = RULES.limits.find((r) => r.id === 'G21')?.internal_cash_floor_usd;

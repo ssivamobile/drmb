@@ -9,6 +9,10 @@ const yaml = name => JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 
 const params = yaml('params');
 const rules = yaml('challenge_rules');
 const pin = JSON.parse(readFileSync(`${root}/config/schedule.json`, 'utf8')).paper_account;
+if (pin?.account_id !== '2037813' || pin.account_kind !== 'SIMULATE'
+    || Number(pin.account_type) !== 1 || pin.market_id !== 100) {
+  throw new Error('paper account policy must pin non-competition SIMULATE 2037813/type 1/market 100');
+}
 const policy = params.capability_probe.stock_lifecycle;
 export const monitorGapLimitMs = params.execution.heartbeat_max_age_seconds * 1000;
 const finite = n => typeof n === 'number' && Number.isFinite(n);

@@ -185,8 +185,10 @@ const budgetPath = resolve(ROOT, flags.budget ?? 'state/budget.json');
 if (!existsSync(budgetPath)) throw new Error(`no budget at ${budgetPath} — nothing may be ordered without a current budget`);
 const budget = readJson(budgetPath);
 const paperAccount = readJson(resolve(ROOT, 'config/schedule.json')).paper_account;
-if (paperAccount?.account_id !== '5829941' || paperAccount.account_kind !== 'SIMULATE'
-    || paperAccount.market_id !== 100) refuse(['G00: paper account policy must pin SIMULATE 5829941/market 100']);
+if (paperAccount?.account_id !== '2037813' || paperAccount.account_kind !== 'SIMULATE'
+    || Number(paperAccount.account_type) !== 1 || paperAccount.market_id !== 100) {
+  refuse(['G00: paper account policy must pin SIMULATE 2037813/type 1/market 100']);
+}
 const blockers = [];
 if (budget.account_id !== paperAccount.account_id || (flags.account !== undefined && flags.account !== paperAccount.account_id)) {
   blockers.push(`G00: account restricted to ${paperAccount.account_id}; budget=${budget.account_id}, caller=${flags.account ?? paperAccount.account_id}`);
@@ -293,7 +295,7 @@ const runId = flags['run-id'] ?? process.env.DRMB_RUN_ID;
 const leaseToken = flags['lease-token'] ?? process.env.DRMB_LEASE_TOKEN;
 if (!runId || !leaseToken) blockers.push('EXECUTION_LEASE: run id and remote lease token are required');
 else {
-  const runtimeState = flags['runtime-state'] ?? process.env.DRMB_RUNTIME_STATE ?? '/data/workspace/drmb-state';
+  const runtimeState = flags['runtime-state'] ?? process.env.DRMB_RUNTIME_STATE ?? '/data/workspace/drmb-state-2037813';
   const lease = spawnSync('bash', [resolve(ROOT, 'scripts/cloud_state.sh'), 'lease-check', runId, leaseToken], {
     encoding: 'utf8', env: { ...process.env, DRMB_SRC: ROOT, DRMB_STATE: resolve(ROOT, runtimeState) },
   });

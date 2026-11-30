@@ -34,7 +34,7 @@ try {
 
   const schedule = JSON.parse(readFileSync(join(root, 'config/schedule.json'), 'utf8'));
   const baseline = {
-    accounts: { ret_code: 0, ret_msg: 'success', data: { accounts: [{ account_id: '5829941', account_type: 2, market_id: 100 }] } },
+    accounts: { ret_code: 0, ret_msg: 'success', data: { accounts: [{ account_id: '2037813', account_type: 1, market_id: 100 }] } },
     funds: { ret_code: 0, ret_msg: 'success', data: { balance: '100000', total_asset: '100000', hold: '0', mv: '0' } },
     positions: { ret_code: 0, ret_msg: 'success', data: { positions: [] } },
     orders: { ret_code: 0, ret_msg: 'success', data: { orders: [] }, pagination: { has_more: false } },
@@ -64,11 +64,11 @@ try {
     writeJson(join(fixture, 'config/schedule.json'), schedule);
     for (const [name, value] of Object.entries(baseline)) writeJson(join(evidenceDir, `${name}.json`), structuredClone(value));
     writeJson(join(fixture, 'state/budget.json'), {
-      account_id: '5829941', account_kind: 'SIMULATE', date: '2026-11-30', as_of: fresh,
+      account_id: '2037813', account_kind: 'SIMULATE', date: '2026-11-30', as_of: fresh,
       kill_switch: false, cash: 100000, equity: 100000, positions_open: 0,
     });
     writeJson(join(fixture, 'state/heartbeat.json'), {
-      ts: fresh, run_id: 'monitor-selftest', source: 'monitor_tick', account_id: '5829941', health: 'ok', positions_checked: 0,
+      ts: fresh, run_id: 'monitor-selftest', source: 'monitor_tick', account_id: '2037813', health: 'ok', positions_checked: 0,
     });
     rmSync(join(fixture, 'state/PAUSE'), { force: true });
   };
@@ -166,11 +166,23 @@ try {
     writeJson(join(evidenceDir, 'automations.json'), value);
   }, 'not pinned to the available approved order model');
 
-  expectGap('config cannot redirect the system to another numeric account', () => {
+  expectGap('config cannot restore the historical competition account', () => {
     const value = structuredClone(schedule);
-    value.paper_account.account_id = '2037813';
+    value.paper_account.account_id = '5829941';
     writeJson(join(fixture, 'config/schedule.json'), value);
-  }, 'must pin SIMULATE account 5829941/market 100');
+  }, 'must pin SIMULATE account 2037813/type 1/market 100');
+
+  expectGap('broker attestation rejects the historical competition account type', () => {
+    const value = structuredClone(baseline.accounts);
+    value.data.accounts[0].account_type = 2;
+    writeJson(join(evidenceDir, 'accounts.json'), value);
+  }, 'not type 1/market 100');
+
+  expectGap('the futures market cannot replace the US securities market', () => {
+    const value = structuredClone(baseline.accounts);
+    value.data.accounts[0].market_id = 11;
+    writeJson(join(evidenceDir, 'accounts.json'), value);
+  }, 'not type 1/market 100');
 
   expectGap('direct reads cannot replace account enumeration', () => {
     const value = structuredClone(baseline.accounts);

@@ -59,7 +59,7 @@ meta:
   #              $2.41 (BAC 2026-12-18 $50 put) and $4.08 (NKE 2026-12-18 $37.5 put). The ceiling refused
   #              both, so the transport had been exercised only on a leg the strategy would never pick.
   #              Sample: 2 priced passes, 0 completed lifecycles.
-  #   expected:  one entry-monitor-exit lifecycle completes in SIMULATE 5829941 at ask <= 5.00, with the
+  #   expected:  one entry-monitor-exit lifecycle completes in SIMULATE 2037813 at ask <= 5.00, with the
   #              fill and fee reconciliation agreeing to the ledger. It is a capability test, not a
   #              position size, and the ceiling does not rise again for a second one.
   #   falsifier: if the entry fills and the existing confirmed-holding and reconcile-before-retry controls

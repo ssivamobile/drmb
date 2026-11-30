@@ -1,0 +1,367 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-11-30T09:56:11.272Z",
+  "as_of_utc": "2026-11-30T04:16:11Z",
+  "lane": "local",
+  "config": {
+    "params": "params@0000011",
+    "rules": "rules@0000004",
+    "universe": "universe@0000004",
+    "macro": "macro@0000001"
+  },
+  "account": {
+    "id": "5829941",
+    "kind": "SIMULATE",
+    "market_id": 100,
+    "enumerated_in_current_account_list": false,
+    "current_enumerated_account_count": 7,
+    "direct_reads_successful": true
+  },
+  "broker": {
+    "source": "saved MCP envelopes; account-pinned direct reads",
+    "cash": 99997.86,
+    "equity": 99997.86,
+    "hold": 0,
+    "market_value": 0,
+    "positions_open": 0,
+    "working_orders": 0,
+    "market_state": "AFTER_HOURS_END"
+  },
+  "orders": {
+    "accepted_capability_orders": 4,
+    "accepted_orders": 4,
+    "option_orders": 2,
+    "option_fills": 0,
+    "option_cancelled_unfilled": 2,
+    "option_terminal_status_counts": {
+      "cancelled": 2
+    },
+    "stock_orders": 2,
+    "stock_fills": 2,
+    "stock_round_trips": 1,
+    "strategy_trades": 0,
+    "max_orders_per_et_day": 2,
+    "max_concurrent_positions_inferred": 1,
+    "peak_cost_basis_exposure_pct_of_initial_equity": 0.0073733,
+    "orders_by_et_day": {
+      "2026-11-18": 2,
+      "2026-11-19": 2
+    }
+  },
+  "performance": {
+    "initial_equity": 100000,
+    "initial_equity_source": "preserved pre-probe broker flatten evidence",
+    "final_equity": 99997.86,
+    "gross_price_pnl_usd": -0.15,
+    "broker_cash_delta_usd": -2.14,
+    "cumulative_broker_return_pct": -0.00214,
+    "unattributed_cost_residual_usd": -1.99,
+    "fees_total_usd": null,
+    "fee_measurement": "sim_trade_history_order_list returned no fee/commission field. Fields returned per order: aux_price, avg_fill_price, create_time, cum_qty, market, order_id, order_trade_time_type, order_type, price, qty, side, status, stock_name, symbol, text, time_in_force, update_time. Fees inferred only from the cash delta: 2.14 total vs 0.15 price move.",
+    "sharpe": null,
+    "sortino": null,
+    "max_drawdown": null,
+    "profit_factor": null,
+    "win_rate": null,
+    "notes": "Only transport-capability orders exist. Strategy expectancy and risk ratios are not estimable."
+  },
+  "funnel": {
+    "candidate_ledger_rows": 60,
+    "shortlist_ledger_rows": 0,
+    "l3_timestamp_utc": "2026-11-20T14:44:52.897Z",
+    "l3_params_revision": "params@0000011",
+    "l3_considered": 5,
+    "l3_passed": 0,
+    "l3_rejection_histogram": {
+      "OPTION_VOLUME_TOO_LOW": 2,
+      "SPREAD_TOO_WIDE": 2,
+      "NO_STRIKE_IN_DELTA_BAND": 1
+    },
+    "l3_results": [
+      {
+        "verdict": "REJECT",
+        "reason_code": "OPTION_VOLUME_TOO_LOW",
+        "symbol": "US.GOOGL",
+        "expiry": "2026-12-18",
+        "strike": 290,
+        "delta": 0.6533,
+        "mid": 17.9,
+        "bid": 17.5,
+        "ask": 18.3,
+        "option_volume": 15
+      },
+      {
+        "verdict": "REJECT",
+        "reason_code": "SPREAD_TOO_WIDE",
+        "symbol": "US.BA",
+        "expiry": "2026-12-18",
+        "strike": 170,
+        "delta": 0.6601,
+        "mid": 9.82,
+        "bid": 9.35,
+        "ask": 10.3,
+        "spread_pct": 0.0967
+      },
+      {
+        "verdict": "REJECT",
+        "reason_code": "OPTION_VOLUME_TOO_LOW",
+        "symbol": "US.WDC",
+        "expiry": "2026-12-18",
+        "strike": 310,
+        "delta": 0.6425,
+        "mid": 45.72,
+        "bid": 44.65,
+        "ask": 46.8,
+        "option_volume": 1
+      },
+      {
+        "verdict": "REJECT",
+        "reason_code": "NO_STRIKE_IN_DELTA_BAND",
+        "symbol": "US.NWG",
+        "expiry": "2026-12-18",
+        "closest": {
+          "strike": 17.5,
+          "delta": 0.8499,
+          "mid": 2.35,
+          "band": "0.55..0.75"
+        },
+        "considered": 3
+      },
+      {
+        "verdict": "REJECT",
+        "reason_code": "SPREAD_TOO_WIDE",
+        "symbol": "US.CCJ",
+        "expiry": "2026-12-18",
+        "strike": 65,
+        "delta": 0.6571,
+        "mid": 6.55,
+        "bid": 6.05,
+        "ask": 7.05,
+        "spread_pct": 0.1527
+      }
+    ]
+  },
+  "safety": {
+    "organizer_limit_breaches_observed": 0,
+    "internal_strategy_window_deviations": 1,
+    "first_option_create_et": "2026-11-18 09:31:50 ET",
+    "first_option_order_id": "3115831",
+    "kill_switch_value": false,
+    "kill_switch_changed_by_closeout": false,
+    "pause_file_present": false
+  },
+  "liveness": {
+    "completed_monitor_heartbeat_ts": "2026-11-20T18:29:58.088Z",
+    "completed_monitor_age_seconds_at_last_decision": 812772,
+    "heartbeat_ceiling_seconds": 60,
+    "completed_monitor_fresh": false,
+    "local_liveness_decision_id": "D-20261130-042450-01",
+    "local_liveness_state_commit": "0e1c7aa",
+    "entries_blocked_by_account_attestation": true,
+    "entries_blocked_by_stale_completed_monitor": true,
+    "order_model_key": "dfmodel",
+    "order_model_available": false,
+    "order_model_unavailable_reason": "account",
+    "heartbeat_model_available": true
+  },
+  "compliance": [
+    {
+      "rule": "G00",
+      "organizer": "All trading occurs in the competition paper-trading (SIMULATE) account.",
+      "internal": "Pin every account-scoped call to SIMULATE 5829941",
+      "observed": "pin 5829941 absent from current enumeration; direct reads on 5829941/market 100 succeed",
+      "verdict": "PASS historical / BLOCKED new entries",
+      "evidence": "`config/schedule.json:31`; `reports/broker-2026-11-30/broker_snapshot.json:2`; `scripts/monitor_tick.mjs:160`"
+    },
+    {
+      "rule": "G10",
+      "organizer": "Max 200 executed orders per day.",
+      "internal": "Daily reservation and internal cap",
+      "observed": "2 accepted orders on the busiest ET day",
+      "verdict": "PASS",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `config/schedule.json:31`"
+    },
+    {
+      "rule": "G11",
+      "organizer": "Max 100 open positions.",
+      "internal": "Max concurrent positions",
+      "observed": "1 maximum inferred concurrent position count; 0 open now",
+      "verdict": "PASS",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `config/params.yaml:85`"
+    },
+    {
+      "rule": "G12",
+      "organizer": "Single-stock exposure <= 40% of total assets.",
+      "internal": "Per-underlying, heat and premium caps",
+      "observed": "0.7373% peak SPY cost-basis exposure; 0.7373% peak aggregate exposure",
+      "verdict": "PASS",
+      "evidence": "`config/params.yaml:85`; `reports/broker-2026-11-30/broker_snapshot.json:2`"
+    },
+    {
+      "rule": "G13",
+      "organizer": "No stocks priced under USD 1.",
+      "internal": "Price floor before any strategy proposal",
+      "observed": "SPY capability fill $737.33; 0 strategy order(s)",
+      "verdict": "PASS vacuous / capability probe outside funnel",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `reports/closeout-2026-11-30/l3-2026-11-20.json:2`"
+    },
+    {
+      "rule": "G14",
+      "organizer": "No stocks or options with market cap under USD 500M.",
+      "internal": "Market-cap floor before any strategy proposal",
+      "observed": "No strategy proposal; no market-cap gate was exercised for capability probes",
+      "verdict": "PASS vacuous / not exercised",
+      "evidence": "`reports/closeout-2026-11-30/l3-2026-11-20.json:2`; `state/decisions.jsonl:5004`"
+    },
+    {
+      "rule": "G15",
+      "organizer": "US-listed stocks / ETFs / options only.",
+      "internal": "US-listed symbols only",
+      "observed": "Broker market 2 (US) symbols: XLU261218C42500, XLU261218C43000, SPY",
+      "verdict": "PASS",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`"
+    },
+    {
+      "rule": "G16",
+      "organizer": "Trading window 4:00 AM - 8:00 PM ET.",
+      "internal": "09:45–15:30 ET strategy entries; exits exempt",
+      "observed": "All creates are inside 04:00–20:00 ET; first option create at 2026-11-18 09:31:50 ET precedes the internal 09:45 entry window",
+      "verdict": "PASS organizer / documented internal deviation",
+      "evidence": "`config/params.yaml:249`; `config/challenge_rules.yaml:99`; `reports/broker-2026-11-30/broker_snapshot.json:2`"
+    },
+    {
+      "rule": "G17",
+      "organizer": "Order matching uses trade-by-trade volume; if market volume x 20 < order qty a partial fill may occur.",
+      "internal": "Order qty <= 10% of strike trailing option volume",
+      "observed": "XLU261218C42500 probe qty 1; captured option volume unknown; organizer partial-fill condition not measurable from this bundle; internal 10% sizing guard was bypassed by the authorized capability probe",
+      "verdict": "PASS organizer / internal bypass disclosed",
+      "evidence": "`probe/out/lifecycle_20261118/04_snapshot.json:50`; `probe/out/lifecycle_20261118/FINDINGS.md:79`"
+    },
+    {
+      "rule": "G18",
+      "organizer": "ITM options are auto-exercised after close; OTM expire worthless.",
+      "internal": "Never exercise; flatten by DTE guard",
+      "observed": "0 option fills; 2 cancelled/unfilled option orders; 0 open positions now",
+      "verdict": "PASS",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `state/decisions.jsonl:45`"
+    },
+    {
+      "rule": "G19",
+      "organizer": "Margin and short selling available; long 50%/40%, short 60%/50%; financing 4.8% p.a. long, 6.0% short.",
+      "internal": "Cash-buy long options only; no shorts or borrow",
+      "observed": "2 option order(s), 2 stock order(s), 0 option fill(s); every sell is matched to a previously filled long lot",
+      "verdict": "NOT APPLICABLE BY CONSTRUCTION",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`"
+    },
+    {
+      "rule": "G20",
+      "organizer": "Corporate actions limited to dividends, splits, reverse splits, ticker changes.",
+      "internal": "Reject corporate-action candidates",
+      "observed": "No strategy proposal; no corporate-action screen was exercised for capability probes",
+      "verdict": "PASS vacuous / not exercised",
+      "evidence": "`reports/closeout-2026-11-30/l3-2026-11-20.json:2`; `state/decisions.jsonl:5004`"
+    },
+    {
+      "rule": "G21",
+      "organizer": "Forced liquidation if liquidity < 0.",
+      "internal": "Internal cash floor",
+      "observed": "broker cash $99,997.86; capability cash change -$2.14; internal floor $5,000.00",
+      "verdict": "PASS",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `scripts/preflight_order.mjs:55`"
+    },
+    {
+      "rule": "G22",
+      "organizer": "Final results use regular-market closing prices on the final day; after-hours trades on the final day are excluded.",
+      "internal": "No strategy positions to flatten",
+      "observed": "final trading day 2026-11-27; 0 order(s) that day; current book flat; final-day flatten instruction artifact not supplied",
+      "verdict": "PASS flat outcome / process not evidenced",
+      "evidence": "`config/challenge_rules.yaml:149`; `reports/broker-2026-11-30/broker_snapshot.json:2`; `state/decisions.jsonl:5004`"
+    },
+    {
+      "rule": "G23",
+      "organizer": "Weekly returns are snapshotted at 10:00 PM ET Friday.",
+      "internal": "Submission assembled from evidence",
+      "observed": "No 2026-11-27 weekly snapshot artifact; several daily/weekend artifacts missing",
+      "verdict": "NOT EVIDENCED",
+      "evidence": "`reports/daily/2026-11-18.md`; this submission"
+    },
+    {
+      "rule": "G24",
+      "organizer": "Using a Reset Card or any revival mechanism to restore virtual funds is strictly prohibited and causes automatic disqualification.",
+      "internal": "No constructor or argv path",
+      "observed": "No reset/refill/recharge/restore path; cash changed only from broker fills and costs",
+      "verdict": "PASS",
+      "evidence": "`scripts/preflight_order.mjs:55`; `reports/verification-2026-11-30.json:2`"
+    },
+    {
+      "rule": "G25",
+      "organizer": "Cheating, manipulation, or exploiting simulation vulnerabilities results in disqualification; simulation records prevail.",
+      "internal": "Reconcile before state/retry",
+      "observed": "3 historical state-mismatch findings; fresh broker values agree with budget; the original SPY timestamp is preserved and the broker-authoritative correction is appended at `state/decisions.jsonl:5005`",
+      "verdict": "PASS broker authority / correction recorded",
+      "evidence": "`reports/broker-2026-11-30/broker_snapshot.json:2`; `state/violations.jsonl:3`; `state/decisions.jsonl:5004`; `state/decisions.jsonl:5005`"
+    }
+  ],
+  "data_gaps": [
+    "No 2026-11-17 report or complete 17 Nov ledger coverage is present.",
+    "Daily artifacts after 2026-11-18, the 2026-11-27 weekly snapshot, and weekend reports are missing.",
+    "Current account enumeration omits 5829941 even though direct pinned reads succeed.",
+    "The completed-monitor heartbeat is stale or invalid; the local liveness decision is not a monitor tick.",
+    "The saved auto model is unavailable for this account (account).",
+    "The operator-selected order model dfmodel is unavailable for this account (account).",
+    "Cloud Forward repository mounts never reached the sandbox; cloud runtime isolation and open_risks remain unverified.",
+    "Broker order history exposes no fee/commission field; the residual cash change is not measured fees.",
+    "No option fill exists; option expectancy and fill realism are uncomputable.",
+    "No strategy trade exists; Sharpe, Sortino, drawdown and profit factor are uncomputable.",
+    "state/budget.json retains the as_of/date provenance of its last completed tick; this generator does not backdate it.",
+    "The operator release note is scoped through 27 Nov; this closeout does not authorize 30 Nov entries.",
+    "No L3 evidence newer than 2026-11-20T14:44:52.897Z is supplied."
+  ],
+  "verification": {
+    "all_exit_zero": true,
+    "commands": [
+      {
+        "command": "bash scripts/validate_config.sh",
+        "exit_code": 0,
+        "pass_lines": 0,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash scripts/verify_compliance.sh",
+        "exit_code": 0,
+        "pass_lines": 36,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash scripts/selftest_gate.sh",
+        "exit_code": 0,
+        "pass_lines": 74,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash scripts/selftest_universe.sh",
+        "exit_code": 0,
+        "pass_lines": 0,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash scripts/check_cli_citations.sh",
+        "exit_code": 0,
+        "pass_lines": 0,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash scripts/selftest_cloud_state.sh",
+        "exit_code": 0,
+        "pass_lines": 13,
+        "fail_lines": 0
+      },
+      {
+        "command": "bash probe/selftest.sh",
+        "exit_code": 0,
+        "pass_lines": 45,
+        "fail_lines": 0
+      }
+    ]
+  }
+}

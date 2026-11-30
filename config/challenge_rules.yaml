@@ -22,20 +22,25 @@ meta:
   # 0000004: no organizer or internal limit moved. fees.consequences dropped the claim that a 2-contract
   # minimum is what makes a small order affordable, because params@0000008 removed that floor and the fee
   # guard does the job. The file a judge reads about how sizing is policed changed, so the revision moves.
-  revision: "rules@0000004"
+  # 0000005: account boundary moved by explicit operator authorization from historical competition SIMULATE
+  # account 5829941 to non-competition implementation-testing SIMULATE account 2037813. No organizer or
+  # internal limit moved. The new lane has isolated state and remains entries-blocked until human approval.
+  revision: "rules@0000005"
   account_type_required: SIMULATE
   start_equity_usd: 100000
   warning_ratio: 0.80      # warn at 80% of any internal limit, hard-reject at the internal limit
 
 identity:
   - id: G00
-    rule: "All trading occurs in the competition paper-trading (SIMULATE) account."
+    rule: "All trading occurs in the authorized non-competition paper-testing (SIMULATE) account."
     enforcement: structural
     guard: >
-      The account id used by every order call MUST equal state/budget.json.account_id, which is
-      pinned once by a human after `moomoo sim account list`. The live-trading skill
-      (moomoo-trading) and the crypto skill (moomoo-crypto) are NOT INSTALLED in the trading
-      environment, so no agent can reach a live account even in principle.
+      Every account-scoped call MUST use config/schedule.json -> paper_account.account_id and the matching
+      state/budget.json.account_id. The current authorized pin is SIMULATE account 2037813, broker type 1,
+      market 100, and it must appear in sim_trade_account_list before a run is trusted. The live-trading skill
+      (moomoo-trading) and the crypto skill (moomoo-crypto) are NOT INSTALLED in the trading environment, so
+      no agent can reach a live account even in principle. Historical competition account 5829941 is frozen
+      and is not a fallback.
     on_violation: abort_run_and_halt
     severity: P0
     evidence: probe/out/*/02_accounts.json

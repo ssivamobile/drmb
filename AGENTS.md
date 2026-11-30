@@ -5,8 +5,8 @@ either disqualifies the entry or loses money in a way a later "optimization" can
 
 ## Non-negotiable
 
-1. **Paper trading only.** Every order goes to the competition SIMULATE account. Never construct, run, or
-   wire a live-trading path. `moomoo-trading`, `moomoo-crypto`, `moomoo-grid-strategy` and
+1. **Paper trading only.** Every order goes to the authorized non-competition SIMULATE account. Never
+   construct, run, or wire a live-trading path. `moomoo-trading`, `moomoo-crypto`, `moomoo-grid-strategy` and
    `install-moomoo-opend` stay uninstalled by design and must not be added to any template, skill list,
    schedule or prompt. `scripts/verify_compliance.sh` asserts this structurally.
    The moomoo **MCP connector** is the same capability arriving by another route, and it is installed
@@ -31,17 +31,22 @@ either disqualifies the entry or loses money in a way a later "optimization" can
 
 ## Sticky account boundary and local testing authorization
 
-- Trading is allowed only in competition paper account **5829941**, with kind **SIMULATE**. The code reads
-  this pin from `config/schedule.json → paper_account`; changing a budget or CLI argument cannot select
-  another account. This boundary applies to buys, closes, cancellations, and account-scoped reads.
-- The user authorizes bounded local capability tests through `probe/moomoo_sim_option_probe.mjs` without
-  another per-order conversation prompt. Its existing quantity, premium, session, confirmed-holding,
-  limit-order, and reconcile-before-retry controls remain mandatory; use its explicit execution keys.
-- This authorization does not enable unattended strategy runs or release `state/budget.json.kill_switch`.
-  It does not authorize live trading, another paper account, fund revival, or a higher test ceiling.
-- Only the CLI probe and preflight gate enforce this pin in code. MCP and cloud calls must use the same
-  account, but a repository rule cannot change Desktop permissions or prove cloud runtime isolation.
-  Stop on a permission denial; never bypass it with another tool or transport.
+- Trading is allowed only in non-competition paper account **2037813**, with kind **SIMULATE**, broker
+  `account_type: 1`, and market `100`. The code reads this pin from `config/schedule.json → paper_account`;
+  changing a budget or CLI argument cannot select another account. This boundary applies to buys, closes,
+  cancellations, and account-scoped reads.
+- `state/budget.json.kill_switch` is **true** and must remain true until the operator explicitly approves
+  entry. No strategy order, capability order, probe order, or unattended run may submit before that approval.
+  Read-only broker checks and offline tests remain allowed under the existing safeguards.
+- The historical competition account `5829941` and its closeout are frozen. It is not a fallback, and its
+  state, decisions, orders, positions, budget, and reports must never be read into or written by the
+  `2037813` lane.
+- The `2037813` lane uses only the isolated state repository `drmb-state-2037813`. The checkout's `state/`
+  and `reports/` symlinks must resolve there. Never point them at the historical `drmb-state` clone.
+- Config validation, readiness, the execution lease, monitor, CLI probe and preflight gate enforce this
+  pin in code. MCP and cloud calls must use the same account, but a repository rule cannot change Desktop
+  permissions or prove cloud runtime isolation. Stop on a permission denial; never bypass it with another
+  tool or transport.
 
 ## Which `state/budget.json` is the live one
 
@@ -53,8 +58,10 @@ clone only the files the clone does not already have — which means **the clone
 gate read, while the source repo's committed copy said the operator had released entries. The release was
 true as a record and false as a behaviour.
 
-Edit the live file the symlink resolves to, and push the state clone. Do not replace the symlink with a
-real directory. The incident and correction remain in `state/violations.jsonl`.
+Edit the live file the symlink resolves to, and push the matching state clone. Do not replace the symlink
+with a real directory. For the current lane that clone is `drmb-state-2037813`; the historical `drmb-state`
+repository and its incident record remain frozen. A state clone from another account is never an acceptable
+seed, even if its budget happens to have the same shape.
 
 Source control now owns only `config/bootstrap_budget.json`: an entries-blocked, unobserved seed copied
 only when the state clone has no budget. `/state` and `/reports` are ignored as directories AND symlinks;

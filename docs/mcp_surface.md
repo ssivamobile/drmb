@@ -196,8 +196,21 @@ still return `ret_code: 0`; they show cash/equity `99997.86`, no positions, and 
 orders. The read-only evidence cannot determine why the account disappeared from enumeration.
 
 `scripts/monitor_tick.mjs` requires the pin to be present in a genuine account-list payload and therefore
-refuses with `ACCOUNT_PIN_ABSENT:5829941`. That is the correct fail-closed behavior. Do not substitute
-`2037813` or another enumerated account, do not hand-write an attestation, and do not weaken the pin check.
-The full account, order, market, and closeout evidence is preserved in
-[`reports/broker-2026-11-30/broker_snapshot.json`](../reports/broker-2026-11-30/broker_snapshot.json)
-and [`reports/submission.md`](../reports/submission.md).
+refused with `ACCOUNT_PIN_ABSENT:5829941`. That was the correct fail-closed behavior under the competition
+policy. The explicit operator authorization below superseded that policy for the new isolated testing lane;
+it did not rewrite this historical finding. The full account, order, market, and closeout evidence is
+preserved in [closeout/2026-11-30/broker_snapshot.json](../closeout/2026-11-30/broker_snapshot.json)
+and [closeout/2026-11-30/submission.md](../closeout/2026-11-30/submission.md).
+
+## 7. Authorized non-competition lane (2026-11-30)
+
+The operator explicitly authorized non-competition paper implementation testing on `2037813` only.
+`sim_trade_account_list` identifies it as `account_type: 1`, `market_id: 100`; the historical competition
+account was `account_type: 2`. The current pin therefore checks all three fields, not just the numeric id.
+Broker type `2`, market `11` (US futures), and historical account `5829941` are rejected by config,
+readiness, monitor, lease and preflight regressions.
+
+This lane uses isolated state repository `drmb-state-2037813`. It starts with `kill_switch: true`, no
+completed-monitor heartbeat and no inherited competition records. No strategy, capability or probe order
+may be submitted until the operator explicitly approves release. Local automations remain MCP-only:
+`sim_trade_*` plus read-only `quote_*`; the CLI remains operator-only for probes and CLI-specific discovery.

@@ -1,0 +1,6 @@
+{"position_while_held":{"buy_avg_price":"737.33","cost_price":"737.33","cur_price":"737.1","market":100,"mv":"737.1","pstn_id":"719735","pstn_type":0,"qty":"1","qty_avbl":"1","symbol":"SPY"},
+ "position_after_flat":{"buy_avg_price":"0","cost_price":"0","cur_price":"737.33","market":100,"mv":"0","pstn_id":"719735","pstn_type":0,"qty":"0","qty_avbl":"0","symbol":"SPY"},
+ "cash_before":{"balance":"100000","hold":"0","long_mv":"0","mv":"0","total_asset":"100000"},
+ "cash_after":{"balance":"99997.86","hold":"0","long_mv":"0","mv":"0","total_asset":"99997.86"},
+ "fee_fields_in_sim_trade_history_order_list":[],
+ "fee_field_note":"sim_trade_history_order_list returned no fee/commission field. Fields returned per order: aux_price, avg_fill_price, create_time, cum_qty, market, order_id, order_trade_time_type, order_type, price, qty, side, status, stock_name, symbol, text, time_in_force, update_time. Fees inferred only from the cash delta: 2.14 total vs 0.15 price move."}

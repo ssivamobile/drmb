@@ -290,7 +290,7 @@ case "$SUB" in
     done
     out '{"market_state_list":[{"code":"US.SPY","market_state":"OPEN","trade_section":[{"begin_timestamp":1794839400,"end_timestamp":1794862800,"trade_section_type":12}]}]}' ;;
   "trading-days "*)                            out '{"data":[{"date":"2026-11-17","trading_day":true},{"date":"2026-11-26","trading_day":false}]}' ;;
-  "sim account list"*)                         out "{\"data\":{\"accounts\":[{\"acc_id\":\"${FIXTURE_ACCOUNT_ID:-SIM-9001}\",\"account_name\":\"Qoder Moomoo Competition Paper\",\"currency\":\"USD\"},{\"acc_id\":\"SIM-9002\",\"account_name\":\"Spare Demo\",\"currency\":\"USD\"}]}}" ;;
+  "sim account list"*)                         out "{\"data\":{\"accounts\":[{\"acc_id\":\"${FIXTURE_ACCOUNT_ID:-SIM-9001}\",\"account_name\":\"US Margin Account [Paper Testing]\",\"account_type\":1,\"market_id\":100,\"currency\":\"USD\"},{\"acc_id\":\"SIM-9002\",\"account_name\":\"Spare Demo\",\"currency\":\"USD\"}]}}" ;;
   "sim account funds"*|"sim funds "*|"sim account funds-status"*) out '{"data":{"total_assets":100000.00,"cash":100000.00,"buying_power":200000.00,"positions_value":0}}' ;;
   "sim position "*|"sim positions "*)          out '{"data":{"positions":[]}}' ;;
   "sim order max-qty"*|"sim max-qty"*)         out '{"data":{"max_cash_buy":41,"max_position_sell":0}}' ;;

@@ -58,10 +58,11 @@ function readYaml(path) {
 /** The only account this system may touch. Read from config, never from an argument. */
 export function paperAccount(root = ROOT) {
   const pin = JSON.parse(readFileSync(join(root, 'config/schedule.json'), 'utf8')).paper_account;
-  if (!pin || typeof pin.account_id !== 'string' || pin.account_kind !== 'SIMULATE' || !Number.isInteger(pin.market_id)) {
+  if (!pin || typeof pin.account_id !== 'string' || pin.account_kind !== 'SIMULATE'
+      || !Number.isInteger(pin.account_type) || !Number.isInteger(pin.market_id)) {
     throw new Error('PAPER_ACCOUNT_PIN_MISSING');
   }
-  if (pin.account_id !== '5829941' || pin.market_id !== 100) throw new Error('PAPER_ACCOUNT_PIN_MISMATCH');
+  if (pin.account_id !== '2037813' || pin.account_type !== 1 || pin.market_id !== 100) throw new Error('PAPER_ACCOUNT_PIN_MISMATCH');
   return pin;
 }
 
@@ -158,7 +159,7 @@ export function observe(reader, pin) {
   const accounts = rowsFrom(reader.accounts(), 'accounts');
   const row = accounts.find((a) => String(a?.account_id) === pin.account_id);
   if (!row) throw new Error(`ACCOUNT_PIN_ABSENT:${pin.account_id}`);
-  if (Number(row.account_type) !== 2 || Number(row.market_id) !== pin.market_id) {
+  if (Number(row.account_type) !== Number(pin.account_type) || Number(row.market_id) !== pin.market_id) {
     throw new Error(`ACCOUNT_PIN_MISMATCH:${pin.account_id} type=${row.account_type} market=${row.market_id}`);
   }
   const funds = reader.funds();
@@ -387,22 +388,22 @@ function selftest() {
   const check = (name, fn) => { try { fn(); asserts.push(`ok   ${name}`); } catch (e) { asserts.push(`FAIL ${name}: ${e.message}`); process.exitCode = 1; } };
   const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`); };
   const ladder = [{ id: 'L1', trigger_pct: 0.025 }];
-  const pin = { account_id: '5829941', account_kind: 'SIMULATE', market_id: 100 };
+  const pin = { account_id: '2037813', account_kind: 'SIMULATE', account_type: 1, market_id: 100 };
   const nowMs = Date.parse('2026-11-19T15:00:00.000Z');
   const flatBudget = { date: '2026-11-19', kill_switch: false, cash: 100000, equity: 100000, positions_open: 0, orders_executed_today: 0, day_pnl_pct: 0, drawdown_rung_active: null, notes: ['keep me'] };
-  const obs = (o = {}) => ({ account: { account_id: '5829941', account_type: 2, market_id: 100 }, positions: [], positionRows: [], ghostPositionRows: 0, orders: [], workingOrders: [], cash: 100000, equity: 100000, ...o });
+  const obs = (o = {}) => ({ account: { account_id: '2037813', account_type: 1, market_id: 100 }, positions: [], positionRows: [], ghostPositionRows: 0, orders: [], workingOrders: [], cash: 100000, equity: 100000, ...o });
   const tick = (o = {}) => buildTick({
     pin, obs: o.obs ?? obs(), budget: o.budget ?? flatBudget, ladder, nowMs, startedMs: nowMs - 5000,
     priorHeartbeat: 'priorHeartbeat' in o ? o.priorHeartbeat : { ts: new Date(nowMs - 40000).toISOString() },
     positionsFileRows: o.positionsFileRows ?? 0, flattenOutstanding: o.flattenOutstanding ?? false,
-    configVersion: 'params@0000009 rules@0000004 universe@0000004 macro@0000001', runId: o.runId ?? 'monitor-test-run-1', ceilingS: 60,
+    configVersion: 'params@0000009 rules@0000005 universe@0000004 macro@0000001', runId: o.runId ?? 'monitor-test-run-1', ceilingS: 60,
   });
 
   check('a flat book with no working orders publishes', () => {
     const t = tick();
     eq(t.publishes, true, 'publishes'); eq(t.mode, 'fast', 'mode');
     eq(Object.keys(t.heartbeat).sort(), ['account_id', 'health', 'positions_checked', 'run_id', 'source', 'ts'].sort(), 'heartbeat key set');
-    eq(t.heartbeat.account_id, '5829941', 'account');
+    eq(t.heartbeat.account_id, '2037813', 'account');
     eq(t.budgetPatch, { cash: 100000, equity: 100000, positions_open: 0, as_of: t.ts }, 'budget patch is exactly the observed fields');
     eq(t.decision.reason_code, 'MONITOR_TICK_OK', 'reason code');
   });
@@ -418,20 +419,24 @@ function selftest() {
     eq(heartbeatProblems({ ...tick().heartbeat, source: 'timer' }, schema).length > 0, true, 'a timer heartbeat must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, lease_token: 'x' }, schema).length > 0, true, 'an extra field must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, positions_checked: '0' }, schema).length > 0, true, 'a string count must be rejected');
-    eq(heartbeatProblems({ ...tick().heartbeat, account_id: 5829941 }, schema).length > 0, true, 'a numeric account id must be rejected');
+    eq(heartbeatProblems({ ...tick().heartbeat, account_id: 2037813 }, schema).length > 0, true, 'a numeric account id must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, run_id: 123 }, schema).length > 0, true, 'a numeric run id must be rejected');
     eq(heartbeatProblems({ ...tick().heartbeat, ts: 'not-a-date' }, schema).length > 0, true, 'an invalid timestamp must be rejected');
   });
-  check('the account pin rejects another numeric paper account and another market', () => {
+  check('the account pin rejects the historical account, old broker type, and another market', () => {
     const root = mkdtempSync(join(tmpdir(), 'drmb-paper-pin-'));
     try {
       mkdirSync(join(root, 'config'));
       const schedule = join(root, 'config/schedule.json');
-      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, account_id: '2037813' } }));
+      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, account_id: '5829941' } }));
       let error;
       try { paperAccount(root); } catch (caught) { error = caught; }
       if (!error || !/PAPER_ACCOUNT_PIN_MISMATCH/.test(String(error))) throw new Error('another account was accepted');
-      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, market_id: 1 } }));
+      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, account_type: 2 } }));
+      error = undefined;
+      try { paperAccount(root); } catch (caught) { error = caught; }
+      if (!error || !/PAPER_ACCOUNT_PIN_MISMATCH/.test(String(error))) throw new Error('another broker type was accepted');
+      writeFileSync(schedule, JSON.stringify({ paper_account: { ...pin, market_id: 11 } }));
       error = undefined;
       try { paperAccount(root); } catch (caught) { error = caught; }
       if (!error || !/PAPER_ACCOUNT_PIN_MISMATCH/.test(String(error))) throw new Error('another market was accepted');
@@ -496,10 +501,14 @@ function selftest() {
     const fixture = { accounts: () => ({ accounts: [{ account_id: '546005', account_type: 1, market_id: 1 }] }), funds: () => ({}), positions: () => ({}), orders: () => ({}) };
     try { observe(fixture, pin); } catch (err) { e = err.message; }
     if (!/ACCOUNT_PIN_ABSENT/.test(e)) throw new Error(`absent pinned account read as fine: ${e}`);
-    const wrongShape = { accounts: () => ({ accounts: [{ account_id: '5829941', account_type: 1, market_id: 1 }] }), funds: () => ({}), positions: () => ({}), orders: () => ({}) };
+    const wrongShape = { accounts: () => ({ accounts: [{ account_id: '2037813', account_type: 1, market_id: 1 }] }), funds: () => ({}), positions: () => ({}), orders: () => ({}) };
     e = '';
     try { observe(wrongShape, pin); } catch (err) { e = err.message; }
     if (!/ACCOUNT_PIN_MISMATCH/.test(e)) throw new Error(`type/market drift accepted: ${e}`);
+    const oldType = { accounts: () => ({ accounts: [{ account_id: '2037813', account_type: 2, market_id: 100 }] }), funds: () => ({}), positions: () => ({}), orders: () => ({}) };
+    e = '';
+    try { observe(oldType, pin); } catch (err) { e = err.message; }
+    if (!/ACCOUNT_PIN_MISMATCH/.test(e)) throw new Error(`old broker type accepted: ${e}`);
   });
   // The production input path, end to end: MCP payloads on disk in, heartbeat and decision line out.
   // Everything above tests buildTick as a library; the runs that improvised wrappers were working around
@@ -510,7 +519,7 @@ function selftest() {
     // Mixed on purpose: the connector's `data` object is what the 19 Nov runs saved, the full
     // `{ret_code, ret_msg, data}` envelope is what a run gets if it dumps the tool result verbatim, and
     // every numeric arrives as a string. Accepting only one of the three sends the run back to a wrapper.
-    const acc = { accounts: [{ account_id: '5829941', account_type: 2, market_id: 100 }, { account_id: '546005', account_type: 1, market_id: 1 }] };
+    const acc = { accounts: [{ account_id: '2037813', account_type: 1, market_id: 100 }, { account_id: '546005', account_type: 1, market_id: 1 }] };
     writeFileSync(join(reads, 'accounts.json'), JSON.stringify(acc));
     writeFileSync(join(reads, 'funds.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { balance: '99000.00', total_asset: '99997.86' } }));
     writeFileSync(join(reads, 'positions.json'), JSON.stringify([{ symbol: 'SPY', qty: '0', mv: '0', cur_price: '728.31', today_profit: '-0.15' }]));
@@ -521,7 +530,7 @@ function selftest() {
     if (r.status !== 0) throw new Error(`exit ${r.status}: ${(r.stderr || r.stdout).slice(0, 200)}`);
     const hb = JSON.parse(readFileSync(join(state, 'heartbeat.json'), 'utf8'));
     eq(hb.source, 'monitor_tick', 'heartbeat source');
-    eq(hb.account_id, '5829941', 'heartbeat account');
+    eq(hb.account_id, '2037813', 'heartbeat account');
     eq(hb.positions_checked, 0, 'positions checked');
     const line = JSON.parse(readFileSync(join(state, 'decisions.jsonl'), 'utf8').trim());
     eq(line.reason_code, 'MONITOR_TICK_OK', 'decision reason');
@@ -538,7 +547,7 @@ function selftest() {
   check('a broker read that reports failure is not read as a flat book', () => {
     const reads = mkdtempSync(join(tmpdir(), 'drmb-tick-reads-'));
     const state = mkdtempSync(join(tmpdir(), 'drmb-tick-state-'));
-    writeFileSync(join(reads, 'accounts.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { accounts: [{ account_id: '5829941', account_type: 2, market_id: 100 }] } }));
+    writeFileSync(join(reads, 'accounts.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { accounts: [{ account_id: '2037813', account_type: 1, market_id: 100 }] } }));
     writeFileSync(join(reads, 'funds.json'), JSON.stringify({ ret_code: 0, ret_msg: 'success', data: { balance: '100000', total_asset: '100000' } }));
     writeFileSync(join(reads, 'positions.json'), JSON.stringify({ ret_code: 301101, ret_msg: 'quota exceeded, retry after 60s', data: {} }));
     writeFileSync(join(reads, 'orders.json'), JSON.stringify({ orders: [] }));

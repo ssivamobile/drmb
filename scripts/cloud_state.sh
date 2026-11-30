@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cloud_state.sh — sync state/ and reports/ between the cloud sandbox and the drmb-state repository.
+# cloud_state.sh — sync state/ and reports/ between the cloud sandbox and the isolated drmb-state-2037813 repository.
 #
 #   bash scripts/cloud_state.sh pull           start of every coordinator run
 #   bash scripts/cloud_state.sh push "<msg>"   end of every coordinator run
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 SRC=${DRMB_SRC:-/data/workspace/drmb}
-ST=${DRMB_STATE:-/data/workspace/drmb-state}
+ST=${DRMB_STATE:-/data/workspace/drmb-state-2037813}
 ATTR='state/*.jsonl merge=union'
 die() { echo "cloud_state: $*" >&2; exit "${2:-1}"; }
 
@@ -25,6 +25,17 @@ pull() {
   if command -v moomoo >/dev/null 2>&1; then die "a moomoo CLI is on PATH; the cloud transport is MCP only"; fi
   if remote_has_branch; then g pull --rebase --quiet origin "$(branch)"; fi
   mkdir -p "$ST/state" "$ST/reports"
+  if [ -f "$ST/state/budget.json" ]; then
+    node -e '
+      const fs=require("node:fs");
+      const pin=JSON.parse(fs.readFileSync(process.argv[1],"utf8")).paper_account;
+      const budget=JSON.parse(fs.readFileSync(process.argv[2],"utf8"));
+      if(pin?.account_id!=="2037813"||pin.account_kind!=="SIMULATE"||Number(pin.account_type)!==1||pin.market_id!==100)
+        process.exit(2);
+      if(String(budget.account_id)!==pin.account_id||budget.account_kind!==pin.account_kind)
+        process.exit(3);
+    ' "$SRC/config/schedule.json" "$ST/state/budget.json" || die "state budget does not match the isolated 2037813 paper-account policy"
+  fi
   if [ ! -e "$ST/state/budget.json" ] && [ -f "$SRC/config/bootstrap_budget.json" ]; then
     node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(b.kill_switch!==true) process.exit(1)' "$SRC/config/bootstrap_budget.json" || die "bootstrap must block entries"
     cp "$SRC/config/bootstrap_budget.json" "$ST/state/budget.json"
@@ -78,7 +89,14 @@ const ref = 'refs/heads/drmb-runtime-lease';
 const fail = (message) => { console.error(message); process.exit(1); };
 if (!/^[A-Za-z0-9_-]{1,128}$/.test(holder || '')) fail('EXECUTION_LEASE: a unique run id is required');
 const pin = JSON.parse(fs.readFileSync(`${src}/config/schedule.json`, 'utf8')).paper_account;
-if (pin?.account_id !== '5829941' || pin.account_kind !== 'SIMULATE' || pin.market_id !== 100) fail('EXECUTION_LEASE: paper-account pin must be SIMULATE 5829941/market 100');
+if (pin?.account_id !== '2037813' || pin.account_kind !== 'SIMULATE' || Number(pin.account_type) !== 1 || pin.market_id !== 100) fail('EXECUTION_LEASE: paper-account pin must be SIMULATE 2037813/type 1/market 100');
+const stateBudget = `${state}/state/budget.json`;
+if (fs.existsSync(stateBudget)) {
+  const budget = JSON.parse(fs.readFileSync(stateBudget, 'utf8'));
+  if (String(budget.account_id) !== pin.account_id || budget.account_kind !== pin.account_kind) {
+    fail('EXECUTION_LEASE: state budget belongs to another account; never reuse a foreign state clone');
+  }
+}
 const git = (args, input) => execFileSync('git', ['-C', state, ...args], {
   input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
   env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'drmb-agent',

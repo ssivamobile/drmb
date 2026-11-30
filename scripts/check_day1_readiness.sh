@@ -70,8 +70,12 @@ const params = yamlJson('config/params.yaml');
 const universeConfig = yamlJson('config/universe.yaml');
 const schedule = readJson('config/schedule.json', 'config/schedule.json');
 const pin = schedule?.paper_account;
-if (pin?.account_id !== '5829941' || pin.account_kind !== 'SIMULATE' || pin.market_id !== 100) {
-  gap('local', 'config/schedule.json must pin SIMULATE account 5829941/market 100; no other account is permitted');
+if (pin?.account_id !== '2037813' || pin.account_kind !== 'SIMULATE' || Number(pin.account_type) !== 1 || pin.market_id !== 100) {
+  gap('local', 'config/schedule.json must pin SIMULATE account 2037813/type 1/market 100; no other account is permitted');
+}
+const stateRepoPolicy = schedule?.state_repository;
+if (stateRepoPolicy?.name !== 'drmb-state-2037813' || stateRepoPolicy.mount_path !== '/data/workspace/drmb-state-2037813') {
+  gap('local', 'config/schedule.json must name the isolated drmb-state-2037813 state repository');
 }
 const heartbeatCeiling = Number(params?.execution?.heartbeat_max_age_seconds);
 const entryWindow = params?.execution?.entry_window_et;
@@ -147,12 +151,12 @@ if (!Array.isArray(accounts)) {
     gap('external', `SIMULATE account ${pin?.account_id} is absent from sim_trade_account_list ` +
       `(${accounts.length} other account(s) returned); direct reads cannot replace this attestation. ` +
       'Ask Moomoo/platform support to restore or explain the omission; never substitute another account.');
-  } else if (Number(row.account_type) !== 2 || Number(row.market_id) !== Number(pin?.market_id)) {
+  } else if (Number(row.account_type) !== Number(pin?.account_type) || Number(row.market_id) !== Number(pin?.market_id)) {
     gap('external', `SIMULATE account ${pin?.account_id} has type ${row.account_type}/market ${row.market_id}, ` +
-      `not type 2/market ${pin?.market_id}; stop and reconcile the pin with Moomoo.`);
+      `not type ${pin?.account_type}/market ${pin?.market_id}; stop and reconcile the pin with Moomoo.`);
   } else {
     accountAttested = true;
-    pass(`SIMULATE account ${pin?.account_id} is enumerated as type 2/market ${pin?.market_id}`);
+    pass(`SIMULATE account ${pin?.account_id} is enumerated as type ${pin?.account_type}/market ${pin?.market_id}`);
   }
 }
 

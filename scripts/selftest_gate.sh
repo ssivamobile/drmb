@@ -88,7 +88,7 @@ live_at() { # live_at <now-iso>
     const fs = require("node:fs");
     const now = Date.parse(process.argv[1]);
     const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
-    fs.writeFileSync(process.argv[2], JSON.stringify({ ts: iso(now - 30000), run_id: "run-M", source: "monitor_tick", account_id: "5829941", health: "ok", positions_checked: 2 }));
+    fs.writeFileSync(process.argv[2], JSON.stringify({ ts: iso(now - 30000), run_id: "run-M", source: "monitor_tick", account_id: "2037813", health: "ok", positions_checked: 2 }));
   ' "$1" "$TMP/heartbeat.json"
 }
 live_at "$NOW"
@@ -154,17 +154,45 @@ mkdir -p "$WRONG_ROOT/scripts"
 cp -R config schema "$WRONG_ROOT/"
 cp scripts/preflight_order.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
 git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
-node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="2037813";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
+node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="5829941";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
 node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
   --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/wrong-pin.json" 2> "$TMP/wrong-pin.err"
 WRONG_PIN_RC=$?
 WRONG_PIN_REASON=$(node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));console.log((j.blockers||[]).join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/wrong-pin.json")
 CASES=$((CASES+1))
-if [ "$WRONG_PIN_RC" != 0 ] && printf '%s' "$WRONG_PIN_REASON" | grep -qF 'paper account policy must pin SIMULATE 5829941/market 100'; then
+if [ "$WRONG_PIN_RC" != 0 ] && printf '%s' "$WRONG_PIN_REASON" | grep -qF 'paper account policy must pin SIMULATE 2037813/type 1/market 100'; then
   PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' 'changing config cannot select another numeric paper account'
 else
   FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s reason=%s\n' 'changing config cannot select another numeric paper account' "$WRONG_PIN_RC" "$WRONG_PIN_REASON"
+fi
+
+cp config/schedule.json "$WRONG_ROOT/config/schedule.json"
+node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_type=2;fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
+node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+  --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/wrong-type.json" 2> "$TMP/wrong-type.err"
+WRONG_TYPE_RC=$?
+WRONG_TYPE_REASON=$(node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));console.log((j.blockers||[]).join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/wrong-type.json")
+CASES=$((CASES+1))
+if [ "$WRONG_TYPE_RC" != 0 ] && printf '%s' "$WRONG_TYPE_REASON" | grep -qF 'paper account policy must pin SIMULATE 2037813/type 1/market 100'; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' 'changing config cannot restore the historical broker type'
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s reason=%s\n' 'changing config cannot restore the historical broker type' "$WRONG_TYPE_RC" "$WRONG_TYPE_REASON"
+fi
+
+cp config/schedule.json "$WRONG_ROOT/config/schedule.json"
+node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.market_id=11;fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
+node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+  --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/wrong-market.json" 2> "$TMP/wrong-market.err"
+WRONG_MARKET_RC=$?
+WRONG_MARKET_REASON=$(node -e 'try{const j=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));console.log((j.blockers||[]).join(" || "))}catch(e){console.log("(no json on stdout)")}' "$TMP/wrong-market.json")
+CASES=$((CASES+1))
+if [ "$WRONG_MARKET_RC" != 0 ] && printf '%s' "$WRONG_MARKET_REASON" | grep -qF 'paper account policy must pin SIMULATE 2037813/type 1/market 100'; then
+  PASS=$((PASS+1)); printf '  PASS  %-62s refused for the stated reason\n' 'changing config cannot select the futures market'
+else
+  FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s reason=%s\n' 'changing config cannot select the futures market' "$WRONG_MARKET_RC" "$WRONG_MARKET_REASON"
 fi
 
 cp "$TMP/budget.json" "$TMP/budget.allowed.json"
