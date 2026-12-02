@@ -378,7 +378,8 @@
       "config/challenge_rules.yaml",
       "config/universe.yaml",
       "config/macro_calendar.yaml",
-      "schema/"
+      "schema/",
+      "prompts/invariants.md"
     ]
   },
   "schedules": [
