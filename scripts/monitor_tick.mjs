@@ -46,6 +46,7 @@ import { fileURLToPath } from 'node:url';
 import { tickMode } from './monitor_tick_mode.mjs';
 import { rollover } from './budget_rollover.mjs';
 import { loadYaml } from './yaml_lite.mjs';
+import { validate } from './schema_check.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -258,23 +259,7 @@ export function buildTick({ pin, obs, budget, ladder, nowMs, startedMs, priorHea
 
 /** Producer-side check against the same schema the entry gate enforces. Never a substitute for the gate. */
 export function heartbeatProblems(hb, schema) {
-  const out = [];
-  const props = schema.properties ?? {};
-  const required = schema.required ?? [];
-  for (const k of required) if (hb[k] === undefined) out.push(`$.${k}: required and absent`);
-  if (schema.additionalProperties === false) {
-    for (const k of Object.keys(hb)) if (!props[k]) out.push(`$.${k}: not allowed by schema`);
-  }
-  for (const [k, s] of Object.entries(props)) {
-    if (hb[k] === undefined) continue;
-    if (s.type === 'string' && typeof hb[k] !== 'string') out.push(`$.${k}: not a string`);
-    if (s.type === 'integer' && !Number.isInteger(hb[k])) out.push(`$.${k}: not an integer`);
-    if ('const' in s && hb[k] !== s.const) out.push(`$.${k}: must be ${JSON.stringify(s.const)}`);
-    if (s.pattern && typeof hb[k] === 'string' && !new RegExp(s.pattern).test(hb[k])) out.push(`$.${k}: does not match ${s.pattern}`);
-    if (s.format === 'date-time' && (typeof hb[k] !== 'string' || !Number.isFinite(Date.parse(hb[k])))) out.push(`$.${k}: not a valid date-time`);
-    if (s.minimum !== undefined && hb[k] < s.minimum) out.push(`$.${k}: below minimum ${s.minimum}`);
-  }
-  return out;
+  return validate(hb, schema, '$', []);
 }
 
 export function writeAtomic(path, text) {

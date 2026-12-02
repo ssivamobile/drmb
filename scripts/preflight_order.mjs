@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPublicKey, verifyDoc } from './audit_sign.mjs';
 import { checkTrigger, etHm } from './exits.mjs';
 import { loadYaml } from './yaml_lite.mjs';
+import { validate } from './schema_check.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -104,54 +105,8 @@ if (flags['record-json']) {
 }
 
 /* -------------------------------------------------- schema conformance, inline */
-// A hand-rolled subset validator rather than a dependency: the schemas in schema/ only use keywords
-// we can check in thirty lines, and "the record satisfies the contract" is the one assertion this
-// gate should make itself instead of trusting a caller to have run ajv earlier.
-function typeOk(doc, t) {
-  switch (t) {
-    case 'string': return typeof doc === 'string';
-    case 'number': return typeof doc === 'number' && Number.isFinite(doc);
-    case 'integer': return Number.isInteger(doc);
-    case 'boolean': return typeof doc === 'boolean';
-    case 'null': return doc === null;
-    case 'object': return doc !== null && typeof doc === 'object' && !Array.isArray(doc);
-    case 'array': return Array.isArray(doc);
-    default: return true;
-  }
-}
-
-function validate(doc, schema, pathLabel = '$', blockers = []) {
-  if (schema.type) {
-    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-    if (!types.some((t) => typeOk(doc, t))) {
-      blockers.push(`${pathLabel}: expected ${types.join(' or ')}, got ${doc === null ? 'null' : Array.isArray(doc) ? 'array' : typeof doc}`);
-      return blockers;
-    }
-  }
-  if ('const' in schema && doc !== schema.const) blockers.push(`${pathLabel}: must be exactly ${JSON.stringify(schema.const)}, got ${JSON.stringify(doc)}`);
-  if (schema.enum && !schema.enum.includes(doc)) blockers.push(`${pathLabel}: ${JSON.stringify(doc)} not in enum`);
-  if (typeof doc === 'number') {
-    if (schema.minimum !== undefined && doc < schema.minimum) blockers.push(`${pathLabel}: ${doc} < minimum ${schema.minimum}`);
-    if (schema.maximum !== undefined && doc > schema.maximum) blockers.push(`${pathLabel}: ${doc} > maximum ${schema.maximum}`);
-    if (schema.exclusiveMinimum !== undefined && doc <= schema.exclusiveMinimum) blockers.push(`${pathLabel}: ${doc} <= exclusiveMinimum ${schema.exclusiveMinimum}`);
-    if (schema.exclusiveMaximum !== undefined && doc >= schema.exclusiveMaximum) blockers.push(`${pathLabel}: ${doc} >= exclusiveMaximum ${schema.exclusiveMaximum}`);
-  }
-  if (typeof doc === 'string' && schema.pattern && !new RegExp(schema.pattern).test(doc)) blockers.push(`${pathLabel}: does not match ${schema.pattern}`);
-  if (Array.isArray(doc)) {
-    if (schema.minItems && doc.length < schema.minItems) blockers.push(`${pathLabel}: ${doc.length} items < minItems ${schema.minItems}`);
-    if (schema.items) doc.forEach((v, i) => validate(v, schema.items, `${pathLabel}[${i}]`, blockers));
-  }
-  if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
-    (schema.required || []).forEach((k) => { if (doc[k] === undefined) blockers.push(`${pathLabel}.${k}: required and absent`); });
-    const props = schema.properties || {};
-    Object.keys(doc).forEach((k) => {
-      if (props[k]) validate(doc[k], props[k], `${pathLabel}.${k}`, blockers);
-      else if (schema.additionalProperties === false) blockers.push(`${pathLabel}.${k}: not permitted by the schema`);
-    });
-  }
-  return blockers;
-}
-
+// The subset validator lives in scripts/schema_check.mjs (shared with the monitor tick). No dependency: the schemas in
+// schema/ only use keywords it enforces, and its selftest fails if one starts using a keyword it would ignore.
 const schemaPath = resolve(ROOT, flags.schema ?? (MODE === 'close' ? 'schema/close_record.schema.json' : 'schema/shortlist.schema.json'));
 const schema = readJson(schemaPath);
 /* The two modes validate two different documents on purpose. A shortlist record is a proposal to add

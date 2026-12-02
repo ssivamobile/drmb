@@ -24,7 +24,7 @@ try {
   mkdirSync(evidenceDir, { recursive: true });
   cpSync(join(root, 'config'), join(fixture, 'config'), { recursive: true });
   cpSync(join(root, 'schema'), join(fixture, 'schema'), { recursive: true });
-  for (const name of ['check_day1_readiness.sh', 'monitor_tick.mjs', 'monitor_tick_mode.mjs', 'budget_rollover.mjs', 'yaml_lite.mjs']) {
+  for (const name of ['check_day1_readiness.sh', 'monitor_tick.mjs', 'monitor_tick_mode.mjs', 'budget_rollover.mjs', 'yaml_lite.mjs', 'schema_check.mjs']) {
     cpSync(join(root, 'scripts', name), join(fixture, 'scripts', name));
   }
   cpSync(join(root, 'state/universe.json'), join(fixture, 'state/universe.json'));

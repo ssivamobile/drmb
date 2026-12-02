@@ -66,7 +66,7 @@ node scripts/audit_sign.mjs keygen --private-out "$SIGN_KEY" --public-out "$TMP/
 mkroot() { # mkroot <dir> : a runnable copy of the gate + config with the test public key installed
   rm -rf "$1"; mkdir -p "$1/scripts"
   cp -R config schema "$1/"
-  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$1/scripts/"
+  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/schema_check.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$1/scripts/"
   cp "$TMP/auditor_pubkey.json" "$1/config/auditor_pubkey.json"
   git -c init.defaultBranch=main init "$1" >/dev/null 2>&1  # cloud_state.sh resolves its source tree through git
 }
@@ -169,7 +169,7 @@ good_close X0 4;  expect authorize "X0 full close of the position (positive cont
 WRONG_ROOT="$TMP/wrong-account-root"
 mkdir -p "$WRONG_ROOT/scripts"
 cp -R config schema "$WRONG_ROOT/"
-cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
+cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/schema_check.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
 git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
 node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="5829941";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
 node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
@@ -567,7 +567,7 @@ HEARTBEAT_STALE_MS=$(node -e 'console.log((Number(JSON.parse(require("node:child
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-Number(process.argv[3])).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW" "$HEARTBEAT_STALE_MS"
 expect_open refuse "entry with a stale completed monitor tick" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat age"
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts="invalid"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
-expect_open refuse "entry with malformed heartbeat timestamp" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat timestamp"
+expect_open refuse "entry with malformed heartbeat timestamp" "$TMP/open.good.json" "\$.ts: not a valid date-time"
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])+1000).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW"
 expect_open refuse "a future heartbeat cannot authorize entry" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat timestamp"
 live_at "$NOW"
@@ -608,6 +608,8 @@ expect_open authorize "remote lease holder can open with a fresh monitor tick" "
 expect authorize "remote lease holder can close" -
 expect_open refuse "an entry cannot redirect to another paper account" "$TMP/open.good.json" "G00: account restricted to" "$TMP/budget.other.json"
 expect_open refuse "rejected shortlist record" schema/examples/shortlist.rejected.json 'SCHEMA (open): $record.delta'
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.thesis="x".repeat(401);fs.writeFileSync(process.argv[2],JSON.stringify(r));' "$TMP/open.good.json" "$TMP/open.longthesis.json"
+expect_open refuse "a 401-character thesis breaks the schema's maxLength (a keyword the gate used to ignore)" "$TMP/open.longthesis.json" 'SCHEMA (open): $record.thesis: length 401 > maxLength 400'
 
 # Freshness is the one check preflight measures against the host clock (preflight:204 uses Date.now(),
 # and no --now can pin it), so every case above relaxes it with $MAXAGE — EXCEPT this one, which passes
