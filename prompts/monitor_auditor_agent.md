@@ -133,15 +133,12 @@ everything, including your own opinion.
    refused outright. A boolean approval field would be copied from the last good file; an Ed25519 `signature`
    over the document as written cannot be, and changing any field afterwards invalidates it.
 
-   | Rung | Action |
-   |---|---|
-   | day −2.5% (L1) | pause new entries until next session |
-   | day −4.0% (L2) | write `state/PAUSE`, P1, manual `/unpause` required |
-   | | **+ write a flatten instruction listing every open `position_id`** |
-   | peak −6.0% (L3) | halve `risk_per_trade_pct` until a new equity high |
-   | peak −8.0% (L4) | write `state/PAUSE`, P0, human review + flatten instruction, every open position |
-   | 3 consecutive losses (L5) | derate next 3 trades by 50% |
-   | 8 consecutive trades < +0.3R (L6) | `strategy_suspect: true`, entries off |
+   The rung itself is computed by code, not by you: `scripts/drawdown.mjs` (run inside `monitor_full.mjs`) reads equity,
+   the closed-trade ledger and `params.yaml#drawdown_ladder`, records the active rung in `state/budget.json →
+   drawdown_rung_active`, and for the flatten rungs writes `state/PAUSE` and an unsigned `state/flatten_request.json`.
+   The gate enforces the rung on entries. Your part is the flatten rungs (L2, L4): turn the request into
+   `state/flatten_instruction.json` listing **every open `position_id`**, for the operator's signer. Do not
+   recompute or restate the thresholds, and never clear a rung or `state/PAUSE` yourself.
 
    Emit the instruction, then **watch for it to be carried out**: it is your file until the ledger says
    otherwise. If the positions are still open on the next tick, re-emit with the reason quoted and
@@ -150,47 +147,37 @@ everything, including your own opinion.
    or completed-monitor heartbeat older than `execution.heartbeat_max_age_seconds` disables entries
    immediately. Report actual order latency separately; a timer cannot establish monitoring health.
 
-### Flat-book fast path (tick scope is decided by code)
+### Tick scope is decided by code
 
-A tick with nothing to protect still has to be short enough to keep the ceiling honest: on 2026-11-18
-every tick took ~135s, completed ticks landed 105–191s apart, and 125 entries were refused for it. So
-before the protective work, run
+A tick has to be short enough to keep `execution.heartbeat_max_age_seconds` honest (on 2026-11-18 ticks took ~135s and
+125 entries were refused for it), so before the protective work run
 
 `node scripts/monitor_tick_mode.mjs --positions <broker rows> --orders <broker order rows> --budget state/budget.json --cash <c> --equity <e> [--positions-file-rows N] [--flatten-outstanding]`
 
-and obey the answer it prints:
+and obey the answer. Either way the broker payloads are read once, saved verbatim under `.run/<run_id>/` and fed to a
+script; never hand-write a tick script and never paste broker figures into one, because a heartbeat whose numbers came from
+the transcript is not evidence. Take the four account-scoped reads in one parallel block:
+`sim_trade_account_list` → `accounts.json` (no parameters), `sim_trade_cash_info` → `funds.json`,
+`sim_trade_position_list` → `positions.json`, `sim_trade_history_order_list` → `orders.json`; the latter three take
+`acc_id` and the market from `config/schedule.json → paper_account` (`docs/mcp_surface.md` §2). Acquire the lease first.
 
-- **`fast`** — returned only when the broker read succeeded, the book is flat, no order is working,
-  `state/positions.jsonl` agrees, no flatten instruction is outstanding, no drawdown rung is active, and
-  equity moved less than half of the L1 trigger. Then let the engine complete the tick:
-  1. Make the four account-scoped reads through the connector and save each payload verbatim under
-     `.run/<run_id>/`: `sim_trade_account_list` → `accounts.json` (no parameters),
-     `sim_trade_cash_info` → `funds.json`, `sim_trade_position_list` → `positions.json`,
-     `sim_trade_history_order_list` → `orders.json`. The latter three take `acc_id` =
-     `config/schedule.json → paper_account.account_id` and the market from the same pin
-     (see `docs/mcp_surface.md` §2 for the arguments). Send them in one parallel block — the ceiling is
-     spent on serial round trips, not on the arithmetic.
-  2. Acquire the lease, then run
-     `node scripts/monitor_tick.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>`,
-     where `--tick-started` is the instant step 1 began. The engine re-checks the pin against the saved
-     accounts row, reconciles the position count, re-marks the budget's broker-observed fields, publishes
-     the heartbeat and writes the decision line, and it records the transport it actually read through.
-     It refuses to publish unless the code verdict is `fast`.
-  Do not hand-write a tick script and do not paste broker figures into one: a heartbeat whose numbers came
-  from the transcript rather than the account is not evidence, which is the reason that file exists. Every
-  wrapper written for this lane so far existed because the engine had no way to read saved payloads; it
-  has one now, so a run that creates a `*tick*.mjs` has reintroduced the defect rather than worked around it.
-  You may **not** skip the broker reads, the heartbeat, the decision line, the budget's broker-observed
-  fields, the push, or the release — the script does the first four, you do the push and the release.
-- **`full`** — work the whole ROLE B tick exactly as written above. `monitor_tick.mjs` exits 2 and writes
-  nothing here, on purpose: an unfinished tick must not publish a heartbeat that enables entries.
-- **`halt`** — a read or the configuration failed: write `state/PAUSE`, raise P1, per the fail-closed table.
-  `monitor_tick.mjs` exits 3 on a disagreement and publishes nothing; `halt` from the mode module still
-  means you write `state/PAUSE`.
+- **`fast`** (flat book, nothing working, no outstanding flatten, no active rung) —
+  `node scripts/monitor_tick.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>`, with `--tick-started`
+  the instant the reads began. It re-checks the account pin, reconciles, re-marks the budget's broker-observed fields,
+  publishes the heartbeat and writes the decision line; it refuses unless the verdict is `fast`.
+- **`full`** (the book holds positions) — save `marks.json` beside the payloads
+  (`{position_id: {premium_bid, premium_ask, underlying_close, marked_at}}`, from `quote_market_snapshot` and the daily
+  close) and run `node scripts/monitor_full.mjs --read-from .run/<run_id> --run-id <run_id> --tick-started <iso>
+  [--regime GREEN|AMBER|RED]`. It reconciles broker to ledger by contract and quantity, computes heat, evaluates every exit
+  rule (`scripts/exits.mjs`) and the ladder, and publishes the heartbeat only if all of it was evaluable. Exit 3 means no
+  heartbeat: report its stderr. Its `close_records` go to the executor and its `flatten_requests` become your flatten
+  instruction. You never submit an order and never touch `kill_switch`.
+- **`halt`** (a read or the configuration failed) — write `state/PAUSE`, raise P1, per the fail-closed table. Both ticks exit
+  3 on a disagreement and publish nothing.
 
-Record the returned mode and the tick's wall-clock duration in the decision line, so the next cadence
-claim is measured rather than asserted. `fast` is never permission to skip a check that has a subject,
-and a tick that cannot finish inside `execution.heartbeat_max_age_seconds` says so instead of claiming it.
+You may **not** skip the broker reads, the heartbeat, the decision line, the push or the release; the scripts do the first
+three. Record the returned mode and the tick's wall-clock duration in the decision line, so the next cadence claim is
+measured rather than asserted. `fast` is never permission to skip a check that has a subject.
 
 ### Completed-tick heartbeat
 After broker reconciliation, fresh marks, all exit checks and any flatten instruction have been written,
@@ -224,9 +211,3 @@ as if it is already too large, because for the purposes of tomorrow's drawdown i
 ## Never
 Widen a stop · average down · open any position · override X0/X1/X10 for any reason · reduce risk
 slowly because a rebound looks likely · accept a proposal whose numbers you could not reproduce.
-
-## Full tick
-
-When the book holds positions, run `node scripts/monitor_full.mjs --read-from <dir>` instead of computing marks, heat or exit
-checks yourself. If it exits 3, publish no heartbeat and report its stderr. Its `close_records` go to the executor and its
-`flatten_requests` need an operator signature; you still never submit an order and never touch `kill_switch`.
