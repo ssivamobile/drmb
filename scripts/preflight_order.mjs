@@ -367,6 +367,21 @@ if (MODE === 'open') {
   // RED is a legitimate 0 (entries off), so this one key is read without the positive-only rule and then refused below.
   const riskPct = need(params, `sizing.risk_per_trade_pct_of_equity.${regime.toLowerCase()}`, `params.sizing.risk_per_trade_pct_of_equity.${regime.toLowerCase()}`, { positive: false });
   if (Number.isFinite(riskPct) && riskPct <= 0) blockers.push(`regime ${regime} carries risk_per_trade ${riskPct} — no entry is sized`);
+  // Drawdown ladder (scripts/drawdown.mjs writes budget.drawdown_rung_active). The rung's ACTION is read from params, never
+  // restated here: pausing/halting/disabling rungs refuse the entry outright, derating rungs cap this record's risk at half the
+  // regime's ceiling, and an action this file does not recognise refuses (fail closed) rather than being ignored.
+  const rungRaw = budget.drawdown_rung_active;
+  if (rungRaw !== null && rungRaw !== undefined) {
+    const rungId = `L${String(rungRaw).replace(/^L/i, '')}`;
+    const rung = (params.drawdown_ladder ?? []).find((r) => r.id === rungId);
+    const action = String(rung?.action ?? '');
+    if (!rung) blockers.push(`DRAWDOWN: budget.drawdown_rung_active ${JSON.stringify(rungRaw)} is not a rung in params.drawdown_ladder — fail closed`);
+    else if (/^(pause|full_halt|set_strategy_suspect)/.test(action)) blockers.push(`DRAWDOWN: rung ${rungId} (${action}) is active — no new risk`);
+    else if (/^(halve_risk|derate_size_50pct)/.test(action)) {
+      const ceiling = riskPct * 0.5;
+      if (!(Number(record.risk_pct_equity) <= ceiling + 1e-9)) blockers.push(`DRAWDOWN: rung ${rungId} (${action}) halves risk per trade to ${ceiling}; this record risks ${record.risk_pct_equity}`);
+    } else blockers.push(`DRAWDOWN: rung ${rungId} has action ${JSON.stringify(action)}, which this gate does not know how to apply — fail closed`);
+  }
   const scoreCut = need(params, 'composite_score.shortlist_keep_min', 'params.composite_score.shortlist_keep_min');
   if (record.score !== undefined && record.score < scoreCut) {
     blockers.push(`score ${record.score} below shortlist cut ${scoreCut}`);

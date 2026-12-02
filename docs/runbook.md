@@ -793,3 +793,16 @@ document without that field (`scripts/audit_sign.mjs`). The gate holds only the 
    back to the record fields with a stderr warning, so a missing control never stops an exit.
 4. Rotating the key is replacing `config/auditor_pubkey.json`; every older unsigned or differently-signed document stops
    verifying, which is the intent.
+
+## Full monitor tick, exits and the drawdown ladder
+
+`scripts/monitor_tick.mjs` completes only a flat book. For a book that holds positions run
+`node scripts/monitor_full.mjs --read-from DIR [--regime GREEN|AMBER|RED]`, where DIR holds the saved broker payloads plus
+`marks.json` (`{position_id: {premium_bid, premium_ask, underlying_close, marked_at}}`).
+
+It reconciles broker positions to the ledger by contract and quantity, recomputes heat from the ledger, evaluates every exit
+rule (`scripts/exits.mjs`) and the drawdown ladder (`scripts/drawdown.mjs`), and publishes the heartbeat only if all of it was
+evaluable. Exit 3 means no heartbeat: a mismatch, a missing mark, or an unevaluable rule. Fired exits are printed as
+`close_records` for the executor and `flatten_requests` for the auditor; the tick places no order and never touches `kill_switch`.
+A ladder L2/L4 writes `state/PAUSE` and an unsigned `flatten_request.json`; the operator signs the resulting instruction
+(see the signing section above). The regime has no code producer yet: without `--regime` or `budget.regime`, X7 is skipped.

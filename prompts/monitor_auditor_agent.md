@@ -224,3 +224,9 @@ as if it is already too large, because for the purposes of tomorrow's drawdown i
 ## Never
 Widen a stop · average down · open any position · override X0/X1/X10 for any reason · reduce risk
 slowly because a rebound looks likely · accept a proposal whose numbers you could not reproduce.
+
+## Full tick
+
+When the book holds positions, run `node scripts/monitor_full.mjs --read-from <dir>` instead of computing marks, heat or exit
+checks yourself. If it exits 3, publish no heartbeat and report its stderr. Its `close_records` go to the executor and its
+`flatten_requests` need an operator signature; you still never submit an order and never touch `kill_switch`.

@@ -538,6 +538,19 @@ for KEY in sizing.max_portfolio_premium_pct_of_equity sizing.max_sector_heat_pct
 done
 export GATE_SCRIPT="$SIGROOT/scripts/preflight_order.mjs"
 
+echo "== the drawdown ladder reaches the gate =="
+# scripts/drawdown.mjs computes the rung; this is where it bites. One budget field changes per case.
+mkbud() { node -e 'const fs=require("node:fs");const b=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));b.drawdown_rung_active=JSON.parse(process.argv[2]);fs.writeFileSync(process.argv[3],JSON.stringify(b,null,2));' "$TMP/budget.json" "$1" "$2"; }
+mkbud 1 "$TMP/budget.rung1.json"; mkbud 2 "$TMP/budget.rung2.json"; mkbud 3 "$TMP/budget.rung3.json"; mkbud 4 "$TMP/budget.rung4.json"
+mkbud 5 "$TMP/budget.rung5.json"; mkbud 6 "$TMP/budget.rung6.json"; mkbud 9 "$TMP/budget.rung9.json"
+expect_open refuse "L1 (pause new entries for the session) refuses an entry" "$TMP/open.good.json" "rung L1 (pause_new_entries_until_next_session) is active" "$TMP/budget.rung1.json"
+expect_open refuse "L2 (pause and flatten) refuses an entry" "$TMP/open.good.json" "rung L2 (pause_and_flatten_all) is active" "$TMP/budget.rung2.json"
+expect_open refuse "L4 (full halt) refuses an entry" "$TMP/open.good.json" "rung L4 (full_halt_and_flatten) is active" "$TMP/budget.rung4.json"
+expect_open refuse "L6 (strategy suspect) refuses an entry" "$TMP/open.good.json" "rung L6 (set_strategy_suspect_and_disable_entries) is active" "$TMP/budget.rung6.json"
+expect_open refuse "L3 halves risk: a full-size GREEN entry is refused" "$TMP/open.good.json" "halves risk per trade" "$TMP/budget.rung3.json"
+expect_open refuse "L5 derates 50% in the same way" "$TMP/open.good.json" "rung L5 (derate_size_50pct_for_next_3_trades) halves risk" "$TMP/budget.rung5.json"
+expect_open authorize "L3 still admits an entry that already risks under half the ceiling" "$TMP/open.1lot.json" - "$TMP/budget.rung3.json"
+expect_open refuse "a rung that is not in params fails closed" "$TMP/open.good.json" "is not a rung in params.drawdown_ladder" "$TMP/budget.rung9.json"
 echo "== entry liveness cannot be assumed =="
 OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
 expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat missing"

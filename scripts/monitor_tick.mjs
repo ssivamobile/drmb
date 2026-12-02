@@ -74,6 +74,13 @@ export function paperAccount(root = ROOT) {
  * quantity but a nonzero market value is treated as open, because that combination is not understood and
  * guessing it flat is the wrong direction.
  */
+/** Open rows of the position ledger text: last line per position_id wins, qty > 0 and not closed. */
+export function openLedgerRows(text) {
+  const by = new Map();
+  for (const l of text.split('\n')) { if (l.trim()) { const p = JSON.parse(l); if (p?.position_id) by.set(p.position_id, p); } }
+  return [...by.values()].filter((p) => Number(p.qty) > 0 && String(p.state ?? 'open') !== 'closed');
+}
+
 export function openPositionsOf(rows) {
   return rows.filter((r) => Number(r?.qty) !== 0 || Number(r?.mv) !== 0);
 }
@@ -274,13 +281,13 @@ export function heartbeatProblems(hb, schema) {
   return out;
 }
 
-function writeAtomic(path, text) {
+export function writeAtomic(path, text) {
   const tmp = `${path}.tick.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, path);
 }
 
-function nextDecisionId(stateDir, tsIso) {
+export function nextDecisionId(stateDir, tsIso) {
   const prefix = `D-${tsIso.slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-`;
   let n = 0;
   try {
@@ -331,10 +338,9 @@ function run(argv) {
   const budget = JSON.parse(readFileSync(join(stateDir, 'budget.json'), 'utf8'));
   let priorHeartbeat = null;
   try { priorHeartbeat = JSON.parse(readFileSync(join(stateDir, 'heartbeat.json'), 'utf8')); } catch { /* missing heartbeat is its own gap */ }
-  let positionsFileRows = 0;
-  if (existsSync(join(stateDir, 'positions.jsonl'))) {
-    positionsFileRows = readFileSync(join(stateDir, 'positions.jsonl'), 'utf8').split('\n').filter((l) => l.trim()).length;
-  }
+  // OPEN positions in the append-only ledger (last line per position_id wins), not raw lines: a ledger is history, so
+  // counting lines made any book that had ever held a position disagree with a flat broker read forever.
+  const positionsFileRows = existsSync(join(stateDir, 'positions.jsonl')) ? openLedgerRows(readFileSync(join(stateDir, 'positions.jsonl'), 'utf8')).length : 0;
 
   const tick = buildTick({
     pin, obs, budget, ladder, nowMs, startedMs, priorHeartbeat, positionsFileRows,
@@ -582,6 +588,10 @@ function selftest() {
     const t = tick({ obs: obs({ positions: [], positionRows: ghost, ghostPositionRows: 1 }) });
     eq(t.publishes, true, 'a ghost row still permits the fast tick');
     eq(t.decision.metrics.ghost_position_rows, 1, 'and the ghost count is recorded rather than hidden');
+  });
+  check('a ledger with closed history is not an open position', () => {
+    const rows = [{ position_id: 'P-1', qty: 4, state: 'open' }, { position_id: 'P-1', qty: 0, state: 'closed' }, { position_id: 'P-2', qty: 2, state: 'de_risked_1' }];
+    eq(openLedgerRows(rows.map((r) => JSON.stringify(r)).join('\n')).map((r) => r.position_id), ['P-2'], 'only the live one counts');
   });
   check('decision_id keeps the ledger pattern and increments within the second', () => {
     eq(tick().decision.decision_id, null, 'buildTick must not invent an id, the ledger owns it');
