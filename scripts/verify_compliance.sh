@@ -379,10 +379,11 @@ fi
 #      selftests, and the executor prompt has to use the ticket flow: a script nobody calls is documentation.
 if node scripts/audit_sign.mjs --selftest >/dev/null 2>&1 \
    && node scripts/order_ticket.mjs --selftest >/dev/null 2>&1 \
+   && node scripts/exits.mjs --selftest >/dev/null 2>&1 \
    && grep -q 'scripts/order_ticket.mjs authorize' prompts/execution_agent.md \
    && grep -q 'order_ticket.mjs settle' prompts/execution_agent.md \
    && grep -q 'auditor_signature' prompts/monitor_auditor_agent.md; then
-  ok "approvals/flatten instructions are signed (audit_sign.mjs) and orders are ticketed (order_ticket.mjs); both selftests pass and the prompts use them"
+  ok "approvals/flatten instructions are signed, orders are ticketed, exits are evaluated in code (audit_sign/order_ticket/exits); selftests pass and the prompts use them"
 else no "audit_sign.mjs or order_ticket.mjs selftest failed, or a prompt does not use the signed/ticketed flow"
   hint "an approval that is only a boolean, or an order with no ticket, is the executor trusting itself"
 fi

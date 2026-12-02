@@ -66,7 +66,7 @@ node scripts/audit_sign.mjs keygen --private-out "$SIGN_KEY" --public-out "$TMP/
 mkroot() { # mkroot <dir> : a runnable copy of the gate + config with the test public key installed
   rm -rf "$1"; mkdir -p "$1/scripts"
   cp -R config schema "$1/"
-  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/cloud_state.sh "$1/scripts/"
+  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$1/scripts/"
   cp "$TMP/auditor_pubkey.json" "$1/config/auditor_pubkey.json"
   git -c init.defaultBranch=main init "$1" >/dev/null 2>&1  # cloud_state.sh resolves its source tree through git
 }
@@ -124,7 +124,7 @@ good_close() { # <rule-id> <contracts> [requested_by]
     const r = {
       position_id: process.argv[1], decision_id: process.argv[2], contract: process.argv[3],
       exit_rule_id: process.argv[4], contracts_to_close: Number(process.argv[5]),
-      current_bid: 9.10, current_ask: 9.40, marked_at: process.argv[6],
+      current_bid: Number(process.env.BID || 9.10), current_ask: Number(process.env.BID || 9.10) + 0.30, marked_at: process.argv[6],
       requested_by: process.argv[7] || "watchdog", auditor_signature: null, reason: "fixture",
     };
     fs.writeFileSync(process.argv[8], JSON.stringify(r));
@@ -169,7 +169,7 @@ good_close X0 4;  expect authorize "X0 full close of the position (positive cont
 WRONG_ROOT="$TMP/wrong-account-root"
 mkdir -p "$WRONG_ROOT/scripts"
 cp -R config schema "$WRONG_ROOT/"
-cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
+cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
 git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
 node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="5829941";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
 node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
@@ -219,9 +219,26 @@ cp "$TMP/budget.json" "$TMP/budget.other.json"
 cp "$TMP/budget.allowed.json" "$TMP/budget.json"
 expect refuse "caller cannot override the account for a close" "G00: account restricted to" "--account SIM-OTHER"
 good_close X0 5;  expect refuse    "X0 asks 5 contracts, ledger holds 4" "naked short"
-good_close X3 2;  expect authorize "X3 partial: 50% of 4 = 2" -
-good_close X3 4;  expect refuse    "X3 asks the whole position" "sizes this exit at 2"
-good_close X4 1;  expect authorize "X4 partial: 25% of 4 = 1" -
+# X3/X4/X6 are profit-taking and time exits: the gate re-checks that the cited rule has actually fired on this record's
+# marks, because selling early there is the submitter choosing to sell. fill 7.39, stop fraction 0.45 => 1R = 3.3255,
+# so X3 needs a bid >= 10.72 and X4 >= 14.05. Protective rules (X0 X1 X10 X2 X5) only warn; see the gate for why.
+BID=11.00 good_close X3 2;  expect authorize "X3 partial at +1.09R: 50% of 4 = 2" -
+BID=9.10  good_close X3 2;  expect refuse "X3 cited at +0.5R has not fired" "X3 trigger does not hold"
+BID=9.10  good_close X6 4;  expect refuse "X6 cited with 1 session held has not fired" "X6 trigger does not hold"
+BID=9.10  good_close X0 4;  expect authorize "X0 whose trigger does not hold only WARNS — a stop is never refused on this arithmetic" -
+BID=11.00 good_close X3 4;  expect refuse    "X3 asks the whole position" "sizes this exit at 2"
+node -e 'const fs=require("node:fs");
+const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim());
+fs.writeFileSync(process.argv[2], lines.map(l=>JSON.stringify({...JSON.parse(l), state:"de_risked_1", exits_taken:[{exit_id:"E-1",ts:"2026-11-18T15:00:00Z",rule_id:"X3",qty:2,price:11.0}]})).join("\n")+"\n");' "$POS" "$TMP/positions.x3done.jsonl"
+POS_SAVE="$POS"; POS="$TMP/positions.x3done.jsonl"
+BID=15.00 good_close X4 1;  expect authorize "X4 partial after X3 at +2.3R: 25% of 4 = 1" -
+POS="$POS_SAVE"
+BID=15.00 good_close X4 1;  expect refuse "X4 before X3 was taken has not fired" "X4 trigger does not hold"
+# The remainder of a de-risked position must stay closable, stop included. position.schema.json gives the state values
+# open -> de_risked_1 -> de_risked_2; the gate used to accept 'open' only, so after X3 filled nothing could close the rest.
+POS_SAVE="$POS"; POS="$TMP/positions.x3done.jsonl"
+BID=4.00 good_close X0 4;  expect authorize "X0 stop on a de_risked_1 remainder is still reachable" -
+POS="$POS_SAVE"
 good_close X99 4; expect refuse    "exit_rule_id absent from the config" "not an id in params"
 good_close L4 4;  expect refuse    "L4 flatten rung with no instruction file" "no state/flatten_instruction.json"
 
@@ -320,7 +337,7 @@ expect refuse "X8 with no mark.pnl_R on the position (missing_field_policy: reje
 POS="$TMP/positions.jsonl"
 
 echo "== the authorized argv is the safe argv =="
-good_close X0 4
+BID=4.00 good_close X0 4
 node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
   --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/cmd.json" 2>&1
@@ -403,7 +420,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authoriz
 node -e 'const fs=require("node:fs");
 const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim());
 fs.writeFileSync(process.argv[2], lines.map(l=>JSON.stringify({...JSON.parse(l), exits_taken:[{exit_id:"E-1",ts:"2026-11-18T15:00:00Z",rule_id:"X3",qty:1,price:9.0}]})).join("\n")+"\n");' "$POS" "$TMP/positions.partial.jsonl"
-good_close X0 4
+BID=4.00 good_close X0 4
 node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
   --date "$TODAY" --now "$NOW" --positions "$TMP/positions.partial.jsonl" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/cmd.partial.json" 2>&1

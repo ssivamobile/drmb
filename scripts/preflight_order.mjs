@@ -41,6 +41,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPublicKey, verifyDoc } from './audit_sign.mjs';
+import { checkTrigger, etHm } from './exits.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -565,11 +566,29 @@ if (MODE === 'close') {
     if (!held) blockers.push(`CLOSE: ${record.position_id} is not in the position ledger — this would be an unattributed sell, i.e. a new short position, which the challenge does not permit`);
     else {
       if (held.contract !== record.contract) blockers.push(`CLOSE: record says ${record.contract} but the ledger says ${held.contract} for ${record.position_id} — we and the broker disagree about what we hold; stop and reconcile before any order`);
-      if (held.state && held.state !== 'open') blockers.push(`CLOSE: ledger state for ${record.position_id} is ${held.state}, not open`);
+      // position.schema.json: open -> de_risked_1 (after X3) -> de_risked_2 (after X4) -> closed. The two de_risked states are
+      // LIVE positions and the exits they still owe (the stop on the remainder above all) must stay reachable. This used to
+      // compare against 'open' alone, which refused every close of a position once its first take-profit had filled.
+      // `closing` (a close already in flight), `closed` and `unconfirmed` (not reconciled with the broker) are still refused.
+      if (held.state && !['open', 'de_risked_1', 'de_risked_2'].includes(held.state)) blockers.push(`CLOSE: ledger state for ${record.position_id} is ${held.state}, not open`);
       const qtyHeld = Number(held.qty ?? 0);
       closeSeq = (Array.isArray(held.exits_taken) ? held.exits_taken.length : 0) + 1;
       if (record.contracts_to_close > qtyHeld) blockers.push(`CLOSE: asks ${record.contracts_to_close} contracts but the ledger holds ${qtyHeld} — the excess is a naked short`);
       if (rule) {
+        // Does the cited rule actually hold NOW, from the position and the marks on this record? Only the profit-taking and
+        // time rules (X3, X4, X6) are refused when it does not: selling early there is the submitter forming a view. Every
+        // protective rule only WARNS, because an arithmetic disagreement here (bid vs mid, a session count at a holiday)
+        // must never be the reason a stop does not go out. Rules whose inputs this record does not carry (X5's daily close,
+        // X7/X8/X9's portfolio facts) are unverifiable here and are covered by the flatten instruction instead.
+        const calEvents = readYaml(resolve(ROOT, 'config/macro_calendar.yaml')).events ?? [];
+        const trig = checkTrigger(record.exit_rule_id, held, {
+          todayYmd: today, hm: etHm(nowClk.getTime()), mark: { premium_bid: Number(record.current_bid) }, regime: budget.regime,
+        }, { params, byId: Object.fromEntries(params.exits.map((e) => [e.id, e])), g22: ruleById('G22'),
+             holidays: new Set(calEvents.filter((e) => e.type === 'MARKET_HOLIDAY').map((e) => String(e.date))) });
+        if (trig.holds === false) {
+          if (['X3', 'X4', 'X6'].includes(record.exit_rule_id)) blockers.push(`CLOSE: ${record.exit_rule_id} trigger does not hold (${trig.why}) — a profit-taking or time exit that has not fired is the submitter choosing to sell`);
+          else console.error(`WARNING: ${record.exit_rule_id} trigger does not hold on this record's marks (${trig.why}); a protective exit is never refused for that`);
+        }
         const frac = Number(rule.close_fraction ?? 1);
         const expect = frac >= 1 ? qtyHeld : Math.max(1, Math.ceil(qtyHeld * frac));
         if (record.contracts_to_close !== expect) blockers.push(`CLOSE: rule ${rule.id} sizes this exit at ${expect} contract(s) (${frac * 100}% of ${qtyHeld}); the record asks for ${record.contracts_to_close} — exit size comes from the rule, not the submitter`);
