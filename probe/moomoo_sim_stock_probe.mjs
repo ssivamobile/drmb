@@ -44,10 +44,11 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadYaml } from '../scripts/yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PARAMS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
-const RULES = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', join(ROOT, 'config', 'challenge_rules.yaml')], { encoding: 'utf8' }));
+const PARAMS = loadYaml(join(ROOT, 'config', 'params.yaml'));
+const RULES = loadYaml(join(ROOT, 'config', 'challenge_rules.yaml'));
 const CASH_FLOOR_USD = RULES.limits?.find((r) => r.id === 'G21')?.internal_cash_floor_usd;
 if (!Number.isFinite(CASH_FLOOR_USD)) throw new Error('challenge_rules G21 internal_cash_floor_usd missing');
 const PIN = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;

@@ -108,12 +108,12 @@ if [ "$PROBE" = "1" ]; then
   exit 0
 fi
 
-command -v ruby >/dev/null 2>&1 || { echo "FAIL  ruby is required to parse config/*.yaml (it ships with macOS)."; exit 1; }
-# The floors and the keyword table are READ from config, via a real YAML parser. Parsing YAML with a regex
+command -v node >/dev/null 2>&1 || { echo "FAIL  node is required to parse config/*.yaml."; exit 1; }
+# The floors and the keyword table are READ from config, via a real (strict) YAML parser, scripts/yaml_lite.mjs. Parsing YAML with a regex
 # is how the first version of this script ended up defaulting to a $20B market-cap floor when the file was
 # edited into a shape it could not see: a silently-ignored threshold is a threshold that does not exist.
-ruby -rjson -ryaml -e 'File.write("/tmp/drmb_params.json",   JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))))' config/params.yaml
-ruby -rjson -ryaml -e 'File.write("/tmp/drmb_universe.json", JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))))' config/universe.yaml
+node scripts/yaml_lite.mjs config/params.yaml > /tmp/drmb_params.json
+node scripts/yaml_lite.mjs config/universe.yaml > /tmp/drmb_universe.json
 
 echo "== plates (sector taxonomy) =="
 # Plate ids and names are discovered, never hard-coded: this is the same mistake the audit found in the

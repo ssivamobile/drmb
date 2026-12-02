@@ -111,14 +111,14 @@ ok "the plate lookup asks for the largest names first and for a page big enough 
 printf '\n=== 3. a floor whose field does not exist fails the build, it does not admit everything ===\n'
 setup "$TMP/b"
 # The edit happens INSIDE the temp copy, in a subshell that has already cd'd there. The first version of
-# this line ran ruby from the repo root and rewrote config/universe.yaml with YAML.dump output: valid
+# this line ran the rewrite from the repo root and replaced config/universe.yaml with a re-serialised dump: valid
 # YAML, every comment destroyed, metric_fields pointing at fixture keys. A test that mutates the tree it
 # is supposed to be checking is not a test.
-(cd "$TMP/b" && ruby -ryaml -e '
-  d = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/universe.yaml") : YAML.load_file("config/universe.yaml"))
-  d["metric_fields"] = { "price" => ["no_such_price"], "market_cap" => ["no_such_cap"], "adv20" => ["no_such_adv"],
-                         "on_missing" => "report_and_delegate_to_audit" }
-  File.write("config/universe.yaml", d.to_yaml)') || fail "could not rewrite the temp copy's metric_fields"
+(cd "$TMP/b" && node --input-type=module -e '
+  import { loadYaml } from "./scripts/yaml_lite.mjs"; import { writeFileSync } from "node:fs";
+  const d = loadYaml("config/universe.yaml");
+  d.metric_fields = { price: ["no_such_price"], market_cap: ["no_such_cap"], adv20: ["no_such_adv"], on_missing: "report_and_delegate_to_audit" };
+  writeFileSync("config/universe.yaml", Object.entries(d).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n");') || fail "could not rewrite the temp copy's metric_fields"
 if run "$TMP/b" >/tmp/drmb_b.log 2>&1; then fail "a run where no floor could be computed exited 0 — it must refuse"; fi
 grep -q 'EXCLUDED as unmeasurable' /tmp/drmb_b.log || fail "it failed without naming the unmeasurable count:
 $(cat /tmp/drmb_b.log)"

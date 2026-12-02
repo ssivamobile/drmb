@@ -749,6 +749,6 @@
         "status": "unverified"
       }
     ],
-    "environment_requirements": "ruby (YAML parsing in validators and preflight), git, node >= 18; setup_script fails if a moomoo CLI is on PATH; Environment read-back reports limited networking, allow_mcp_servers false and no allowed_hosts, but the supported update schema exposes no networking fields; verify github.com and MCP reachability in an actual cloud session"
+    "environment_requirements": "git, node >= 18 (YAML is parsed in-process by scripts/yaml_lite.mjs; ruby is no longer required); setup_script fails if a moomoo CLI is on PATH; Environment read-back reports limited networking, allow_mcp_servers false and no allowed_hosts, but the supported update schema exposes no networking fields; verify github.com and MCP reachability in an actual cloud session"
   }
 }

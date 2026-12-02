@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadYaml } from '../scripts/yaml_lite.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const params = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', join(root, 'config/params.yaml')], { encoding: 'utf8' }));
+const params = loadYaml(join(root, 'config/params.yaml'));
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 const finite = v => typeof v === 'number' && Number.isFinite(v);

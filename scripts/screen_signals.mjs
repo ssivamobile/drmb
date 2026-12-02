@@ -32,6 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { configVersion } from './monitor_tick.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = path.resolve(decodeURIComponent(new URL('.', import.meta.url).pathname), '..');
 const argv = process.argv.slice(2);
@@ -40,11 +41,7 @@ const flag = (f, d) => { const i = argv.indexOf(`--${f}`); return i >= 0 && argv
 
 // ---------------------------------------------------------------- config
 
-function readYaml(file) {
-  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json', file], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`params unreadable: ${String(r.stderr).split('\n')[0] || file}`);
-  return JSON.parse(r.stdout);
-}
+const readYaml = loadYaml; // in-process subset parser (scripts/yaml_lite.mjs); throws on anything it does not understand
 
 // The factor codes the broker's screener answers on. Kept next to the reader that uses them because a
 // wrong code silently returns an empty item list, which looks exactly like "no names qualify".

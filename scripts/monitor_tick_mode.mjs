@@ -29,12 +29,12 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function loadLadder() {
-  return JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-    'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["drawdown_ladder"])', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
+  return loadYaml(join(ROOT, 'config', 'params.yaml')).drawdown_ladder;
 }
 
 /**

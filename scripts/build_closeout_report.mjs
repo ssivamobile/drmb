@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPositionsOf, workingOrdersOf } from './monitor_tick.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PIN = '5829941';
@@ -36,11 +37,7 @@ const readJsonl = (path) => readText(path).split('\n').flatMap((line, index) => 
     fail(`invalid JSONL at ${path}:${index + 1}: ${error.message}`);
   }
 });
-const yaml = (relativePath) => {
-  const result = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'print JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV.fetch(0)) : YAML.load_file(ARGV.fetch(0))))', join(ROOT, relativePath)], { encoding: 'utf8' });
-  if (result.status !== 0) fail(`could not parse ${relativePath}: ${result.stderr}`);
-  return JSON.parse(result.stdout);
-};
+const yaml = (relativePath) => { try { return loadYaml(join(ROOT, relativePath)); } catch (e) { fail(`could not parse ${relativePath}: ${e.message}`); } };
 const lineOf = (text, needle) => {
   const line = text.split('\n').findIndex((entry) => entry.includes(needle)) + 1;
   if (!line) fail(`missing source anchor ${needle}`);

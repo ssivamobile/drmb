@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadYaml } from '../scripts/yaml_lite.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const yaml = name => JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', `${root}/config/${name}.yaml`], { encoding: 'utf8' }));
+const yaml = name => loadYaml(`${root}/config/${name}.yaml`);
 const params = yaml('params');
 const rules = yaml('challenge_rules');
 const pin = JSON.parse(readFileSync(`${root}/config/schedule.json`, 'utf8')).paper_account;

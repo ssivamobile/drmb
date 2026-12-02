@@ -266,8 +266,7 @@ echo "== the calendar cannot be quietly authoritative =="
 # counts as a source. Do not "fix" a failing row by deleting the field to make this check pass.
 CAL_BAD=$(node -e '
   const { execFileSync } = require("node:child_process");
-  const y = execFileSync("ruby", ["-e", "require \"yaml\"; require \"json\"; print (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json", "config/macro_calendar.yaml"], { encoding: "utf8" });
-  const cal = JSON.parse(y);
+  const cal = JSON.parse(execFileSync("node", ["scripts/yaml_lite.mjs", "config/macro_calendar.yaml"], { encoding: "utf8" }));
   const settleable = (e) => (e.source && /^https?:\/\//.test(e.source)) || (e.confirm_via && /\bmoomoo\b/.test(e.confirm_via));
   const bad = (cal.events || []).filter((e) => e.confirmed !== true && !settleable(e));
   if (bad.length) console.log(bad.map((e) => `${e.type} ${e.date} ${e.time}`).join(", "));
@@ -381,6 +380,7 @@ if node scripts/audit_sign.mjs --selftest >/dev/null 2>&1 \
    && node scripts/order_ticket.mjs --selftest >/dev/null 2>&1 \
    && node scripts/exits.mjs --selftest >/dev/null 2>&1 \
    && node scripts/drawdown.mjs --selftest >/dev/null 2>&1 \
+   && node scripts/yaml_lite.mjs --selftest >/dev/null 2>&1 \
    && node scripts/monitor_full.mjs --selftest >/dev/null 2>&1 \
    && grep -q 'monitor_full.mjs' prompts/monitor_auditor_agent.md \
    && grep -q 'scripts/order_ticket.mjs authorize' prompts/execution_agent.md \

@@ -32,7 +32,7 @@
  * EXIT 0 = one authorized command printed. 1 = refused, with every blocker listed. 2 = unusable
  * inputs (which is also a refusal; a gate that cannot read its inputs does not wave things through).
  *
- * DEPENDS ON: ruby, for YAML. macOS ships it, and config/*.yaml is the source of truth; parsing YAML
+ * DEPENDS ON: node only (YAML via scripts/yaml_lite.mjs; ruby is no longer required). Config/*.yaml is the source of truth; parsing YAML
  * with a regex here would silently drift from the file it is supposed to enforce.
  */
 
@@ -42,6 +42,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPublicKey, verifyDoc } from './audit_sign.mjs';
 import { checkTrigger, etHm } from './exits.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -71,13 +72,8 @@ function readJson(path) {
   catch (e) { throw new Error(`cannot read JSON at ${path}: ${e.message}`); }
 }
 
-/** YAML -> JSON via ruby. Failures are fatal here: an unreadable config must stop the system. */
-function readYaml(path) {
-  const script = 'require "yaml"; require "json"; print (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json';
-  const r = spawnSync('ruby', ['-e', script, path], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`cannot read YAML at ${path}: ${(r.stderr || 'ruby failed').trim()}`);
-  return JSON.parse(r.stdout);
-}
+/** YAML -> JSON via scripts/yaml_lite.mjs. Failures are fatal here: an unreadable config must stop the system. */
+const readYaml = loadYaml; // in-process subset parser (scripts/yaml_lite.mjs); throws on anything it does not understand
 
 const MODE = flags.mode ?? 'open';
 if (MODE !== 'open' && MODE !== 'close') throw new Error('--mode must be open or close');

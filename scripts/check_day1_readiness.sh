@@ -43,15 +43,10 @@ const readJson = (file, label, required = true) => {
     return null;
   }
 };
+const { loadYaml } = await import(pathToFileURL(path.resolve(root, 'scripts/yaml_lite.mjs')).href);
 const yamlJson = (file) => {
-  const result = spawnSync('ruby', ['-rjson', '-ryaml', '-e',
-    'print JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', file], { encoding: 'utf8' });
-  if (result.status !== 0) {
-    gap('local', `could not parse ${file}: ${String(result.stderr || result.error).trim().split('\n')[0]}`);
-    return null;
-  }
-  try { return JSON.parse(result.stdout); } catch {
-    gap('local', `could not parse ${file} as JSON`);
+  try { return loadYaml(file); } catch (e) {
+    gap('local', `could not parse ${file}: ${String(e.message).split('\n')[0]}`);
     return null;
   }
 };

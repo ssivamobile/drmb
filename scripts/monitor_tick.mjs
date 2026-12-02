@@ -45,15 +45,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tickMode } from './monitor_tick_mode.mjs';
 import { rollover } from './budget_rollover.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function readYaml(path) {
-  const script = 'require "yaml"; require "json"; print (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json';
-  const r = spawnSync('ruby', ['-e', script, path], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`cannot read YAML at ${path}: ${(r.stderr || 'ruby failed').trim()}`);
-  return JSON.parse(r.stdout);
-}
+const readYaml = loadYaml; // in-process subset parser (scripts/yaml_lite.mjs); throws on anything it does not understand
 
 /** The only account this system may touch. Read from config, never from an argument. */
 export function paperAccount(root = ROOT) {

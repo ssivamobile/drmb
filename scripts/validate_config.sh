@@ -21,17 +21,13 @@ ok()   { printf '  ok   %s\n' "$1"; }
 bad()  { printf '  FAIL %s\n' "$1"; FAIL=1; }
 note() { printf '  note %s\n' "$1"; }
 
-command -v ruby >/dev/null 2>&1 || { echo "ruby is required for the YAML parse (ships with macOS)"; exit 2; }
-command -v node >/dev/null 2>&1 || { echo "node is required for the JSON parse"; exit 2; }
-
-# Ruby needs UTF-8 for inline source and file reads even when cron provides no locale.
-export RUBYOPT="${RUBYOPT:+$RUBYOPT }-Ku"
+command -v node >/dev/null 2>&1 || { echo "node is required (YAML via scripts/yaml_lite.mjs, JSON, structural checks)"; exit 2; }
 
 echo "== YAML parses =="
 found_yaml=0
 while IFS= read -r f; do
   found_yaml=1
-  if err=$(ruby -ryaml -e 'YAML.load_stream(File.read(ARGV[0])) rescue nil; begin; YAML.load_stream(File.read(ARGV[0])); rescue => e; warn e.message; exit 1; end' "$f" 2>&1); then
+  if err=$(node scripts/validate_config_checks.mjs parse "$f" 2>&1); then
     ok "$f"
   else
     bad "$f -> ${err%%$'\n'*}"
@@ -78,50 +74,7 @@ echo "== threshold coupling: params.yaml vs shortlist.schema.json =="
 # so a proposal that violates them fails validation rather than reaching the broker. That only works
 # if the encoded numbers ARE the config's numbers. Both files are parsed as trees and compared field
 # by field, because a regex over YAML is exactly the kind of thing that quietly passes.
-if ruby -rjson -ryaml -e '
-params = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
-schema = JSON.parse(File.read("schema/shortlist.schema.json"))
-props  = schema["properties"] || {}
-c      = params["contract"] || {}
-sz     = params["sizing"]   || {}
-liq    = c["liquidity"]     || {}
-fail   = []
-
-# Each row: [schema field, params minimum, params maximum]. nil means "not bounded in params".
-rows = [
-  ["dte",           c.dig("dte", "min_at_entry"),           c.dig("dte", "max_at_entry")],
-  ["delta",         c.dig("delta", "min"),                  c.dig("delta", "max")],
-  ["premium_mid",   c.dig("premium_usd", "min"),            c.dig("premium_usd", "max")],
-  ["spread_pct",    0,                                      liq["max_spread_pct_of_mid"]],
-  ["open_interest", liq["min_open_interest"],               nil],
-  ["volume",        liq["min_option_volume_today"],         nil],
-  ["contracts",     sz.dig("contracts", "min"),             sz.dig("contracts", "max")],
-  ["fee_pct_of_R",  nil,                                    sz["max_fee_drag_pct_of_R"] || sz["min_fee_drag_pct_of_R"]],
-  ["score",         params.dig("composite_score", "shortlist_keep_min"), 1],
-]
-
-rows.each do |field, want_min, want_max|
-  sp = props[field]
-  next puts("  note #{field}: not a top-level schema property, checked by hand") if sp.nil?
-  got_min, got_max = sp["minimum"], sp["maximum"]
-  same = (want_min.nil? || got_min.nil? || (want_min.to_f - got_min.to_f).abs < 1e-9) &&
-         (want_max.nil? || got_max.nil? || (want_max.to_f - got_max.to_f).abs < 1e-9)
-  if same
-    puts "  ok   #{field}: schema #{got_min.inspect}..#{got_max.inspect} == params #{want_min.inspect}..#{want_max.inspect}"
-  else
-    fail << "#{field}: params #{want_min.inspect}..#{want_max.inspect} but schema #{got_min.inspect}..#{got_max.inspect}"
-  end
-end
-
-# The fee ceiling is a maximum; if params.yaml still calls it min_fee_drag_pct_of_R the value can
-# match while the name misleads the next reader, so surface the naming rather than leave it latent.
-if sz.key?("min_fee_drag_pct_of_R") && !sz.key?("max_fee_drag_pct_of_R")
-  fail << "params.yaml names the fee ceiling min_fee_drag_pct_of_R; it is a MAXIMUM. Rename it."
-end
-
-fail.each { |m| puts "  FAIL #{m}" }
-exit(fail.empty? ? 0 : 1)
-' 2>&1; then :; else FAIL=1; fi
+if node scripts/validate_config_checks.mjs coupling 2>&1; then :; else FAIL=1; fi
 
 echo "== every params.yaml#<key> citation resolves to a real parameter =="
 # AGENTS.md makes params.yaml the only place a threshold may be written, and tells prompts to cite rather
@@ -136,11 +89,7 @@ if [ -z "$CITED_KEYS" ]; then
 fi
 for key in $CITED_KEYS; do
   [ -z "$key" ] && continue
-  if ruby -ryaml -e '
-    p = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
-    ARGV[0].split(".").each { |k| p = p.is_a?(Hash) ? p[k] : nil }
-    exit(p.nil? ? 1 : 0)
-  ' "$key" 2>/dev/null; then
+  if node scripts/validate_config_checks.mjs key "$key" 2>/dev/null; then
     ok "params.yaml#$key"
   else
     bad "params.yaml#$key cites no parameter (renamed or deleted — the reader will improvise it)"
@@ -148,20 +97,7 @@ for key in $CITED_KEYS; do
 done
 
 echo "== monitoring cadence agrees with the heartbeat ceiling =="
-if ruby -ryaml -rjson -e '
-  p = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
-  s = JSON.parse(File.read("config/schedule.json"))
-  interval = p.dig("execution", "monitor_tick_interval_seconds")
-  ceiling = p.dig("execution", "heartbeat_max_age_seconds")
-  unless interval.is_a?(Integer) && interval > 0 && ceiling.is_a?(Numeric) && interval < ceiling
-    abort "  FAIL completed-monitor cadence must be positive and below the heartbeat ceiling"
-  end
-  trigger = s.fetch("schedules").find { |row| row["key"] == "monitor_cycle" }.fetch("body").fetch("trigger_policy")
-  unless trigger["type"] == "interval" && trigger["expression"] == "PT#{interval}S"
-    abort "  FAIL monitor schedule cadence does not match params.execution.monitor_tick_interval_seconds"
-  end
-  puts "  ok   monitor cadence couples to params; actual cloud completion latency remains unverified"
-'; then :; else FAIL=1; fi
+if node scripts/validate_config_checks.mjs cadence; then :; else FAIL=1; fi
 
 echo "== provenance: the example stamp equals the real revisions =="
 # schema/examples/* and every decisions.jsonl line carry params@ rules@ universe@ macro@. If those tokens
@@ -191,52 +127,7 @@ echo "== every bare params key citation resolves to a real parameter =="
 # picks a number. A token is treated as a citation only when its first segment is a real top-level section of
 # params.yaml, which keeps budget.date and state/budget.json out of it; ranges like
 # `contract.dte.min_at_entry..max_at_entry` resolve on both ends.
-if ruby -rjson -ryaml -e '
-  params = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
-  sections = params.keys.map(&:to_s)
-  files = %w[prompts config docs tools schema scripts state].flat_map { |d| Dir.glob(File.join(d, "**", "*")) } +
-          %w[README.md AGENTS.md]
-  files = files.select { |f| File.file?(f) && f !~ %r{probe/out|fixtures/bin|\.jsonl$} }
-  refs = {}
-  files.each do |f|
-    txt = (File.read(f) rescue next)
-    txt.scan(/`([a-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)`/) do |m|
-      tok = m[0]
-      next if tok =~ /\.(json|md|ya?ml|mjs|sh|py|js|txt|csv)$/
-      next unless sections.include?(tok.split(".").first)
-      cand = [tok.split("..").first]
-      if tok.include?("..")
-        a, b = tok.split("..")
-        cand << (b.include?(".") ? b : a.split(".")[0..-2].join(".") + "." + b)
-      end
-      cand.compact.each do |k|
-        k = k.gsub(/\[[^\]]*\]/, "")
-        refs[k] ||= []
-        refs[k] = (refs[k] + [f]).uniq
-      end
-    end
-  end
-  bad = refs.reject do |k, _|
-    # Walk it explicitly: `all? { ... && (v = v[s]) }` would report a parameter whose VALUE is false or nil
-    # (regime.red.new_entries) as missing, and a check that invents failures gets ignored by the next person.
-    v = params
-    found = true
-    k.split(".").each do |s|
-      unless v.is_a?(Hash) && v.key?(s)
-        found = false
-        break
-      end
-      v = v[s]
-    end
-    found
-  end
-  if bad.empty?
-    puts "  ok   #{refs.size} bare key citations resolve across #{files.size} files"
-  else
-    bad.each { |k, where| puts "  FAIL `#{k}` cites no parameter — #{where.join(%q{, })}" }
-    exit 1
-  end
-' 2>&1; then :; else FAIL=1; fi
+if node scripts/validate_config_checks.mjs bare 2>&1; then :; else FAIL=1; fi
 
 echo "== no dangling internal references =="
 # Collect every repo-relative path cited by the human-facing artifacts, then check it exists.

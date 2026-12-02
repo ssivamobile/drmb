@@ -38,6 +38,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { etDate } from './budget_rollover.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PRECEDENCE = [4, 2, 6, 1, 3, 5];   // most restrictive first
@@ -87,11 +88,7 @@ export function evaluateLadder({ equity, nowMs, memory, trades, ladder }) {
   };
 }
 
-function readYaml(file) {
-  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json', file], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`cannot read YAML at ${file}: ${(r.stderr || 'ruby failed').trim()}`);
-  return JSON.parse(r.stdout);
-}
+const readYaml = loadYaml; // in-process subset parser (scripts/yaml_lite.mjs); throws on anything it does not understand
 const writeAtomic = (path, text) => { const tmp = `${path}.dd.tmp`; writeFileSync(tmp, text); renameSync(tmp, path); };
 
 export function applyResult(stateDir, res, openPositionIds, nowIso) {

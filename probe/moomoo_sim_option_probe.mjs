@@ -46,10 +46,11 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { loadYaml } from '../scripts/yaml_lite.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
-const PARAMS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
+const PARAMS = loadYaml(join(ROOT, 'config', 'params.yaml'));
 const PAPER_ACCOUNT = JSON.parse(readFileSync(join(ROOT, 'config', 'schedule.json'), 'utf8')).paper_account;
 if (PAPER_ACCOUNT?.account_id !== '2037813' || PAPER_ACCOUNT.account_kind !== 'SIMULATE'
     || Number(PAPER_ACCOUNT.account_type) !== 1 || PAPER_ACCOUNT.market_id !== 100) {

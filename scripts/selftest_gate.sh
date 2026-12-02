@@ -66,7 +66,7 @@ node scripts/audit_sign.mjs keygen --private-out "$SIGN_KEY" --public-out "$TMP/
 mkroot() { # mkroot <dir> : a runnable copy of the gate + config with the test public key installed
   rm -rf "$1"; mkdir -p "$1/scripts"
   cp -R config schema "$1/"
-  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$1/scripts/"
+  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$1/scripts/"
   cp "$TMP/auditor_pubkey.json" "$1/config/auditor_pubkey.json"
   git -c init.defaultBranch=main init "$1" >/dev/null 2>&1  # cloud_state.sh resolves its source tree through git
 }
@@ -169,7 +169,7 @@ good_close X0 4;  expect authorize "X0 full close of the position (positive cont
 WRONG_ROOT="$TMP/wrong-account-root"
 mkdir -p "$WRONG_ROOT/scripts"
 cp -R config schema "$WRONG_ROOT/"
-cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
+cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/exits.mjs scripts/yaml_lite.mjs scripts/budget_rollover.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
 git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
 node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="5829941";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
 node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
@@ -532,7 +532,13 @@ for KEY in sizing.max_portfolio_premium_pct_of_equity sizing.max_sector_heat_pct
            sizing.max_portfolio_heat_pct_of_equity sizing.stop_fraction_of_premium \
            composite_score.shortlist_keep_min execution.max_slippage_pct_of_recorded_mid; do
   mkroot "$MISSING_ROOT"
-  ruby -ryaml -e 'f=ARGV[0]; d=(YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(f) : YAML.load_file(f)); *path,last=ARGV[1].split("."); h=path.inject(d){|o,k|o[k]}; h.delete(last) or abort("key not present: #{ARGV[1]}"); File.write(f, d.to_yaml)' \
+  node --input-type=module -e '
+    import { loadYaml } from "./scripts/yaml_lite.mjs"; import { writeFileSync } from "node:fs";
+    const [f, key] = process.argv.slice(1); const d = loadYaml(f); const path = key.split("."); const last = path.pop();
+    const h = path.reduce((o, k) => o?.[k], d);
+    if (!h || !Object.hasOwn(h, last)) { console.error("key not present: " + key); process.exit(1); }
+    delete h[last];
+    writeFileSync(f, Object.entries(d).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n");' \
     "$MISSING_ROOT/config/params.yaml" "$KEY" || { FAIL=$((FAIL+1)); printf '  FAIL  could not remove %s from the throwaway config\n' "$KEY"; continue; }
   GATE_SCRIPT="$MISSING_ROOT/scripts/preflight_order.mjs" expect_open refuse "missing params.$KEY refuses (it does not disable the cap)" "$TMP/open.good.json" "CONFIG: params.$KEY is"
 done
@@ -557,7 +563,7 @@ expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATC
 OPEN_LIVE="$LIVE"
 # Derived from the parameter: a hardcoded age turns this into a passing test of nothing the moment the
 # ceiling moves, which is exactly what happened when it went from 60s to 180s in params@0000005.
-HEARTBEAT_STALE_MS=$(ruby -ryaml -e 'puts (((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml")).dig("execution","heartbeat_max_age_seconds") + 1) * 1000)')
+HEARTBEAT_STALE_MS=$(node -e 'console.log((Number(JSON.parse(require("node:child_process").execFileSync("node", ["scripts/yaml_lite.mjs", "config/params.yaml", "execution.heartbeat_max_age_seconds"], { encoding: "utf8" })) + 1) * 1000))')
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-Number(process.argv[3])).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW" "$HEARTBEAT_STALE_MS"
 expect_open refuse "entry with a stale completed monitor tick" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat age"
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts="invalid"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"

@@ -194,12 +194,10 @@ test('stock unfilled and partial exits are never labelled a completed lifecycle'
 });
 
 const stockProbe = await import(new URL('./moomoo_sim_stock_probe.mjs', pathToFileURL(process.argv[2])));
-const stockCaps = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-  'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["capability_probe"]["stock_lifecycle"])',
-  fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
-const stockFreshS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-  'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["data_quality"]["max_quote_age_seconds"])',
-  fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
+const { loadYaml } = await import(new URL('../scripts/yaml_lite.mjs', pathToFileURL(process.argv[2])));
+const stockParams = loadYaml(fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2]))));
+const stockCaps = stockParams.capability_probe.stock_lifecycle;
+const stockFreshS = stockParams.data_quality.max_quote_age_seconds;
 const stockMcp = await import(new URL('./stock_mcp_plan.mjs', pathToFileURL(process.argv[2])));
 
 test('stock probe refuses a foreign account, market, market order and any reset wording', () => {

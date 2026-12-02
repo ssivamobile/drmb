@@ -25,7 +25,7 @@ try {
   mkdirSync(join(fixture, 'probe/out/stock-mcp/stockcap-20261119T1447Z'), { recursive: true });
   mkdirSync(join(fixture, 'probe/out/lifecycle_20261118'), { recursive: true });
   cpSync(join(root, 'config'), join(fixture, 'config'), { recursive: true });
-  for (const name of ['build_closeout_report.mjs', 'monitor_tick.mjs', 'monitor_tick_mode.mjs', 'budget_rollover.mjs', 'preflight_order.mjs', 'cloud_state.sh']) {
+  for (const name of ['build_closeout_report.mjs', 'monitor_tick.mjs', 'monitor_tick_mode.mjs', 'budget_rollover.mjs', 'preflight_order.mjs', 'cloud_state.sh', 'yaml_lite.mjs']) {
     cpSync(join(root, 'scripts', name), join(fixture, 'scripts', name));
   }
   for (const name of ['budget.json', 'heartbeat.json', 'decisions.jsonl', 'violations.jsonl', 'candidates.jsonl', 'shortlist.jsonl']) {

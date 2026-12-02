@@ -41,17 +41,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { configVersion } from './monitor_tick.mjs';
+import { loadYaml } from './yaml_lite.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const argv = process.argv.slice(2);
 const has = (f) => argv.includes(`--${f}`);
 const flag = (f, d) => { const i = argv.indexOf(`--${f}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 
-function readYaml(file) {
-  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json', file], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`config unreadable: ${String(r.stderr).split('\n')[0] || file}`);
-  return JSON.parse(r.stdout);
-}
+const readYaml = loadYaml; // in-process subset parser (scripts/yaml_lite.mjs); throws on anything it does not understand
 
 const num = (v) => { const n = typeof v === 'string' ? Number(v) : v; return Number.isFinite(n) ? n : null; };
 const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
