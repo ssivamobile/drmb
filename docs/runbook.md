@@ -806,3 +806,22 @@ evaluable. Exit 3 means no heartbeat: a mismatch, a missing mark, or an unevalua
 `close_records` for the executor and `flatten_requests` for the auditor; the tick places no order and never touches `kill_switch`.
 A ladder L2/L4 writes `state/PAUSE` and an unsigned `flatten_request.json`; the operator signs the resulting instruction
 (see the signing section above). The regime has no code producer yet: without `--regime` or `budget.regime`, X7 is skipped.
+
+## The continuous workflow (`full_cycle`)
+
+`config/schedule.json` has a `full_cycle` routine, an **alternative** to the split research / screening / audit / entry / report
+routines (apply it with `ONLY=full_cycle`; do not enable both sets). Each run is one pass of the loop in
+`prompts/orchestrator.md` "Continuous workflow", driven by `node scripts/full_cycle.mjs`, which reads `state/` and names the
+next stage: guard, research, screening, audit, **signature**, monitor, flatten, execution, reporting.
+
+Signing stays manual. When the driver exits 11 it lists the approvals waiting for you:
+
+```bash
+node scripts/full_cycle.mjs --emit-pending /tmp/pending
+node scripts/audit_sign.mjs sign approval /tmp/pending/<decision_id>.json --key-file <private.pem>
+cp /tmp/pending/<decision_id>.json state/approvals/<decision_id>.json
+```
+
+and the executor takes the record from `state/approvals/<decision_id>.json`. The next run resumes at the execution stage.
+While `kill_switch` is not `false` the driver skips every entry stage, so the routine can run unattended without risk.
+Known gaps: nothing produces `marks.json` or the regime in code, and the cloud broker path is unproven (AGENTS.md).

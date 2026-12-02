@@ -382,6 +382,9 @@ if node scripts/audit_sign.mjs --selftest >/dev/null 2>&1 \
    && node scripts/drawdown.mjs --selftest >/dev/null 2>&1 \
    && node scripts/yaml_lite.mjs --selftest >/dev/null 2>&1 \
    && node scripts/schema_check.mjs --selftest >/dev/null 2>&1 \
+   && node scripts/full_cycle.mjs --selftest >/dev/null 2>&1 \
+   && grep -q 'full_cycle.mjs' prompts/orchestrator.md \
+   && node -e 'const s=require("./config/schedule.json");process.exit(s.schedules.some((x)=>x.key==="full_cycle"&&/full_cycle\.mjs/.test(x.body.initial_events[0].content))?0:1)' \
    && node scripts/monitor_full.mjs --selftest >/dev/null 2>&1 \
    && grep -q 'monitor_full.mjs' prompts/monitor_auditor_agent.md \
    && grep -q 'scripts/order_ticket.mjs authorize' prompts/execution_agent.md \

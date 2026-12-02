@@ -90,6 +90,21 @@ For `monitor_cycle`, `pre_close_review` and `final_day_flatten`: delegate to mon
 wrote `state/flatten_instruction.json` this run, delegate to execution in the **same** run with the task
 "execute state/flatten_instruction.json verbatim". The latency bound is one monitor cycle.
 
+## Continuous workflow (`full_cycle`)
+The split routines each run one slice. The `full_cycle` routine runs the whole chain as one resumable loop, driven by code
+rather than by your memory of the order. Loop:
+
+1. `node scripts/full_cycle.mjs --json` (read-only; it places nothing and writes nothing).
+2. Perform **only** the stage it names as `next`: exit 10 means delegate that child with the stage's task and wait for its
+   artifact; exit 12 means run the stage's command; exit 11 means the **operator** must sign; exit 3 means halt (I3).
+3. Run it again. Stop at exit 0, or at the first stage that needs the operator.
+
+Signing is manual and is never skipped, simulated or worked around: an approval without a valid `auditor_signature` is not an
+approval, and the executor is never handed an unsigned record. On exit 11 push state, release the lease once no order is in
+flight, and end the run; the next run resumes at the same stage because the verdict comes from `state/`, not from the
+transcript. Entry stages are skipped by code while `kill_switch` is not `false`, `state/PAUSE` exists or a pause rung is
+active; the monitor and flatten stages still run, because exits are never blocked.
+
 ## The one rule that outranks everything else
 **Never let the executor act on the researcher's output without the auditor's approval.**
 (constraint from the challenge handbook, §8.2)

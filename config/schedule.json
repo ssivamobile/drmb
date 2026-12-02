@@ -508,6 +508,31 @@
         }
       }
     },
+{
+      "key": "full_cycle",
+      "template_id": "tmpl_orchestrator",
+      "body": {
+        "identity_id": "idn_a6928f77fdaae556496a9f1d",
+        "template_id": "tmpl_orchestrator",
+        "environment_id": "env_00vtgdgdnke80nggtcy9",
+        "name": "DRMB Full Cycle (continuous, resumable)",
+        "initial_events": [
+          {
+            "type": "user.message",
+            "content": "Routine full_cycle. Acquire the remote execution lease as prompts/orchestrator.md requires, then run scripts/cloud_state.sh pull and the holiday guard, then run ONE continuous workflow: loop on `node scripts/full_cycle.mjs --json`, performing exactly the stage it names as `next` (exit 10: delegate that child with the stage's task and wait for its artifact; exit 12: run the stage's command; exit 11: the OPERATOR must sign, so stop here, push state and release the lease once no order is in flight; exit 3: halt per the fail-closed rules), then run it again, until it exits 0 or stops for the operator. Signing is manual and is never skipped or simulated. Never place an order outside the stages it names; entry stages are skipped by code while kill_switch is not false. This routine is an ALTERNATIVE to the split research/screening/audit/entry/report routines: apply it with ONLY=full_cycle and do not enable both sets. When finished run scripts/cloud_state.sh push \"full_cycle\" and release the lease only after terminal order reconciliation and a successful push. TASK: Drive the chain to completion or to the first stage that needs the operator; never let the executor act on the researcher's output without the auditor's approval and a valid auditor signature."
+          }
+        ],
+        "trigger_policy": {
+          "type": "cron",
+          "expression": "*/15 9-16 * * 1-5",
+          "timezone": "America/New_York"
+        },
+        "execution": {
+          "session_mode": "new_session",
+          "max_concurrent_runs": 1
+        }
+      }
+    },
     {
       "key": "monitor_cycle",
       "template_id": "tmpl_orchestrator",
