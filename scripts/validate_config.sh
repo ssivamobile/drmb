@@ -243,7 +243,10 @@ echo "== no dangling internal references =="
 # Directories and runtime-created files are allowed to be absent, so they are matched as prefixes and
 # reported once rather than as errors — otherwise the first run would "fail" before it could create
 # state/candidates.jsonl.
-RUNTIME_OK='^(state|reports|config/members)/'
+# config/auditor_pubkey.json is OPERATOR-CREATED (scripts/audit_sign.mjs keygen; the private half must never be here), so
+# it is absent from a fresh checkout by design. Its absence is not silent: preflight_order.mjs refuses every entry without it
+# and selftest_gate.sh asserts that refusal, so listing it here cannot make a missing key look like a working control.
+RUNTIME_OK='^((state|reports|config/members)/|config/auditor_pubkey\.json$)'
 while IFS= read -r ref; do
   [ -z "$ref" ] && continue
   path=${ref%/}
