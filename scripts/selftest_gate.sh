@@ -431,7 +431,9 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "close remark carries the exi
 
 echo "== the entry path, still both directions =="
 node -e 'const fs=require("node:fs");
-fs.writeFileSync(process.argv[1], JSON.stringify(JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"))));' "$TMP/open.good.json"
+const r=JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"));
+r.ts=new Date(Date.parse(process.argv[2])-10*60000).toISOString(); // the record is 10 minutes old at NOW
+fs.writeFileSync(process.argv[1], JSON.stringify(r));' "$TMP/open.good.json" "$NOW"
 sign approval "$TMP/open.good.json"
 run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; echoes exit code
   local ma="${3:-$MAXAGE}"
@@ -467,6 +469,15 @@ expect_open() { # expect_open <authorize|refuse> <label> <record> <reason-or-das
 }
 
 expect_open authorize "approved shortlist record (positive control)" "$TMP/open.good.json" -
+for AGE in 2701:stale-by-one-second -61:future; do
+  SEC=${AGE%%:*}
+  node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.ts=new Date(Date.parse(process.argv[3])-Number(process.argv[4])*1000).toISOString();fs.writeFileSync(process.argv[2],JSON.stringify(r));' "$TMP/open.good.json" "$TMP/open.age.json" "$NOW" "$SEC"
+  sign approval "$TMP/open.age.json"
+  expect_open refuse "shortlist record ${AGE#*:} (age ${SEC}s) is DATA_STALE" "$TMP/open.age.json" "DATA_STALE: shortlist record"
+done
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.ts=new Date(Date.parse(process.argv[3])-2700*1000).toISOString();fs.writeFileSync(process.argv[2],JSON.stringify(r));' "$TMP/open.good.json" "$TMP/open.age.json" "$NOW"
+sign approval "$TMP/open.age.json"
+expect_open authorize "a record exactly at the age limit is still accepted" "$TMP/open.age.json" -
 CASES=$((CASES+1))
 BAD=$(mcp_shape "$TMP/out.json" 1 3 'DRMB:D-20261117-094512-01')
 if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, buy, limit, intraday, decision correlation\n' "MCP arguments of an authorized entry"
@@ -487,8 +498,9 @@ echo "== concentration is measured in dollars, not taken from the record =="
 mkrec() { # mkrec <out> <js statement mutating r>
   node -e 'const fs=require("node:fs");
     const r=JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"));
+    r.ts=new Date(Date.parse(process.argv[3])-10*60000).toISOString(); // fresh at NOW unless the mutation says otherwise
     (new Function("r", process.argv[2]))(r);
-    fs.writeFileSync(process.argv[1], JSON.stringify(r));' "$1" "$2"
+    fs.writeFileSync(process.argv[1], JSON.stringify(r));' "$1" "$2" "$NOW"
   sign approval "$1"
 }
 mkpos() { # mkpos <out> <premium-per-row> <rows>
@@ -530,7 +542,8 @@ MISSING_ROOT="$TMP/missing-key-root"
 for KEY in sizing.max_portfolio_premium_pct_of_equity sizing.max_sector_heat_pct_of_equity \
            sizing.max_single_underlying_notional_pct sizing.max_position_notional_pct_of_equity \
            sizing.max_portfolio_heat_pct_of_equity sizing.stop_fraction_of_premium \
-           composite_score.shortlist_keep_min execution.max_slippage_pct_of_recorded_mid; do
+           composite_score.shortlist_keep_min execution.max_slippage_pct_of_recorded_mid \
+           execution.shortlist_record_max_age_seconds; do
   mkroot "$MISSING_ROOT"
   node --input-type=module -e '
     import { loadYaml } from "./scripts/yaml_lite.mjs"; import { writeFileSync } from "node:fs";
@@ -748,8 +761,9 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "same EDT in
 # refused a legal entry.
 SUMMER_OPEN='2026-07-06T14:00:00Z'
 mk_budget "$TMP/budget.summer.open.json" "2026-07-06" "$SUMMER_OPEN"
+mkrec "$TMP/open.summer.json" 'r.ts="2026-07-06T13:50:00Z"'
 CASES=$((CASES+1))
-node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.good.json" --budget "$TMP/budget.summer.open.json" --mode open \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.summer.json" --budget "$TMP/budget.summer.open.json" --mode open \
   --now "$SUMMER_OPEN" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "entry at 10:00 EDT (inside the window at the real offset)"

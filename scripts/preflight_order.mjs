@@ -253,6 +253,14 @@ if (MODE === 'open') {
 /* ------------------------------------------------------------------ params */
 
 const params = readYaml(resolve(ROOT, 'config/params.yaml'));
+if (MODE === 'open') {
+  // An approval is a statement about a moment. The entry path used to trust the executor prompt to notice an old one.
+  const maxRec = need(params, 'execution.shortlist_record_max_age_seconds', 'params.execution.shortlist_record_max_age_seconds', { positive: true });
+  const recAge = (nowClk.getTime() - Date.parse(record.ts)) / 1000;
+  if (!Number.isFinite(recAge)) blockers.push(`DATA_STALE: shortlist record ts is not parseable (${JSON.stringify(record.ts)})`);
+  else if (recAge < -60) blockers.push(`DATA_STALE: shortlist record ts is ${Math.round(-recAge)}s in the future`);
+  else if (Number.isFinite(maxRec) && recAge > maxRec) blockers.push(`DATA_STALE: shortlist record is ${Math.round(recAge)}s old (> params.execution.shortlist_record_max_age_seconds ${maxRec})`);
+}
 const rules = readYaml(resolve(ROOT, 'config/challenge_rules.yaml'));
 
 // A required numeric key that is absent, misspelled or non-numeric is a BLOCKER, never a default. The 20 Nov

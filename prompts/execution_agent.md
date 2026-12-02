@@ -57,9 +57,9 @@ remote lease ownership applies to both sides because duplicate closes could crea
 | P5 | `state/regime.json != RED` | `REGIME_RED` |
 | P6 | `orders_executed_today + orders_reserved_in_flight < budget.orders_today_internal_cap` (`G10`) | `BUDGET_BLOCKED`, logged per proposal |
 | P7 | `positions_open < budget.positions_internal_cap` (`G11`) | `MAX_POSITIONS` |
-| P8 | record `ts` younger than 45 min | `DATA_STALE` |
+| P8 | record `ts` no older than `execution.shortlist_record_max_age_seconds` (the gate refuses a stale one; do not rely on that) | `DATA_STALE` |
 | P9 | no order in `state/orders.jsonl` **or** in today's `sim_trade_history_order_list` whose remark contains this `decision_id` | `DUPLICATE_SUPPRESSED` |
-| P10 | recomputed `fees_modelled_estimate` within 20% of the approved figure | `COST_MODEL_DRIFT` |
+| P10 | recomputed `fees_modelled_estimate` within `execution.fee_estimate_drift_max_pct` of the approved figure | `COST_MODEL_DRIFT` |
 | P11 | contract code returns a fresh quote from `quote_market_snapshot` (bid/ask present, not crossed) | `NO_CHAIN` |
 
 A proposal that fails any gate is written to `decisions.jsonl` with its numbers. **Silence is not a
@@ -90,7 +90,7 @@ The gate builds the order; you supply the record. Its `mcp.arguments` has this s
    `timeout_seconds` cap. **A submit is not a fill.**
 5. on fill → `sim_trade_position_list` + `sim_trade_cash_info` to confirm reality, then write
    `fills.jsonl`.
-6. recompute `R` from the **actual** fill price. If realized slippage > 5% of the approved mid,
+6. recompute `R` from the **actual** fill price. If realized slippage exceeds `execution.max_slippage_pct_of_recorded_mid` of the approved mid (the same key that set your limit price),
    downgrade the stop to keep `risk_R` honest, or cancel-and-log if the edge is gone (`SLIPPAGE_EXCEEDED`).
 7. write the exit plan into `state/positions.jsonl` — `stop_premium`, `target1`, `target2`,
    `time_stop_ts`, `expiry_guard_ts`, `earnings_flatten_ts`, `structural_stop_level`, and
@@ -105,9 +105,13 @@ The gate builds the order; you supply the record. Its `mcp.arguments` has this s
 has read grants for positions, marks and account kind, every order verb is denied to it, and it has no Bash. So a portfolio-level decision reaches you as a file, and the handoff is:
 
 ```
-state/flatten_instruction.json   { position_ids: [...], signed_by: "<auditor thread id>",
-                                   session_kind: "auditor", signed_at: "<ISO, today>", reason: "..." }
+state/flatten_instruction.json   { position_ids: [...], signed_by: "<auditor thread id>", session_kind: "auditor",
+                                   signed_at: "<ISO>", reason: "...", signature: "<Ed25519, added by the operator's signer>" }
 ```
+
+The `signature` is what makes the file the auditor's: the auditor cannot produce it and neither can you (the private key is
+off this sandbox; `docs/runbook.md` "Auditor signing key"). An instruction without a valid `signature` is refused by the gate
+once a key is configured. Do not retry it, edit it, or sign it yourself: report it and wait for the next cycle.
 
 Check for it at the **start** of every cycle, before any entry work. For each `position_id` in it,
 build a close record (`schema/close_record.schema.json`: `position_id`, the position's `decision_id`,
@@ -118,8 +122,8 @@ and `marked_at`, `requested_by: "auditor"`) and run
 - **Execute it verbatim.** Not one position more, not one fewer, not a different size. The gate computes
   the size from the rule's `close_fraction`, so if you disagree with the size you are disagreeing with
   the rule, not with the auditor — raise it on Slack, submit anyway, never edit.
-- **You may not originate a flatten.** A file you wrote is not a signature; the gate checks
-  `session_kind` and refuses an executor-signed instruction. That is the point: the entity that places
+- **You may not originate a flatten.** A file you wrote is not a signature; the gate verifies
+  `signature` against `config/auditor_pubkey.json`, checks `session_kind`, and refuses an executor-signed instruction. That is the point: the entity that places
   the order must not be the entity that decided it.
 - **Latency bound is one monitor cycle** (cadence from `execution.monitor_tick_interval_seconds`). If the close is
   refused or will not go out, that is a P0 with the blocker text attached — *repeated until the ledger is

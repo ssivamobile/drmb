@@ -25,6 +25,13 @@ try {
   mkdirSync(join(fixture, 'probe/out/stock-mcp/stockcap-20261119T1447Z'), { recursive: true });
   mkdirSync(join(fixture, 'probe/out/lifecycle_20261118'), { recursive: true });
   cpSync(join(root, 'config'), join(fixture, 'config'), { recursive: true });
+  // The fixture is the frozen 2026-11 closeout: its L3 evidence and candidate stamps were produced under params@0000011. The
+  // throwaway copy stands in for the repo AS IT WAS then, so it carries that revision; the builder's check that evidence
+  // matches the params it reads is left exactly as strict as before. Live params moving on must not invalidate history.
+  {
+    const pp = join(fixture, 'config/params.yaml');
+    writeFileSync(pp, readFileSync(pp, 'utf8').replace(/revision: "params@\d+"/, 'revision: "params@0000011"'));
+  }
   for (const name of ['build_closeout_report.mjs', 'monitor_tick.mjs', 'monitor_tick_mode.mjs', 'budget_rollover.mjs', 'preflight_order.mjs', 'cloud_state.sh', 'yaml_lite.mjs', 'schema_check.mjs']) {
     cpSync(join(root, 'scripts', name), join(fixture, 'scripts', name));
   }

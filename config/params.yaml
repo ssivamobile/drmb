@@ -82,7 +82,18 @@ meta:
   #   falsifier: any strategy entry refused ORDER_SIZE_UNREALISTIC while contracts stayed at or below
   #              sizing.contracts.max and volume at or above the liquidity floor means the arithmetic is
   #              wrong, not the market: revert to the pre-0000011 read and re-open the question.
-  revision: "params@0000011"
+  # 0000012: three numbers that lived only in prompts get an owner (AGENTS.md "Where numbers live").
+  #   decision: add execution.shortlist_record_max_age_seconds 2700 (was "45 min" in prompts/execution_agent.md P8, enforced by
+  #             nothing) and execution.fee_estimate_drift_max_pct 0.20 (was "20%" in P10); the gate now refuses an entry whose
+  #             record ts is older than the first. The post-fill slippage trigger in the executor prompt (5%, no key) now cites
+  #             execution.max_slippage_pct_of_recorded_mid (0.020), the same key that sets the limit price: one number, one home.
+  #   why:      the prompt said 5% while the limit-price rule used 2%; 45 min and 20% were unenforced prose. No logged statistic
+  #             motivates a threshold change: the first two values are the ones the prompt already stated.
+  #   expected: SLIPPAGE_EXCEEDED can now fire between 2% and 5% realized slippage, where before it could not; no other behaviour
+  #             moves, except that a shortlist record older than 45 min is refused DATA_STALE instead of relying on the executor.
+  #   falsifier: SLIPPAGE_EXCEEDED cancelling more than a third of otherwise-valid fills over a week means 2% is too tight for
+  #              this lane's spreads: restore a separate, explicit post-fill key rather than editing the limit-price one.
+  revision: "params@0000012"
   challenge_window: { start: 2026-11-17, end: 2026-11-28, submission: 2026-11-30 }
 
 universe:
@@ -247,7 +258,9 @@ drawdown_ladder:
 execution:
   order_type: limit                   # NEVER market
   entry_window_et: { start: "09:45", end: "15:30" }
-  max_slippage_pct_of_recorded_mid: 0.020
+  max_slippage_pct_of_recorded_mid: 0.020   # limit-price chase AND the post-fill SLIPPAGE_EXCEEDED trigger
+  shortlist_record_max_age_seconds: 2700    # an approved record older than this is DATA_STALE (gate-enforced on entries)
+  fee_estimate_drift_max_pct: 0.20          # executor P10: recomputed fees vs the approved estimate (executor-checked; the gate cannot recompute)
   price_chase_ticks: 2
   parent_order_lifetime_seconds: 300
   poll_order_status: { interval_seconds: 2, timeout_seconds: 90 }
