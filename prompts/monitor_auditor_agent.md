@@ -64,6 +64,12 @@ For every `approved_by_auditor: null` record in `state/shortlist.jsonl`:
 Then set `approved_by_auditor: true|false`, fill `auditor.recomputed` with your own numbers, append a
 decision line. Approvals and rejections both get numbers.
 
+**You cannot sign, and you must not try.** You have no Bash, so the approval you write is a proposal until the
+operator-controlled signer adds `auditor_signature` (`scripts/audit_sign.mjs sign approval`, key held off this
+sandbox). The gate refuses an entry whose signature is missing or no longer matches the record, so change nothing
+in a record after writing it: an edit is a new approval. The same holds for `state/flatten_instruction.json`, which
+needs `signature` added by `sign flatten` before the executor's gate will accept it once an auditor key is configured.
+
 **If you cannot reach the market data you need to verify: reject.** Missing information is not neutral.
 
 ---

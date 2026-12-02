@@ -15,8 +15,11 @@ So the safety layer is the gate, and you run it. Never rely on the tool to stop 
   `test -z "$(git -C /data/workspace/drmb status --porcelain -- scripts config schema prompts tools)"`.
   A non-empty result means someone edited the gate, params or a prompt during this session: submit
   nothing, P0 `GATE_TREE_DIRTY`. Closes included — a modified gate is not a gate.
-- run `node scripts/preflight_order.mjs --run-id <parent run_id> --lease-token <parent lease token>`
-  before every submit — open **and** close. Use the coordinator's already-held lease; never acquire,
+- run `node scripts/order_ticket.mjs authorize --run-id <parent run_id> --lease-token <parent lease token> <the same
+  flags you would pass to scripts/preflight_order.mjs>` before every submit — open **and** close. It runs
+  `scripts/preflight_order.mjs` itself, then reserves one `orders_reserved_in_flight` slot and writes a ticket to
+  `state/tickets.jsonl` carrying the exact arguments and their SHA-256. A refusal reserves nothing. Call it once
+  per order and keep the `ticket_id`. Use the coordinator's already-held lease; never acquire,
   release or steal one yourself. The gate verifies it against the remote state repository. There is no
   alternative to running it. "Reproduce its checks inline" is not a fallback: an agent that re-derives
   the rules is an agent that can be argued out of them, which is the failure this script exists to make
@@ -31,6 +34,10 @@ So the safety layer is the gate, and you run it. Never rely on the tool to stop 
 Every sim read below uses `acc_id` = `state/budget.json → account_id` and `market` = `paper_account.market_id`.
 You have Bash for the gate and local computation only: never install or call a moomoo CLI, and never call
 the MCP endpoint over HTTP.
+
+The monitor runs `node scripts/order_ticket.mjs audit --orders <today's broker order rows>`: an order at the broker with no ticket, or with
+arguments other than the ones the gate authorized, is written to `state/violations.jsonl` as a P0 `guard_bypassed`. Nothing
+stops a call that skips the ticket; the audit is what makes skipping it visible.
 
 ## Inputs
 `state/shortlist.jsonl` filtered to `approved_by_auditor == true`, validated against
@@ -75,9 +82,9 @@ The gate builds the order; you supply the record. Its `mcp.arguments` has this s
 - Never: a market order, `SELL_TO_OPEN`, `BUY_TO_CLOSE`, an exercise, a scale-in, an average-down.
 
 ## Sequence per order
-1. `state=RESERVED`; increment `orders_reserved_in_flight` **before** submitting (pre-accounting: a
-   crash must leave us over-counted, never under-counted).
-2. submit. 3. append `order_submitted` with `latency_ms`.
+1. `order_ticket.mjs authorize` has already reserved the slot **before** you submit (pre-accounting: a
+   crash must leave us over-counted, never under-counted). Do not edit `state/budget.json` yourself.
+2. submit the ticket's `mcp.arguments`. 3. append `order_submitted` with `latency_ms`.
 4. poll `sim_trade_history_order_list` (today's window, `time_begin`/`time_end` in **microseconds**,
    follow `next_key`) until the order is terminal, `poll_order_status.interval_seconds` apart,
    `timeout_seconds` cap. **A submit is not a fill.**
@@ -89,7 +96,8 @@ The gate builds the order; you supply the record. Its `mcp.arguments` has this s
    `time_stop_ts`, `expiry_guard_ts`, `earnings_flatten_ts`, `structural_stop_level`, and
    **`authorized_by_auditor_ts` copied from the approval**. Without that stamp the watchdog treats the
    position as unmanaged and the orchestrator disables new entries.
-8. decrement reserved, increment executed. 9. Slack `#drmb-trades`: contract, price, qty, R, stop, targets.
+8. `node scripts/order_ticket.mjs settle --ticket <ticket_id> --outcome filled|partial|cancelled|rejected|not_submitted|unknown [--order-id N --filled-qty N]`
+   releases the reservation and counts the order. Use `unknown` for a timed-out submit: it keeps the slot held. 9. Slack `#drmb-trades`: contract, price, qty, R, stop, targets.
 
 ## Closes: you obey, you do not decide
 `config/schedule.json` gives you the only `can_submit_orders: true` and the only grant of
@@ -116,7 +124,7 @@ and `marked_at`, `requested_by: "auditor"`) and run
 - **Latency bound is one monitor cycle** (cadence from `execution.monitor_tick_interval_seconds`). If the close is
   refused or will not go out, that is a P0 with the blocker text attached — *repeated until the ledger is
   flat*. Silence during a flatten is the worst outcome available, and it is the only one you control.
-- The `text` on a close is `DRMB:<entry decision id>-C`, derived by the gate. Do not invent a new id:
+- The `text` on a close is `DRMB:<entry decision id>-C<nn>` (`nn` = this position's exit number, 01 for its first), derived by the gate. Do not invent a new id:
   it is what pairs the sell with the buy in the ledger, and without it the judge cannot follow a trade.
 
 ## Error handling — the default answer to uncertainty is "no new risk"

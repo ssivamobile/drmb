@@ -109,6 +109,7 @@
     "regime_at_approval": { "enum": ["GREEN", "AMBER"] },
     "config_version": { "type": "string", "pattern": "^(params|rules|universe|macro)@[0-9a-f]+( (params|rules|universe|macro)@[0-9a-f]+){3}$", "description": "The full four-part stamp — params@ rules@ universe@ macro@ — space separated, one token per config file that can change a trade. A single token is not a provenance record: it attributes a decision to the risk parameters while saying nothing about the rule set, the universe or the blackout calendar that also produced it." },
     "approved_by_auditor": { "type": ["boolean", "null"] },
+    "auditor_signature": { "type": "string", "description": "Ed25519 signature (base64) over the canonical record without this field, verified by scripts/preflight_order.mjs against config/auditor_pubkey.json. approved_by_auditor alone is a boolean anyone who can write state/ can type; this is what makes it an approval. See scripts/audit_sign.mjs." },
     "auditor": {
       "type": ["object", "null"],
       "properties": {

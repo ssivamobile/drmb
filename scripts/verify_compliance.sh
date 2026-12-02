@@ -375,6 +375,18 @@ else no "a screening stage has no code executor, or its prompt does not call it"
   hint "screen_signals.mjs must publish structural_move_pct; select_contracts.mjs divides by it"
 fi
 
+# 13d. Approvals and flatten instructions are authenticated, and every order leaves a ticket. Both are code with their own
+#      selftests, and the executor prompt has to use the ticket flow: a script nobody calls is documentation.
+if node scripts/audit_sign.mjs --selftest >/dev/null 2>&1 \
+   && node scripts/order_ticket.mjs --selftest >/dev/null 2>&1 \
+   && grep -q 'scripts/order_ticket.mjs authorize' prompts/execution_agent.md \
+   && grep -q 'order_ticket.mjs settle' prompts/execution_agent.md \
+   && grep -q 'auditor_signature' prompts/monitor_auditor_agent.md; then
+  ok "approvals/flatten instructions are signed (audit_sign.mjs) and orders are ticketed (order_ticket.mjs); both selftests pass and the prompts use them"
+else no "audit_sign.mjs or order_ticket.mjs selftest failed, or a prompt does not use the signed/ticketed flow"
+  hint "an approval that is only a boolean, or an order with no ticket, is the executor trusting itself"
+fi
+
 echo "== the ET date rollover has an owner =="
 
 # 14. preflight refuses entries while budget.date is stale, so something has to move it.

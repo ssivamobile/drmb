@@ -40,6 +40,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadPublicKey, verifyDoc } from './audit_sign.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -177,6 +178,18 @@ if (schemaBlockers.length) {
 // written at entry already carries authorized_by_auditor_ts.
 if (MODE === 'open' && record.approved_by_auditor !== true) {
   refuse([`AUDIT: approved_by_auditor is ${JSON.stringify(record.approved_by_auditor)}, must be exactly true (handbook 8.2)`]);
+}
+// A boolean is not an approval. Entries add risk, so they fail CLOSED on authentication: with no public key
+// configured, or with a signature that does not verify over the record as it stands now, nothing is authorized.
+// (The close path below degrades differently on purpose: see the flatten check.)
+let auditorKey = null;
+try { auditorKey = loadPublicKey(ROOT); } catch (e) { refuse([`AUDIT: ${e.message}`], 2); }
+if (MODE === 'open') {
+  if (!auditorKey) {
+    refuse(['AUDIT: no auditor public key at config/auditor_pubkey.json — an unauthenticated approval cannot authorize a new position (run scripts/audit_sign.mjs keygen; docs/runbook.md)']);
+  }
+  const why = verifyDoc('approval', record, auditorKey);
+  if (why) refuse([`AUDIT: approval is not authentic — ${why}`]);
 }
 
 /* ------------------------------------------------------------------ budget */
@@ -523,6 +536,7 @@ if (book.bid != null && book.ask != null) {
    an exit, and is it the exit we already approved". Three ways a close silently becomes a new trade:
    the rule id is invented, the size is chosen by the submitter, or the position it names is not the
    position the broker shows. Each is checked against the config or the ledger rather than believed. */
+let closeSeq = 1;   // which exit of this position this is; makes each partial close's remark unique (order_event.schema -C[0-9]{2})
 if (MODE === 'close') {
   const rules = [...(params.exits ?? []), ...(params.drawdown_ladder ?? [])];
   const rule = rules.find((r) => r.id === record.exit_rule_id);
@@ -553,6 +567,7 @@ if (MODE === 'close') {
       if (held.contract !== record.contract) blockers.push(`CLOSE: record says ${record.contract} but the ledger says ${held.contract} for ${record.position_id} — we and the broker disagree about what we hold; stop and reconcile before any order`);
       if (held.state && held.state !== 'open') blockers.push(`CLOSE: ledger state for ${record.position_id} is ${held.state}, not open`);
       const qtyHeld = Number(held.qty ?? 0);
+      closeSeq = (Array.isArray(held.exits_taken) ? held.exits_taken.length : 0) + 1;
       if (record.contracts_to_close > qtyHeld) blockers.push(`CLOSE: asks ${record.contracts_to_close} contracts but the ledger holds ${qtyHeld} — the excess is a naked short`);
       if (rule) {
         const frac = Number(rule.close_fraction ?? 1);
@@ -578,6 +593,14 @@ if (MODE === 'close') {
     } else {
       const fi = readJson(fPath);
       if (!fi.signed_by || /REPLACE|null/.test(String(fi.signed_by))) blockers.push('CLOSE: flatten instruction has no auditor signature (signed_by)');
+      // With a public key configured the instruction must carry a verifiable signature. Without one this stays the
+      // record check it always was, and says so: a missing control must not become a reason an exit cannot go out.
+      if (auditorKey) {
+        const why = verifyDoc('flatten', fi, auditorKey);
+        if (why) blockers.push(`CLOSE: flatten instruction is not authentic — ${why}`);
+      } else {
+        console.error('WARNING: config/auditor_pubkey.json is absent, so this flatten instruction is accepted on its record fields alone (signed_by/session_kind), which anyone able to write state/ can set.');
+      }
       if (fi.session_kind !== 'auditor') blockers.push(`CLOSE: flatten instruction session_kind is ${JSON.stringify(fi.session_kind)}, must be "auditor" — the executor signing its own flatten order is the exact loop separation of duties exists to break`);
       const fiDate = String(fi.signed_at ?? '').slice(0, 10);
       if (fiDate !== today) blockers.push(`CLOSE: flatten instruction signed_at ${fiDate} is not today (${today}) — a stale instruction must not flatten a portfolio on a day the auditor never ran`);
@@ -605,7 +628,7 @@ const price = record.limit_price
 const text = record.correlation_text ?? `DRMB:${record.decision_id}`;
 const account = flags.account ?? budget.account_id;
 const session = String(params.execution?.session ?? 'RTH');
-const remark = MODE === 'open' ? String(text) : `${text}-C`;
+const remark = MODE === 'open' ? String(text) : `${text}-C${String(closeSeq).padStart(2, '0')}`;
 
 // The MCP transport carries the same order as the argv below, with integer codes instead of words. Each
 // code is looked up, never defaulted: an order type, side or session with no entry in params.execution.mcp

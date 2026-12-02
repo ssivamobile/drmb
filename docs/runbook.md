@@ -776,3 +776,20 @@ Stop trading: set `kill_switch: true` in `state/budget.json` (blocks opens, neve
 `state/PAUSE`. Then read `state/violations.jsonl` and the failing script's output. **Never** reach for a
 Reset Card or any revival mechanism — that is G24, automatic disqualification, and no amount of
 reconstructed equity is worth the entry.
+
+## Auditor signing key (approvals and flatten instructions)
+
+`preflight_order.mjs` accepts an entry only if the shortlist record carries `auditor_signature`, and (once a key is
+configured) a flatten instruction only if it carries `signature`. Both are Ed25519 over the canonical JSON of the
+document without that field (`scripts/audit_sign.mjs`). The gate holds only the public key.
+
+1. On the operator's machine, never inside this repo or the agents' sandbox:
+   `node scripts/audit_sign.mjs keygen --private-out ~/.drmb/auditor.pem --public-out config/auditor_pubkey.json`
+   and commit only `config/auditor_pubkey.json`.
+2. The auditor agent has no Bash, so it writes an unsigned approval or flatten file and the operator-run signer adds the
+   signature (`sign approval <record>` / `sign flatten <file>`) before the executor reads it. Editing a document after
+   signing invalidates it.
+3. With no public key configured, **entries are refused** (`AUDIT: no auditor public key`) and flatten instructions fall
+   back to the record fields with a stderr warning, so a missing control never stops an exit.
+4. Rotating the key is replacing `config/auditor_pubkey.json`; every older unsigned or differently-signed document stops
+   verifying, which is the intent.

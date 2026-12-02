@@ -57,6 +57,23 @@ node -e '
   fs.writeFileSync(process.argv[2], JSON.stringify(b, null, 2));
 ' "$NOW" "$TMP/budget.json"
 
+# The gate authenticates auditor approvals and flatten instructions against config/auditor_pubkey.json. This repo
+# ships none (the operator owns the key), and a selftest must not write into the tree it is checking, so every
+# case runs against a throwaway copy of the gate with a throwaway public key. The matching private key signs only
+# the fixtures that are meant to be authentic; a case that tampers or omits the signature proves the refusal.
+SIGN_KEY="$TMP/auditor.pem"
+node scripts/audit_sign.mjs keygen --private-out "$SIGN_KEY" --public-out "$TMP/auditor_pubkey.json" >/dev/null || { echo "cannot generate the test keypair"; exit 1; }
+mkroot() { # mkroot <dir> : a runnable copy of the gate + config with the test public key installed
+  rm -rf "$1"; mkdir -p "$1/scripts"
+  cp -R config schema "$1/"
+  cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/cloud_state.sh "$1/scripts/"
+  cp "$TMP/auditor_pubkey.json" "$1/config/auditor_pubkey.json"
+  git -c init.defaultBranch=main init "$1" >/dev/null 2>&1  # cloud_state.sh resolves its source tree through git
+}
+sign() { node scripts/audit_sign.mjs sign "$1" "$2" --key-file "$SIGN_KEY" >/dev/null; } # sign <approval|flatten> <file>
+SIGROOT="$TMP/signed-root"; mkroot "$SIGROOT"
+export GATE_SCRIPT="$SIGROOT/scripts/preflight_order.mjs"
+
 # One live position, 4 contracts, stop at 4.06, auditor stamp present. qty is 4 so that X3 (50%) is 2
 # and X4 (25% of the remainder) is 1 — both partial rules are then exercisable on integer contracts.
 node -e '
@@ -122,7 +139,7 @@ expect() { # expect <authorize|refuse> <label> <reason-substring-or-dash> [extra
   [ "$why" = "-" ] && why=""
   [ "$extra" = "-" ] && extra=""
   # shellcheck disable=SC2086  # extra is deliberately word-split into flags
-  node scripts/preflight_order.mjs \
+  node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" \
     --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
     --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
     --flatten "${FLAT:-$TMP/no_such_flatten.json}" $MAXAGE $extra > "$TMP/out.json" 2> "$TMP/err.txt"
@@ -152,7 +169,7 @@ good_close X0 4;  expect authorize "X0 full close of the position (positive cont
 WRONG_ROOT="$TMP/wrong-account-root"
 mkdir -p "$WRONG_ROOT/scripts"
 cp -R config schema "$WRONG_ROOT/"
-cp scripts/preflight_order.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
+cp scripts/preflight_order.mjs scripts/audit_sign.mjs scripts/cloud_state.sh "$WRONG_ROOT/scripts/"
 git -c init.defaultBranch=main init "$WRONG_ROOT" >/dev/null 2>&1
 node -e 'const fs=require("node:fs");const p=process.argv[1];const s=JSON.parse(fs.readFileSync(p,"utf8"));s.paper_account.account_id="5829941";fs.writeFileSync(p,JSON.stringify(s,null,2));' "$WRONG_ROOT/config/schedule.json"
 node "$WRONG_ROOT/scripts/preflight_order.mjs" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
@@ -253,7 +270,14 @@ node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.strin
 expect refuse "auditor-signed today, but this position is not on the list" "not among the positions"
 FLAT="$TMP/flat.good.json"
 node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:[process.argv[2]],signed_at:process.argv[3],signed_by:"sess_auditor_1",session_kind:"auditor",reason:"heat 13.4% > 12% ceiling (X8)"}))' "$FLAT" "$PID" "$NOW"
+expect refuse "an instruction with every record field right but no signature is not authentic" "flatten instruction is not authentic"
+cp "$FLAT" "$TMP/flat.unsigned.json"
+sign flatten "$FLAT"
 expect authorize "X8 flatten with a current auditor signature covering this position" -
+node -e 'const fs=require("node:fs");const f=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));f.position_ids.push("P-20261117-094500-09");fs.writeFileSync(process.argv[2],JSON.stringify(f))' "$FLAT" "$TMP/flat.tampered.json"
+FLAT="$TMP/flat.tampered.json"
+expect refuse "a signed instruction edited afterwards no longer verifies" "does not verify"
+FLAT="$TMP/flat.good.json"
 good_close X8 4 "auditor"
 expect authorize "same, requested_by=auditor" -
 
@@ -266,6 +290,7 @@ fs.writeFileSync(process.argv[1], JSON.stringify({
   requested_by: "auditor", auditor_signature: "sess_auditor_1@" + process.argv[2], reason: "fixture" }));' "$TMP/close.json" "$NOW"
 FLAT="$TMP/flat.both.json"
 node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[1],JSON.stringify({position_ids:["P-20261117-094500-01","P-20261117-094500-02"],signed_at:process.argv[2],signed_by:"sess_auditor_1",session_kind:"auditor",reason:"heat 13.4% > 12% (X8)"}))' "$FLAT" "$NOW"
+sign flatten "$FLAT"
 expect refuse "X8 reaches for a position at +1.4R while a loser is open" "never the easiest"
 good_close X9 4 "auditor"
 expect authorize "X9 final-day flatten needs no such ordering — it is everything" -
@@ -296,7 +321,7 @@ POS="$TMP/positions.jsonl"
 
 echo "== the authorized argv is the safe argv =="
 good_close X0 4
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
   --date "$TODAY" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/cmd.json" 2>&1
 # Precondition, asserted rather than assumed. The two cases below read $TMP/cmd.json; if the gate had
@@ -369,13 +394,28 @@ mcp_shape() { # mcp_shape <cmd.json> <side-code> <qty> <text>  -> prints what is
   ' "$@"
 }
 CASES=$((CASES+1))
-BAD=$(mcp_shape "$TMP/cmd.json" 2 4 'DRMB:D-20261117-094500-01-C')
-if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, sell, limit, intraday, -C correlation\n' "MCP arguments of an authorized close"
+BAD=$(mcp_shape "$TMP/cmd.json" 2 4 'DRMB:D-20261117-094500-01-C01')
+if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, sell, limit, intraday, -C01 correlation\n' "MCP arguments of an authorized close"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized close" "$BAD"; fi
+
+# A partial close earlier on the same position makes the next remark -C02, so the two sells are distinguishable
+# at the broker and the ticket audit can pair each with its own authorization.
+node -e 'const fs=require("node:fs");
+const lines=fs.readFileSync(process.argv[1],"utf8").split("\n").filter(l=>l.trim());
+fs.writeFileSync(process.argv[2], lines.map(l=>JSON.stringify({...JSON.parse(l), exits_taken:[{exit_id:"E-1",ts:"2026-11-18T15:00:00Z",rule_id:"X3",qty:1,price:9.0}]})).join("\n")+"\n");' "$POS" "$TMP/positions.partial.jsonl"
+good_close X0 4
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.json" --mode close \
+  --date "$TODAY" --now "$NOW" --positions "$TMP/positions.partial.jsonl" --pause "$TMP/PAUSE" \
+  --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/cmd.partial.json" 2>&1
+CASES=$((CASES+1))
+BAD=$(mcp_shape "$TMP/cmd.partial.json" 2 4 'DRMB:D-20261117-094500-01-C02')
+if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s second exit of the same position is -C02\n' "close remark carries the exit sequence"
+else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "close remark carries the exit sequence" "$BAD"; fi
 
 echo "== the entry path, still both directions =="
 node -e 'const fs=require("node:fs");
 fs.writeFileSync(process.argv[1], JSON.stringify(JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"))));' "$TMP/open.good.json"
+sign approval "$TMP/open.good.json"
 run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; echoes exit code
   local ma="${3:-$MAXAGE}"
   [ "$ma" = "-" ] && ma=""
@@ -414,6 +454,14 @@ CASES=$((CASES+1))
 BAD=$(mcp_shape "$TMP/out.json" 1 3 'DRMB:D-20261117-094512-01')
 if [ -z "$BAD" ]; then PASS=$((PASS+1)); printf '  PASS  %-62s pinned acc/market, buy, limit, intraday, decision correlation\n' "MCP arguments of an authorized entry"
 else FAIL=$((FAIL+1)); printf '  FAIL  %-62s %s\n' "MCP arguments of an authorized entry" "$BAD"; fi
+echo "== an approval must be authentic, not just true =="
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));delete r.auditor_signature;fs.writeFileSync(process.argv[2],JSON.stringify(r))' "$TMP/open.good.json" "$TMP/open.unsigned.json"
+expect_open refuse "approved_by_auditor:true with no signature is refused" "$TMP/open.unsigned.json" "AUDIT: approval is not authentic"
+node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.contracts=r.contracts+1;fs.writeFileSync(process.argv[2],JSON.stringify(r))' "$TMP/open.good.json" "$TMP/open.tampered.json"
+expect_open refuse "a signed record whose size was raised afterwards is refused" "$TMP/open.tampered.json" "does not verify"
+NOKEY_ROOT="$TMP/nokey-root"; mkroot "$NOKEY_ROOT"; rm "$NOKEY_ROOT/config/auditor_pubkey.json"
+GATE_SCRIPT="$NOKEY_ROOT/scripts/preflight_order.mjs" expect_open refuse "with no auditor public key configured entries fail closed" "$TMP/open.good.json" "no auditor public key"
+GATE_SCRIPT="$NOKEY_ROOT/scripts/preflight_order.mjs" expect authorize "...but an EXIT is not blocked by the missing key" -
 echo "== concentration is measured in dollars, not taken from the record =="
 # The gate used to read `record.notional_pct_of_equity` and `record.sector_heat_pct` — fields the shortlist
 # schema rejects (additionalProperties:false) — so `?? 0` left both caps unreachable for every proposal that
@@ -424,6 +472,7 @@ mkrec() { # mkrec <out> <js statement mutating r>
     const r=JSON.parse(fs.readFileSync("schema/examples/shortlist.approved.json","utf8"));
     (new Function("r", process.argv[2]))(r);
     fs.writeFileSync(process.argv[1], JSON.stringify(r));' "$1" "$2"
+  sign approval "$1"
 }
 mkpos() { # mkpos <out> <premium-per-row> <rows>
   node -e 'const fs=require("node:fs");
@@ -465,14 +514,12 @@ for KEY in sizing.max_portfolio_premium_pct_of_equity sizing.max_sector_heat_pct
            sizing.max_single_underlying_notional_pct sizing.max_position_notional_pct_of_equity \
            sizing.max_portfolio_heat_pct_of_equity sizing.stop_fraction_of_premium \
            composite_score.shortlist_keep_min execution.max_slippage_pct_of_recorded_mid; do
-  rm -rf "$MISSING_ROOT"; mkdir -p "$MISSING_ROOT/scripts"
-  cp -R config schema "$MISSING_ROOT/"
-  cp scripts/preflight_order.mjs scripts/cloud_state.sh "$MISSING_ROOT/scripts/"
+  mkroot "$MISSING_ROOT"
   ruby -ryaml -e 'f=ARGV[0]; d=(YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(f) : YAML.load_file(f)); *path,last=ARGV[1].split("."); h=path.inject(d){|o,k|o[k]}; h.delete(last) or abort("key not present: #{ARGV[1]}"); File.write(f, d.to_yaml)' \
     "$MISSING_ROOT/config/params.yaml" "$KEY" || { FAIL=$((FAIL+1)); printf '  FAIL  could not remove %s from the throwaway config\n' "$KEY"; continue; }
   GATE_SCRIPT="$MISSING_ROOT/scripts/preflight_order.mjs" expect_open refuse "missing params.$KEY refuses (it does not disable the cap)" "$TMP/open.good.json" "CONFIG: params.$KEY is"
 done
-unset GATE_SCRIPT
+export GATE_SCRIPT="$SIGROOT/scripts/preflight_order.mjs"
 
 echo "== entry liveness cannot be assumed =="
 OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
@@ -586,7 +633,7 @@ mk_budget "$TMP/budget.et.json" "$ET_EVE_DATE" "$ET_EVE"
 good_close X0 4
 node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" "$ET_EVE"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
   --now "$ET_EVE" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
@@ -599,7 +646,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "close at 23:30 ET with 
 # compared either of them against the session --now actually falls in.
 mk_budget "$TMP/budget.d17.json" "$ET_EVE_DATE" "$NOW"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.d17.json" --mode open \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.good.json" --budget "$TMP/budget.d17.json" --mode open \
   --date "$ET_EVE_DATE" --now "$NOW" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="is not the ET trading date"
@@ -611,7 +658,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "--date from
 # a date argument, and a replay of an old session passes --date on purpose.
 good_close X0 4
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.et.json" --mode close \
   --date "$ET_EVE_DATE" --now "$NOW" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
@@ -637,7 +684,7 @@ mk_budget "$TMP/budget.summer.json" "2026-07-06" "$SUMMER_AM"
 good_close X0 4
 node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" "$SUMMER_AM"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.summer.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.summer.json" --mode close \
   --now "$SUMMER_AM" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
@@ -650,7 +697,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "close at 00:30 EDT, ses
 # a stale session's headroom is the failure, not the refusal.
 mk_budget "$TMP/budget.summer5.json" "2026-07-05" "$SUMMER_AM"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.summer5.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.summer5.json" --mode close \
   --now "$SUMMER_AM" --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
@@ -664,7 +711,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "same EDT in
 SUMMER_OPEN='2026-07-06T14:00:00Z'
 mk_budget "$TMP/budget.summer.open.json" "2026-07-06" "$SUMMER_OPEN"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.open.json" --mode open \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.good.json" --budget "$TMP/budget.summer.open.json" --mode open \
   --now "$SUMMER_OPEN" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 if [ "$rc" = 0 ]; then PASS=$((PASS+1)); printf '  PASS  %-62s authorized\n' "entry at 10:00 EDT (inside the window at the real offset)"
@@ -676,7 +723,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s exit=%s\n' "entry at 10:00 EDT (ins
 SUMMER_LATE='2026-07-06T19:45:00Z'
 mk_budget "$TMP/budget.summer.late.json" "2026-07-06" "$SUMMER_LATE"
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.summer.late.json" --mode open \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.good.json" --budget "$TMP/budget.summer.late.json" --mode open \
   --now "$SUMMER_LATE" --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="entry window"
@@ -692,7 +739,7 @@ echo "== the settled calendar binds entries, and only entries =="
 # authorize, because the calendar's own policy says a blackout never blocks risk reduction.
 mk_budget "$TMP/budget.fomc.json" "2026-11-18" '2026-11-18T19:30:00Z'
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/open.good.json" --budget "$TMP/budget.fomc.json" --mode open \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/open.good.json" --budget "$TMP/budget.fomc.json" --mode open \
   --now '2026-11-18T19:30:00Z' --pause "$TMP/PAUSE" --positions "$POS" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
 why="blackout FOMC_MINUTES 14:00 ET"
@@ -703,7 +750,7 @@ else FAIL=$((FAIL+1)); printf '  FAIL  %-62s want=refuse exit=%s\n' "entry at 14
 good_close X0 4
 node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));r.marked_at=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(r));' "$TMP/close.json" '2026-11-18T19:30:00Z'
 CASES=$((CASES+1))
-node scripts/preflight_order.mjs --record "$TMP/close.json" --budget "$TMP/budget.fomc.json" --mode close \
+node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$TMP/close.json" --budget "$TMP/budget.fomc.json" --mode close \
   --now '2026-11-18T19:30:00Z' --positions "$POS" --pause "$TMP/PAUSE" \
   --flatten "$TMP/no_such_flatten.json" $MAXAGE > "$TMP/out.json" 2> "$TMP/err.txt"
 rc=$?
