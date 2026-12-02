@@ -379,7 +379,7 @@ fs.writeFileSync(process.argv[1], JSON.stringify(JSON.parse(fs.readFileSync("sch
 run_open() { # run_open <record> [budget] [maxage|"-" for the real default] ; echoes exit code
   local ma="${3:-$MAXAGE}"
   [ "$ma" = "-" ] && ma=""
-  node scripts/preflight_order.mjs --record "$1" --budget "${2:-$TMP/budget.json}" --mode open \
+  node "${GATE_SCRIPT:-scripts/preflight_order.mjs}" --record "$1" --budget "${2:-$TMP/budget.json}" --mode open \
     --date "$TODAY" --now "$NOW" --pause "$TMP/PAUSE" --positions "${OPEN_POS-$POS}" $ma ${OPEN_LIVE-$LIVE} > "$TMP/out.json" 2> "$TMP/err.txt"; echo $?
 }
 
@@ -455,13 +455,32 @@ OPEN_POS="$TMP/pos.sector.json"; expect_open refuse "sector heat above its own c
 mkrec "$TMP/open.1lot.json" 'r.contracts=1; r.premium_notional=739; r.max_loss_premium_paid=739; r.risk_pct_equity=0.003325; r.est_fees_round_trip=4.60; r.fee_pct_of_R=1.38'
 expect_open authorize "a one-contract entry that fits the budget is authorized" "$TMP/open.1lot.json" -
 
+echo "== a required cap that is missing refuses the entry instead of switching its check off =="
+# params@0000011's sibling failure: the gate read each sizing cap as `Number(key ?? 0)` and skipped the check when
+# the cap was 0, so a deleted or misspelled key made the entry MORE permissive while every other case stayed green.
+# Each case below removes exactly one key from a throwaway copy of the config and expects CONFIG naming that key.
+# Positive control above (same record, intact config) authorizes, so only the missing key can explain the refusal.
+MISSING_ROOT="$TMP/missing-key-root"
+for KEY in sizing.max_portfolio_premium_pct_of_equity sizing.max_sector_heat_pct_of_equity \
+           sizing.max_single_underlying_notional_pct sizing.max_position_notional_pct_of_equity \
+           sizing.max_portfolio_heat_pct_of_equity sizing.stop_fraction_of_premium \
+           composite_score.shortlist_keep_min execution.max_slippage_pct_of_recorded_mid; do
+  rm -rf "$MISSING_ROOT"; mkdir -p "$MISSING_ROOT/scripts"
+  cp -R config schema "$MISSING_ROOT/"
+  cp scripts/preflight_order.mjs scripts/cloud_state.sh "$MISSING_ROOT/scripts/"
+  ruby -ryaml -e 'f=ARGV[0]; d=(YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(f) : YAML.load_file(f)); *path,last=ARGV[1].split("."); h=path.inject(d){|o,k|o[k]}; h.delete(last) or abort("key not present: #{ARGV[1]}"); File.write(f, d.to_yaml)' \
+    "$MISSING_ROOT/config/params.yaml" "$KEY" || { FAIL=$((FAIL+1)); printf '  FAIL  could not remove %s from the throwaway config\n' "$KEY"; continue; }
+  GATE_SCRIPT="$MISSING_ROOT/scripts/preflight_order.mjs" expect_open refuse "missing params.$KEY refuses (it does not disable the cap)" "$TMP/open.good.json" "CONFIG: params.$KEY is"
+done
+unset GATE_SCRIPT
+
 echo "== entry liveness cannot be assumed =="
 OPEN_LIVE="--heartbeat $TMP/missing-heartbeat.json --run-id run-A"
 expect_open refuse "entry with no monitor heartbeat" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat missing"
 OPEN_LIVE="$LIVE"
 # Derived from the parameter: a hardcoded age turns this into a passing test of nothing the moment the
 # ceiling moves, which is exactly what happened when it went from 60s to 180s in params@0000005.
-HEARTBEAT_STALE_MS=$(ruby -ryaml -e 'puts ((YAML.load_file("config/params.yaml").dig("execution","heartbeat_max_age_seconds") + 1) * 1000)')
+HEARTBEAT_STALE_MS=$(ruby -ryaml -e 'puts (((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml")).dig("execution","heartbeat_max_age_seconds") + 1) * 1000)')
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts=new Date(Date.parse(process.argv[2])-Number(process.argv[3])).toISOString(); fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json" "$NOW" "$HEARTBEAT_STALE_MS"
 expect_open refuse "entry with a stale completed monitor tick" "$TMP/open.good.json" "WATCHDOG_SILENT: heartbeat age"
 node -e 'const fs=require("node:fs"); const p=process.argv[1]; const h=JSON.parse(fs.readFileSync(p)); h.ts="invalid"; fs.writeFileSync(p,JSON.stringify(h));' "$TMP/heartbeat.json"
@@ -519,6 +538,18 @@ node -e '
   fs.writeFileSync(process.argv[3], JSON.stringify(b, null, 2));
 ' "$TMP/budget.json" "$TODAY" "$TMP/budget.stale.json"
 expect_open refuse "budget marked 45 minutes ago (> the 20-min ceiling)" "$TMP/open.good.json" "min old (> 20" "$TMP/budget.stale.json" -
+
+# G21 and G10 are published in challenge_rules.yaml as entries of a `limits` ARRAY. The gate indexed it as an
+# object, so the cash floor was a literal 5000 and the G10 cross-check compared two fallbacks to each other, and no
+# case here ever noticed because none of them touched either. Each case moves exactly one budget figure.
+node -e '
+  const fs = require("node:fs");
+  const b = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  b.cash = 5500; fs.writeFileSync(process.argv[2], JSON.stringify(b, null, 2));
+  b.cash = 100000; b.orders_today_internal_cap = 41; fs.writeFileSync(process.argv[3], JSON.stringify(b, null, 2));
+' "$TMP/budget.json" "$TMP/budget.lowcash.json" "$TMP/budget.cap41.json"
+expect_open refuse "an entry that would leave cash under the G21 floor is refused" "$TMP/open.good.json" "G21: paying" "$TMP/budget.lowcash.json"
+expect_open refuse "a budget cap that disagrees with G10.internal_limit is refused" "$TMP/open.good.json" "G10 internal_limit 40 != budget.orders_today_internal_cap 41" "$TMP/budget.cap41.json"
 
 echo "== flatten-only semantics (the state/PAUSE contract) =="
 touch "$TMP/PAUSE"

@@ -71,7 +71,7 @@ function readJson(path) {
 
 /** YAML -> JSON via ruby. Failures are fatal here: an unreadable config must stop the system. */
 function readYaml(path) {
-  const script = 'require "yaml"; require "json"; print YAML.load_file(ARGV[0]).to_json';
+  const script = 'require "yaml"; require "json"; print (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json';
   const r = spawnSync('ruby', ['-e', script, path], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`cannot read YAML at ${path}: ${(r.stderr || 'ruby failed').trim()}`);
   return JSON.parse(r.stdout);
@@ -290,6 +290,20 @@ if (MODE === 'open') {
 const params = readYaml(resolve(ROOT, 'config/params.yaml'));
 const rules = readYaml(resolve(ROOT, 'config/challenge_rules.yaml'));
 
+// A required numeric key that is absent, misspelled or non-numeric is a BLOCKER, never a default. The 20 Nov
+// incident (AGENTS.md "Where numbers live") was a cap that read `?? 0` / `NaN` and so refused nothing; every
+// cap below used to share that shape. `need` returns the number, or records why it could not and returns NaN
+// (every comparison against NaN is false, so the recorded blocker is what refuses).
+function need(source, dotted, label, { positive = true } = {}) {
+  const v = dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), source);
+  const n = typeof v === 'number' ? v : NaN;
+  if (!Number.isFinite(n) || (positive && n <= 0)) {
+    blockers.push(`CONFIG: ${label} is ${JSON.stringify(v)} — a required numeric key is absent or invalid; the gate fails closed rather than disabling the check`);
+    return NaN;
+  }
+  return n;
+}
+
 // Both sides need serialization: two concurrent closes could sell more than the long holdings.
 const runId = flags['run-id'] ?? process.env.DRMB_RUN_ID;
 const leaseToken = flags['lease-token'] ?? process.env.DRMB_LEASE_TOKEN;
@@ -336,14 +350,17 @@ if (MODE === 'open') {
 if (MODE === 'open') {
   // Regime gate. RED means risk_per_trade is 0 by construction, so a positive size is a contradiction.
   const regime = String(budget.regime ?? 'AMBER').toUpperCase();
-  const riskPct = Number(params.sizing?.risk_per_trade_pct_of_equity?.[regime.toLowerCase()] ?? 0);
-  if (riskPct <= 0) blockers.push(`regime ${regime} carries risk_per_trade ${riskPct} — no entry is sized`);
-  if (record.score !== undefined && record.score < Number(params.composite_score?.shortlist_keep_min ?? 0.62)) {
-    blockers.push(`score ${record.score} below shortlist cut ${params.composite_score?.shortlist_keep_min}`);
+  // RED is a legitimate 0 (entries off), so this one key is read without the positive-only rule and then refused below.
+  const riskPct = need(params, `sizing.risk_per_trade_pct_of_equity.${regime.toLowerCase()}`, `params.sizing.risk_per_trade_pct_of_equity.${regime.toLowerCase()}`, { positive: false });
+  if (Number.isFinite(riskPct) && riskPct <= 0) blockers.push(`regime ${regime} carries risk_per_trade ${riskPct} — no entry is sized`);
+  const scoreCut = need(params, 'composite_score.shortlist_keep_min', 'params.composite_score.shortlist_keep_min');
+  if (record.score !== undefined && record.score < scoreCut) {
+    blockers.push(`score ${record.score} below shortlist cut ${scoreCut}`);
   }
 
   // Heat: existing heat plus this trade's planned risk must stay under the internal ceiling.
-  const heatCap = Number(params.sizing?.max_portfolio_heat_pct_of_equity ?? 0.12) * 100;
+  // budget.heat_pct is in PERCENT POINTS (2.0 = 2% of equity); the params cap is a fraction, hence the * 100.
+  const heatCap = need(params, 'sizing.max_portfolio_heat_pct_of_equity', 'params.sizing.max_portfolio_heat_pct_of_equity') * 100;
   const newHeat = Number(record.risk_pct_equity ?? 0) * 100;
   if (Number(budget.heat_pct ?? 0) + newHeat > heatCap + 1e-9) {
     blockers.push(`portfolio heat ${Number(budget.heat_pct ?? 0)} + ${newHeat} = ${(Number(budget.heat_pct ?? 0) + newHeat).toFixed(2)}% > internal cap ${heatCap}%`);
@@ -377,10 +394,10 @@ if (MODE === 'open') {
 
   if (equity > 0 && thisNotional > 0) {
     const pct = (n) => (n / equity) * 100;
-    const stopFrac = Number(params.sizing?.stop_fraction_of_premium ?? 0);
+    const stopFrac = need(params, 'sizing.stop_fraction_of_premium', 'params.sizing.stop_fraction_of_premium');
     const up = (s) => String(s ?? '').toUpperCase();
 
-    const notionalCap = Number(params.sizing?.max_position_notional_pct_of_equity ?? 0) * 100;
+    const notionalCap = need(params, 'sizing.max_position_notional_pct_of_equity', 'params.sizing.max_position_notional_pct_of_equity') * 100;
     if (pct(thisNotional) > notionalCap + 1e-9) {
       blockers.push(`notional ${pct(thisNotional).toFixed(2)}% of equity > ${notionalCap}% cap`);
     }
@@ -388,15 +405,15 @@ if (MODE === 'open') {
     const unpriced = openRows.filter((p) => !(Number(p.premium_notional) > 0));
     if (unpriced.length) blockers.push(`${unpriced.length} open position(s) carry no premium_notional — concentration is unmeasurable, fail closed`);
     const openPremium = openRows.reduce((s, p) => s + Number(p.premium_notional ?? 0), 0);
-    const premiumCap = Number(params.sizing?.max_portfolio_premium_pct_of_equity ?? 0) * 100;
-    if (premiumCap > 0 && pct(openPremium + thisNotional) > premiumCap + 1e-9) {
+    const premiumCap = need(params, 'sizing.max_portfolio_premium_pct_of_equity', 'params.sizing.max_portfolio_premium_pct_of_equity') * 100;
+    if (pct(openPremium + thisNotional) > premiumCap + 1e-9) {
       blockers.push(`premium at risk ${pct(openPremium + thisNotional).toFixed(2)}% of equity > ${premiumCap}% budget (${openRows.length} open)`);
     }
 
     // G12: the challenge caps one stock at 40% of assets; we self-cap lower. A long option's exposure is
     // the premium paid, which is the same denominator the organizer uses.
-    const symCap = Number(params.sizing?.max_single_underlying_notional_pct ?? 0) * 100;
-    if (symCap > 0) {
+    const symCap = need(params, 'sizing.max_single_underlying_notional_pct', 'params.sizing.max_single_underlying_notional_pct') * 100;
+    {
       const sameSym = openRows.filter((p) => up(p.symbol) === up(record.symbol));
       const symNotional = sameSym.reduce((s, p) => s + Number(p.premium_notional ?? 0), 0) + thisNotional;
       if (pct(symNotional) > symCap + 1e-9) {
@@ -406,8 +423,8 @@ if (MODE === 'open') {
 
     // Sector heat is planned stop risk: an open long option's planned risk is its premium times the stop
     // fraction — the same arithmetic the proposal used when it was sized.
-    const sectorCap = Number(params.sizing?.max_sector_heat_pct_of_equity ?? 0) * 100;
-    if (sectorCap > 0) {
+    const sectorCap = need(params, 'sizing.max_sector_heat_pct_of_equity', 'params.sizing.max_sector_heat_pct_of_equity') * 100;
+    {
       const thisRisk = Number(record.risk_pct_equity ?? 0) * equity;
       const sectorRisk = openRows.filter((p) => up(p.sector) === up(record.sector))
         .reduce((s, p) => s + Number(p.premium_notional ?? 0) * stopFrac, 0) + thisRisk;
@@ -461,16 +478,22 @@ if (MODE === 'open') {
 
 /* ------------------------------------------------------------- the command */
 
-const g10 = rules?.limits?.G10 ?? {};
-if (Number(g10.organizer_limit ?? 200) < 200) blockers.push(`G10 organizer_limit is ${g10.organizer_limit}; the 200/day assumption behind the reserve is gone`);
-if (Number(g10.internal_limit ?? 40) !== Number(budget.orders_today_internal_cap ?? 40)) {
-  blockers.push(`G10 internal_limit ${g10.internal_limit} != budget.orders_today_internal_cap ${budget.orders_today_internal_cap} — one of these is stale`);
+// challenge_rules.yaml publishes `limits` as an ARRAY of {id: G10, ...}. This used to index it as an object
+// (`rules.limits.G10`, `rules.limits.G21`), which is always undefined: the G10 cross-check compared two
+// hardcoded fallbacks with each other and the G21 floor was a literal 5000 that no config edit could move.
+const ruleById = (id) => (Array.isArray(rules?.limits) ? rules.limits.find((r) => r?.id === id) : undefined) ?? {};
+const g10 = ruleById('G10');
+const organizerLimit = need(g10, 'organizer_limit', 'challenge_rules G10.organizer_limit');
+const internalLimit = need(g10, 'internal_limit', 'challenge_rules G10.internal_limit');
+if (organizerLimit < 200) blockers.push(`G10 organizer_limit is ${organizerLimit}; the 200/day assumption behind the reserve is gone`);
+if (internalLimit !== Number(budget.orders_today_internal_cap)) {
+  blockers.push(`G10 internal_limit ${internalLimit} != budget.orders_today_internal_cap ${budget.orders_today_internal_cap} — one of these is stale`);
 }
 
 // G21 cash floor. Long options are cash-buy-to-open, so the notional is the exposure and the floor is
 // arithmetic rather than a margin model.
 if (MODE === 'open') {
-  const floorUsd = Number(rules?.limits?.G21?.internal_cash_floor_usd ?? 5000);
+  const floorUsd = need(ruleById('G21'), 'internal_cash_floor_usd', 'challenge_rules G21.internal_cash_floor_usd');
   const cash = Number(budget.cash ?? 0);
   const notionalUsd = Number(record.premium_notional ?? 0);
   if (!Number.isFinite(cash) || cash <= 0) blockers.push(`G21: budget.cash is ${budget.cash} — the broker's funds must be re-read before an entry`);
@@ -483,7 +506,7 @@ if (MODE === 'open') {
 if (book.bid != null && book.ask != null) {
   const bid = Number(book.bid);
   const ask = Number(book.ask);
-  const slip = Number(params.execution?.max_slippage_pct_of_recorded_mid ?? 0.02);
+  const slip = need(params, 'execution.max_slippage_pct_of_recorded_mid', 'params.execution.max_slippage_pct_of_recorded_mid');
   if (ask < bid) blockers.push(`crossed quote on the record: bid ${bid} > ask ${ask}`);
   const mid = (bid + ask) / 2;
   const limit = Number(record.limit_price ?? (MODE === 'open' ? record.premium_mid : record.current_bid) ?? mid);

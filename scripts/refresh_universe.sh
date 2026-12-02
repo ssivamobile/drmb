@@ -112,8 +112,8 @@ command -v ruby >/dev/null 2>&1 || { echo "FAIL  ruby is required to parse confi
 # The floors and the keyword table are READ from config, via a real YAML parser. Parsing YAML with a regex
 # is how the first version of this script ended up defaulting to a $20B market-cap floor when the file was
 # edited into a shape it could not see: a silently-ignored threshold is a threshold that does not exist.
-ruby -rjson -ryaml -e 'File.write("/tmp/drmb_params.json",   JSON.generate(YAML.load_file(ARGV[0])))' config/params.yaml
-ruby -rjson -ryaml -e 'File.write("/tmp/drmb_universe.json", JSON.generate(YAML.load_file(ARGV[0])))' config/universe.yaml
+ruby -rjson -ryaml -e 'File.write("/tmp/drmb_params.json",   JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))))' config/params.yaml
+ruby -rjson -ryaml -e 'File.write("/tmp/drmb_universe.json", JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))))' config/universe.yaml
 
 echo "== plates (sector taxonomy) =="
 # Plate ids and names are discovered, never hard-coded: this is the same mistake the audit found in the

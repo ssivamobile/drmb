@@ -48,7 +48,7 @@ const has = (f) => argv.includes(`--${f}`);
 const flag = (f, d) => { const i = argv.indexOf(`--${f}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 
 function readYaml(file) {
-  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write YAML.load_file(ARGV[0]).to_json', file], { encoding: 'utf8' });
+  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json', file], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`config unreadable: ${String(r.stderr).split('\n')[0] || file}`);
   return JSON.parse(r.stdout);
 }
@@ -152,7 +152,11 @@ export function resolveSide(row, want) {
 export function selectOne(c, snaps, cfg, o = {}) {
   const P = cfg.params, ct = P.contract, sz = P.sizing, side = o.side || 'short';
   const want = side === 'short' ? 'PUT' : 'CALL';
-  const eq = o.equity, heat = o.heat_pct || 0;
+  // budget.heat_pct is PERCENT POINTS (2.0 = 2% of equity — the unit preflight_order.mjs and the fixtures use);
+  // the sizing caps are fractions of equity. `heat` is the fraction, so the headroom subtraction below compares
+  // like with like. Before this, 4.0 - 0.12 went negative, Math.max(0, ...) made the budget 0, and any book
+  // carrying heat sized every candidate to CONTRACTS_BELOW_MINIMUM while the selftest (heat 0) stayed green.
+  const eq = o.equity, heat = (o.heat_pct || 0) / 100;
   // RED never reaches here (regime.red.new_entries is false and the gate refuses first), so the two
   // values this file can be asked about are the two that params publishes for a book that may open risk.
   const riskPct = o.regime === 'GREEN' ? sz.risk_per_trade_pct_of_equity.green : sz.risk_per_trade_pct_of_equity.amber;
@@ -451,6 +455,15 @@ function selftest(cfg) {
     100000 * (P.sizing.max_portfolio_heat_pct_of_equity - 0));
   ok('contracts = floor(budget / (mid*100*stop_fraction))', r.contracts === Math.max(P.sizing.contracts.min, Math.min(Math.floor(budget / perContract), P.sizing.contracts.max)),
     `budget=${budget} per_contract=${perContract.toFixed(2)} n=${r.contracts}`);
+  // heat_pct is PERCENT POINTS (the budget's unit); the sizing caps are fractions. With the old subtraction a book
+  // carrying 4% heat computed 0.12 - 4 < 0, clamped to 0, and every candidate died CONTRACTS_BELOW_MINIMUM — and
+  // this file's only sizing case ran at heat 0, so nothing noticed. Same candidate, 4% heat: it must size exactly as at 0%.
+  const warm = run([good], [gq], { heat_pct: 4 });
+  ok('a book carrying 4% heat (percent points) sizes like a flat one while headroom remains', warm.verdict === 'PASS' && warm.contracts === r.contracts,
+    `${warm.reason_code} n=${warm.contracts} flat n=${r.contracts}`);
+  const full = run([good], [gq], { heat_pct: P.sizing.max_portfolio_heat_pct_of_equity * 100 });
+  ok('a book at the heat ceiling has no headroom and is refused for it', full.verdict === 'REJECT' && full.reason_code === 'CONTRACTS_BELOW_MINIMUM',
+    `${full.verdict} ${full.reason_code}`);
   ok('risk_R = contracts * mid * 100 * stop_fraction', Math.abs(r.risk_R - r.contracts * perContract) < 0.02, `risk_R=${r.risk_R}`);
   ok('stop_premium = mid * (1 - stop_fraction)', Math.abs(r.stop_premium - 4.9 * (1 - P.sizing.stop_fraction_of_premium)) < 0.011, `stop=${r.stop_premium}`);
   ok('max loss is the premium paid', Math.abs(r.premium_notional - r.contracts * 4.9 * 100) < 0.02);

@@ -45,7 +45,7 @@ const readJson = (file, label, required = true) => {
 };
 const yamlJson = (file) => {
   const result = spawnSync('ruby', ['-rjson', '-ryaml', '-e',
-    'print JSON.generate(YAML.load_file(ARGV[0]))', file], { encoding: 'utf8' });
+    'print JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])))', file], { encoding: 'utf8' });
   if (result.status !== 0) {
     gap('local', `could not parse ${file}: ${String(result.stderr || result.error).trim().split('\n')[0]}`);
     return null;

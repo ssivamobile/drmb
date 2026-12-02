@@ -37,7 +37,7 @@ const readJsonl = (path) => readText(path).split('\n').flatMap((line, index) => 
   }
 });
 const yaml = (relativePath) => {
-  const result = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'print JSON.generate(YAML.load_file(ARGV.fetch(0)))', join(ROOT, relativePath)], { encoding: 'utf8' });
+  const result = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'print JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV.fetch(0)) : YAML.load_file(ARGV.fetch(0))))', join(ROOT, relativePath)], { encoding: 'utf8' });
   if (result.status !== 0) fail(`could not parse ${relativePath}: ${result.stderr}`);
   return JSON.parse(result.stdout);
 };

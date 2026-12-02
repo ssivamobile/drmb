@@ -115,7 +115,7 @@ setup "$TMP/b"
 # YAML, every comment destroyed, metric_fields pointing at fixture keys. A test that mutates the tree it
 # is supposed to be checking is not a test.
 (cd "$TMP/b" && ruby -ryaml -e '
-  d = YAML.load_file("config/universe.yaml")
+  d = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/universe.yaml") : YAML.load_file("config/universe.yaml"))
   d["metric_fields"] = { "price" => ["no_such_price"], "market_cap" => ["no_such_cap"], "adv20" => ["no_such_adv"],
                          "on_missing" => "report_and_delegate_to_audit" }
   File.write("config/universe.yaml", d.to_yaml)') || fail "could not rewrite the temp copy's metric_fields"

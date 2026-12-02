@@ -41,7 +41,7 @@ const flag = (f, d) => { const i = argv.indexOf(`--${f}`); return i >= 0 && argv
 // ---------------------------------------------------------------- config
 
 function readYaml(file) {
-  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write YAML.load_file(ARGV[0]).to_json', file], { encoding: 'utf8' });
+  const r = spawnSync('ruby', ['-rjson', '-ryaml', '-e', 'STDOUT.write (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json', file], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`params unreadable: ${String(r.stderr).split('\n')[0] || file}`);
   return JSON.parse(r.stdout);
 }

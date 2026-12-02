@@ -34,7 +34,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function loadLadder() {
   return JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-    'puts JSON.generate(YAML.load_file(ARGV[0])["drawdown_ladder"])', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
+    'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["drawdown_ladder"])', join(ROOT, 'config', 'params.yaml')], { encoding: 'utf8' }));
 }
 
 /**

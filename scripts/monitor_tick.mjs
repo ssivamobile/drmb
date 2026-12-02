@@ -49,7 +49,7 @@ import { rollover } from './budget_rollover.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function readYaml(path) {
-  const script = 'require "yaml"; require "json"; print YAML.load_file(ARGV[0]).to_json';
+  const script = 'require "yaml"; require "json"; print (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0])).to_json';
   const r = spawnSync('ruby', ['-e', script, path], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`cannot read YAML at ${path}: ${(r.stderr || 'ruby failed').trim()}`);
   return JSON.parse(r.stdout);

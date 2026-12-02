@@ -79,7 +79,7 @@ echo "== threshold coupling: params.yaml vs shortlist.schema.json =="
 # if the encoded numbers ARE the config's numbers. Both files are parsed as trees and compared field
 # by field, because a regex over YAML is exactly the kind of thing that quietly passes.
 if ruby -rjson -ryaml -e '
-params = YAML.load_file("config/params.yaml")
+params = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
 schema = JSON.parse(File.read("schema/shortlist.schema.json"))
 props  = schema["properties"] || {}
 c      = params["contract"] || {}
@@ -137,7 +137,7 @@ fi
 for key in $CITED_KEYS; do
   [ -z "$key" ] && continue
   if ruby -ryaml -e '
-    p = YAML.load_file("config/params.yaml")
+    p = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
     ARGV[0].split(".").each { |k| p = p.is_a?(Hash) ? p[k] : nil }
     exit(p.nil? ? 1 : 0)
   ' "$key" 2>/dev/null; then
@@ -149,7 +149,7 @@ done
 
 echo "== monitoring cadence agrees with the heartbeat ceiling =="
 if ruby -ryaml -rjson -e '
-  p = YAML.load_file("config/params.yaml")
+  p = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
   s = JSON.parse(File.read("config/schedule.json"))
   interval = p.dig("execution", "monitor_tick_interval_seconds")
   ceiling = p.dig("execution", "heartbeat_max_age_seconds")
@@ -192,7 +192,7 @@ echo "== every bare params key citation resolves to a real parameter =="
 # params.yaml, which keeps budget.date and state/budget.json out of it; ranges like
 # `contract.dte.min_at_entry..max_at_entry` resolve on both ends.
 if ruby -rjson -ryaml -e '
-  params = YAML.load_file("config/params.yaml")
+  params = (YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file("config/params.yaml") : YAML.load_file("config/params.yaml"))
   sections = params.keys.map(&:to_s)
   files = %w[prompts config docs tools schema scripts state].flat_map { |d| Dir.glob(File.join(d, "**", "*")) } +
           %w[README.md AGENTS.md]

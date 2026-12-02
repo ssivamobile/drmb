@@ -195,10 +195,10 @@ test('stock unfilled and partial exits are never labelled a completed lifecycle'
 
 const stockProbe = await import(new URL('./moomoo_sim_stock_probe.mjs', pathToFileURL(process.argv[2])));
 const stockCaps = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-  'puts JSON.generate(YAML.load_file(ARGV[0])["capability_probe"]["stock_lifecycle"])',
+  'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["capability_probe"]["stock_lifecycle"])',
   fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
 const stockFreshS = JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e',
-  'puts JSON.generate(YAML.load_file(ARGV[0])["data_quality"]["max_quote_age_seconds"])',
+  'puts JSON.generate((YAML.respond_to?(:unsafe_load_file) ? YAML.unsafe_load_file(ARGV[0]) : YAML.load_file(ARGV[0]))["data_quality"]["max_quote_age_seconds"])',
   fileURLToPath(new URL('../config/params.yaml', pathToFileURL(process.argv[2])))], { encoding: 'utf8' }));
 const stockMcp = await import(new URL('./stock_mcp_plan.mjs', pathToFileURL(process.argv[2])));
 
