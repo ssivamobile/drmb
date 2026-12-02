@@ -43,7 +43,11 @@ stops a call that skips the ticket; the audit is what makes skipping it visible.
 
 ## Inputs
 `state/shortlist.jsonl` filtered to `approved_by_auditor == true`, validated against
-`schema/shortlist.schema.json#/$defs/executor_view`; `state/budget.json`; live quote for the contract;
+`schema/shortlist.schema.json#/$defs/executor_view`, and **for each such record its signed copy at
+`state/approvals/<decision_id>.json`**: that file, not the shortlist line, is what you pass to the gate as `--record`
+(the operator's signer adds `auditor_signature`; see `docs/runbook.md` "Auditor signing key"). No signed file, or one the
+gate reports as not authentic, means that record is not an approval: take no entry for it, log `AUDIT_UNSIGNED`, and
+do not retry, edit or sign it. `state/budget.json`; live quote for the contract;
 `state/PAUSE` existence; `state/heartbeat.json` from the independent monitor child, validated against
 `schema/heartbeat.schema.json`. The gate requires a completed tick covering the current position count
 within `execution.heartbeat_max_age_seconds` before entries. Missing/stale monitoring never blocks an exit;
